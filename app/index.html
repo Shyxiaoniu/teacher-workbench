@@ -20420,6 +20420,9 @@ function actOpenFileItems(list, idx, who, taskLabel) {
   const items = list.map(f => ({
     name: (who ? who + ' · ' : '') + f.name,
     kind: cwKindOf(f.name),
+    /* 学生交的网页要真实渲染：服务端 /api/cw/remote 对 html 原样吐出（并注入
+       base 让相对资源可用），不能再走「文本转 HTML」看转义源码（2026-11-29 修） */
+    web: /\.html?$/i.test(String(f.name || '')),
     size: f.size ? (f.size > 1048576 ? (f.size / 1048576).toFixed(1) + 'MB'
                                     : Math.max(1, Math.round(f.size / 1024)) + 'KB') : '',
     src: actAttUrl(f.url),
@@ -40587,14 +40590,27 @@ async function boot() {
    ============================================================ */
 
 /* -------------------- 文件类型 -------------------- */
+/* 2026-11-29：常见文件/媒体补齐，必须与服务端 courseware.py 的 EXT_* 一致。
+   浏览器能不能直显另看 CW_CAN_VIEW —— TIF/HEIC/AVI/MKV/WMA 是「认得但播不了」，
+   不能塞进 <img>/<video> 让老师看破图，要给可照做的转格式提示。 */
 const CW_KIND = {
-  image: ['png','jpg','jpeg','gif','webp','bmp','svg','avif'],
-  video: ['mp4','webm','mov','m4v','ogv'],
-  audio: ['mp3','wav','m4a','aac','ogg','flac'],
+  image: ['png','jpg','jpeg','gif','webp','bmp','svg','avif','ico','tif','tiff','heic','heif'],
+  video: ['mp4','webm','mov','m4v','ogv','avi','mkv','flv','wmv','mpeg','mpg','m2ts','mts','3gp'],
+  audio: ['mp3','wav','m4a','aac','ogg','flac','oga','m4b','wma','mid','midi','amr'],
   pdf:   ['pdf'],
-  office:['docx','xlsx','pptx'],
-  legacy:['doc','xls','ppt'],
-  text:  ['txt','md','csv','tsv','json','xml','html','htm','log','py','js','css','ini','yaml','yml','srt']
+  office:['docx','xlsx','pptx','wps','et','dps'],
+  legacy:['doc','xls','ppt','rtf','odt','ods','odp'],
+  archive:['zip','tar','gz','tgz','rar','7z'],
+  text:  ['txt','md','markdown','csv','tsv','json','json5','xml','html','htm','log','srt','vtt',
+          'ini','toml','env','yaml','yml','py','ipynb','js','mjs','cjs','ts','tsx','jsx','vue',
+          'css','scss','less','styl','java','c','h','cpp','hpp','cs','go','rs','rb','php','sh',
+          'bat','ps1','sql','dockerfile','gitignore']
+};
+/* 浏览器原生能直显的媒体类型（其余给转格式提示） */
+const CW_CAN_VIEW = {
+  image: ['png','jpg','jpeg','gif','webp','bmp','svg','avif','ico'],
+  video: ['mp4','webm','m4v','ogv','mov'],
+  audio: ['mp3','wav','m4a','aac','ogg','flac','oga']
 };
 /* 预览页是独立文档，拿不到工作台的 data-mode，只能显式告诉它 */
 function cwDarkQs() { return document.documentElement.getAttribute('data-mode') === 'dark' ? '&dark=1' : ''; }
@@ -40604,8 +40620,8 @@ function cwKindOf(name){
   for (const k in CW_KIND) if (CW_KIND[k].indexOf(e) >= 0) return k;
   return 'other';
 }
-const CW_KIND_ICON = { image:'🖼', video:'🎬', audio:'🎵', pdf:'📕', office:'📄', legacy:'📄', text:'📝', other:'📦' };
-const CW_KIND_NAME = { image:'图片', video:'视频', audio:'音频', pdf:'PDF', office:'文档', legacy:'旧版文档', text:'文本', other:'文件' };
+const CW_KIND_ICON = { image:'🖼', video:'🎬', audio:'🎵', pdf:'📕', office:'📄', legacy:'📄', archive:'🗜', text:'📝', other:'📦' };
+const CW_KIND_NAME = { image:'图片', video:'视频', audio:'音频', pdf:'PDF', office:'文档', legacy:'旧版文档', archive:'压缩包', text:'文本', other:'文件' };
 
 /* ============================================================
    文件类型图标（2026-10-29）
@@ -40837,18 +40853,37 @@ function cwViewerBodyHtml(it) {
       + ' onload="cwWebLoaded()" onerror="cwWebFailed()"></iframe>'
       + '<div class="cwv-note" id="cwvNote"></div>';
   }
-  if (it.kind === 'image') return '<img src="' + esc(s) + '" alt="' + esc(it.name) + '">';
-  if (it.kind === 'video') return '<video src="' + esc(s) + '" controls autoplay playsinline preload="metadata"></video>';
-  if (it.kind === 'audio') return '<audio src="' + esc(s) + '" controls autoplay preload="metadata"></audio>';
+  const e = cwExt(it.name);
+  const canView = (CW_CAN_VIEW[it.kind] || []).indexOf(e) >= 0;
+  if (it.kind === 'image') {
+    return canView ? '<img src="' + esc(s) + '" alt="' + esc(it.name) + '">'
+      : cwCantViewHtml(it, '这个图片格式（' + e.toUpperCase() + '）浏览器不能直接显示，建议转成 JPG / PNG 后再上传。');
+  }
+  if (it.kind === 'video') {
+    return canView ? '<video src="' + esc(s) + '" controls autoplay playsinline preload="metadata"></video>'
+      : cwCantViewHtml(it, '这个视频格式（' + e.toUpperCase() + '）浏览器不能直接播放，建议转成 MP4（H.264）后再上传。');
+  }
+  if (it.kind === 'audio') {
+    return canView ? '<audio src="' + esc(s) + '" controls autoplay preload="metadata"></audio>'
+      : cwCantViewHtml(it, '这个音频格式（' + e.toUpperCase() + '）浏览器不能直接播放，建议转成 MP3 / WAV 后再上传。');
+  }
   if (it.kind === 'pdf') return '<iframe class="cwv-doc" src="' + esc(s) + '" title="' + esc(it.name) + '"></iframe>';
-  if ((it.kind === 'office' || it.kind === 'text') && it.doc) {
+  /* 文档/文本/压缩包（zip 列目录）都走服务端解析后的 HTML */
+  if ((it.kind === 'office' || it.kind === 'text' || it.kind === 'archive') && it.doc) {
     return '<iframe class="cwv-doc" src="' + esc(it.doc) + '" title="' + esc(it.name) + '"></iframe>';
   }
+  let tip = '这个格式（' + esc(e || '未知') + '）没法在网页里直接看。';
+  if (it.kind === 'legacy') {
+    tip = '旧版文档（' + esc(e.toUpperCase()) + '）服务器无法解析，建议用 Office / WPS 另存为 .docx / .xlsx / .pptx 后再上传。';
+  } else if (it.kind === 'archive') {
+    tip = '压缩包不能在线解压查看内容，请下载后用本机软件打开。';
+  }
+  return cwCantViewHtml(it, tip);
+}
+/** 不支持在线预览时的统一个人话提示（保留"下载原件"出口） */
+function cwCantViewHtml(it, tip) {
   return '<div class="cwv-fallback"><div class="big">' + fileTypeIcon(it.name, 46) + '</div>'
-    + '这个格式（' + esc(cwExt(it.name) || '未知') + '）没法在网页里直接看。<br>'
-    + '可以点右上角「⬇ 下载原件」用本机软件打开'
-    + (it.kind === 'legacy' ? '；建议另存为 .docx / .xlsx / .pptx 后再上传，就能在线查看了' : '')
-    + '。</div>';
+    + esc(tip) + '<br>也可以点右上角「⬇ 下载原件」用本机软件打开。</div>';
 }
 
 /* ---------------- 网页预览的状态与异常提示（2.0.41） ----------------
@@ -42389,8 +42424,10 @@ function cwFileCard(f, idx) {
      2026-11-05 牛哥反馈：PPT 卡片里不该塞整篇内容 —— Office 一律请求
      cover=1，只渲染第一页（PPT 只取第 1 张幻灯片标题+副标题），
      卡片上就只剩一张干净封面。 */
-  if (kind === 'image') thumb = '<img src="' + esc(CW_API + 'file?id=' + fid) + '" alt="" loading="lazy" data-name="' + esc(f.name) + '" onerror="cwImgErr(this)">';
-  else if (kind === 'video') thumb = '<video src="' + esc(CW_API + 'file?id=' + fid) + '" preload="metadata" muted></video>';
+  /* TIF/HEIC/AVI/MKV 等浏览器不认，别塞进 <img>/<video> 留一张破图 */
+  const thumbOk = (CW_CAN_VIEW[kind] || []).indexOf(cwExt(f.name)) >= 0;
+  if (kind === 'image' && thumbOk) thumb = '<img src="' + esc(CW_API + 'file?id=' + fid) + '" alt="" loading="lazy" data-name="' + esc(f.name) + '" onerror="cwImgErr(this)">';
+  else if (kind === 'video' && thumbOk) thumb = '<video src="' + esc(CW_API + 'file?id=' + fid) + '" preload="metadata" muted></video>';
   else if (kind === 'office') thumb = '<iframe class="wv cover" src="' + esc(CW_API + 'preview?id=' + fid + '&cover=1' + cwDarkQs()) + '" tabindex="-1" scrolling="no" title="' + esc(f.name) + '"></iframe>';
   else if (kind === 'pdf' || (kind === 'text' && /\.html?$/i.test(f.name || ''))) thumb = '<iframe class="wv" src="' + esc(CW_API + 'file?id=' + fid + '&dl=0') + '" tabindex="-1" title="' + esc(f.name) + '"></iframe>';
   else thumb = '<span class="ico">' + fileTypeIcon(f.name, 36) + '</span>';

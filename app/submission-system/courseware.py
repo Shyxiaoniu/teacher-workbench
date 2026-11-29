@@ -208,14 +208,27 @@ def rel_of(full):
 # ---------------------------------------------------------------------------
 # 文件类型
 # ---------------------------------------------------------------------------
-EXT_IMAGE = ("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif")
-EXT_VIDEO = ("mp4", "webm", "mov", "m4v", "ogv")
-EXT_AUDIO = ("mp3", "wav", "m4a", "aac", "ogg", "flac")
+# 2026-11-29：常见文件/媒体类型补齐。前端 index.html 的 CW_KIND 必须与这里对齐，
+# 否则列表图标说「图片」而预览器按「其他」处理。浏览器能否直显另由前端白名单判断
+# （TIF/HEIC/AVI/MKV/WMA 属于「认得但浏览器播不了」，给转格式提示而不是破图）。
+EXT_IMAGE = ("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif", "ico",
+             "tif", "tiff", "heic", "heif")
+# .ts 优先给 TypeScript（代码文件远比 MPEG-TS 录像常见），录像常见扩展名用 m2ts/mts
+EXT_VIDEO = ("mp4", "webm", "mov", "m4v", "ogv", "avi", "mkv", "flv", "wmv",
+             "mpeg", "mpg", "m2ts", "mts", "3gp")
+EXT_AUDIO = ("mp3", "wav", "m4a", "aac", "ogg", "flac", "oga", "m4b",
+             "wma", "mid", "midi", "amr")
 EXT_PDF = ("pdf",)
-EXT_OFFICE = ("docx", "xlsx", "pptx")
-EXT_LEGACY = ("doc", "xls", "ppt")
-EXT_TEXT = ("txt", "md", "csv", "tsv", "json", "xml", "html", "htm",
-            "log", "py", "js", "css", "ini", "yaml", "yml", "srt")
+# 新版 WPS 文件本质就是 OOXML，按对应的 docx/xlsx/pptx 解析器读即可
+EXT_OFFICE = ("docx", "xlsx", "pptx", "wps", "et", "dps")
+EXT_LEGACY = ("doc", "xls", "ppt", "rtf", "odt", "ods", "odp")
+EXT_ARCHIVE = ("zip", "tar", "gz", "tgz", "rar", "7z")
+EXT_TEXT = ("txt", "md", "markdown", "csv", "tsv", "json", "json5", "xml",
+            "html", "htm", "log", "srt", "vtt", "ini", "toml", "env",
+            "yaml", "yml", "py", "ipynb", "js", "mjs", "cjs", "ts", "tsx",
+            "jsx", "vue", "css", "scss", "less", "styl", "java", "c", "h",
+            "cpp", "hpp", "cs", "go", "rs", "rb", "php", "sh", "bat", "ps1",
+            "sql", "dockerfile", "gitignore")
 
 
 def ext_of(name):
@@ -236,6 +249,8 @@ def kind_of(name):
         return "office"
     if e in EXT_LEGACY:
         return "legacy"
+    if e in EXT_ARCHIVE:
+        return "archive"
     if e in EXT_TEXT:
         return "text"
     return "other"
@@ -567,7 +582,7 @@ def _text_html(path, name):
             text = None
     if text is None:
         text = raw.decode("utf-8", "replace")
-    if e == "md":
+    if e in ("md", "markdown"):
         return _md_html(text)
     if e in ("csv", "tsv"):
         sep = "\t" if e == "tsv" else ","
@@ -717,9 +732,10 @@ def preview_html(full, name, dark=False, cover=False):
         pass
     if kind == "office":
         try:
-            if e == "docx":
+            # 新版 WPS（wps/et/dps）本质就是 OOXML，换扩展名按同类解析
+            if e in ("docx", "wps"):
                 body = _docx_html(full, cover=cover)
-            elif e == "xlsx":
+            elif e in ("xlsx", "et"):
                 body = _xlsx_html(full, cover=cover)
             else:
                 body = _pptx_html(full, cover=cover)
@@ -731,9 +747,29 @@ def preview_html(full, name, dark=False, cover=False):
     elif kind == "text":
         body = _text_html(full, name)
     elif kind == "legacy":
-        body = ("<p>这是旧版 Office 格式（%s），浏览器和服务器都无法安全解析。</p>"
+        body = ("<p>这是旧版 / 非开放格式（%s），浏览器和服务器都无法安全解析。</p>"
                 "<p>建议用 Office / WPS 另存为 <b>.docx / .xlsx / .pptx</b> 后再上传，就能在线查看了。</p>" % e.upper())
         note = "旧格式只能下载后打开。"
+    elif kind == "archive":
+        # 压缩包在线列目录：zip 用标准库就能读， rar/7z 需要第三方软件，给明确提示
+        if e == "zip":
+            try:
+                import zipfile as _zf
+                with _zf.ZipFile(full) as _z:
+                    infos = [i for i in _z.infolist() if not i.is_dir()][:300]
+                if not infos:
+                    body = "<p>（空压缩包）</p>"
+                else:
+                    rows = "".join("<tr><td>%s</td><td>%s</td></tr>"
+                                   % (html.escape(i.filename), human_size(i.file_size)) for i in infos)
+                    body = ('<div class="tblwrap"><table><tr><th>文件名</th><th>大小</th></tr>'
+                            '%s</table></div>' % rows)
+                    note = "这里只列出压缩包内的文件，不能在线解压查看内容；要看请点右上角「下载原件」。"
+            except Exception as ex:
+                body = "<p>压缩包读取失败：%s</p>" % html.escape(str(ex))
+        else:
+            body = ("<p>这是 %s 压缩包，服务器不能在线列出内容，请下载后用本机软件打开。</p>"
+                    % e.upper())
     else:
         body = "<p>这个文件类型不支持内容预览。</p>"
     try:

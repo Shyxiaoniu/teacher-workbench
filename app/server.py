@@ -947,7 +947,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.29"
+VERSION = "2.1.30"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1966,6 +1966,64 @@ class Handler(LEG.Handler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _cw_remote_preview(self, qs):
+        """预览学生提交附件（大屏「文件」列 / 作品墙）。
+
+        不走 submission-system 的旧 /api/cw/remote：那条按全局 data/activity 找
+        文件，回环请求又没有教师 cookie → 多账号全读 default；WBF1 密文没解；
+        html 走 preview_html 变成转义后的源码。这里用 ACT.file_path 按当前账号
+        定位，FEK 已由 _bind_account() 注入，网页原样渲染（只加探针和 base）。
+
+        图片 / 音视频 / PDF / 普通文档仍交给前端直连原地址或旧解析器，只有
+        html/htm 走这里的原样通道。
+        """
+        if not self._is_teacher():
+            return self._send_text("请先登录教师端再预览", code=403)
+        url = str((qs.get("url") or [""])[0] or "")
+        if not url.startswith("/static/uploads/"):
+            return self._send_text("预览地址不合法", code=400)
+        p = ACT.file_path(url)
+        if not p:
+            return self._send_text("文件不存在或已被移动", code=404)
+        name = os.path.basename(p)
+        ext = os.path.splitext(name)[1].lstrip(".").lower()
+        kind = LEG.CW.kind_of(name)
+        if kind in ("image", "video", "audio", "pdf") and ext not in ("html", "htm"):
+            return self._send_text("", code=204)   # 前端直连原地址（音视频要 Range）
+        if ext in ("html", "htm"):
+            try:
+                with open(p, "rb") as f:
+                    data = f.read(4 * 1024 * 1024)
+                if data[:4] == b"WBF1":
+                    data = ENC.dec_file(data)
+                # 网页里写相对路径的图片/CSS/JS 时，仍从原附件目录取，别落到 /api/cw/ 下
+                href = urllib.parse.urlsplit(url).path.rsplit("/", 1)[0] + "/"
+                if b"<base" not in data.lower():
+                    tag = ('<base href="%s">' % _html.escape(href, quote=True)).encode("utf-8")
+                    low = data.lower()
+                    i = low.find(b"<head")
+                    j = low.find(b">", i) if i >= 0 else -1
+                    data = (data[:j + 1] + tag + data[j + 1:]) if j >= 0 else (tag + data)
+                data = LEG._preview_probe(data)
+            except Exception as e:
+                return self._send_text("网页读取失败：%s" % _html.escape(str(e)), code=500)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+        try:
+            page = LEG.CW.preview_html(p, name, dark=(qs.get("dark") or [""])[0] == "1")
+        except Exception as e:
+            page = "<p>预览失败：%s</p>" % _html.escape(str(e))
+        return self._send_text(page, "text/html; charset=utf-8")
+
     def _act_upload(self):
         """活动教学资料上传（multipart）。教师专用，单文件 40MB。"""
         if not self._is_teacher():
@@ -2085,6 +2143,12 @@ class Handler(LEG.Handler):
                 return self._redirect("/shot/")
             if path.startswith("/shot/"):
                 return self._asset_static("shot", path[len("/shot/"):])
+            # 提交附件在线预览（大屏 / 作品墙 / 资料归档）：
+            # 旧服务的 /api/cw/remote 按全局 data/activity 找文件、回环请求又不带
+            # 教师会话 → 多账号读错工作区、WBF1 密文读成乱码；html 还被 preview_html
+            # 转义成源码文本。这里在新 Handler 里接管：账号/FEK 已由 _bind_account 绑好。
+            if path == "/api/cw/remote":
+                return self._cw_remote_preview(qs)
             # 课堂活动接口：/api/act/*（自研）
             if path.startswith("/api/act/") or path == "/api/act":
                 return self._act_api(path, u.query)
