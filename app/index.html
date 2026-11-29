@@ -7132,6 +7132,9 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-course .cw-crn:hover{color:var(--brand-primary);border-color:var(--brand-primary)}
 
 /* 文件网格 */
+/* 2026-11-29：左侧树点中文件后右侧高亮定位（资源管理器左右联动） */
+.cw-file.hl,.cw-lrow.hl,.cw-cmp.hl{border-color:var(--brand-primary)!important;
+  box-shadow:0 0 0 2px var(--brand-soft),var(--shadow)}
 .cw-files{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px}
 .cw-files>.cw-file{flex:0 0 172px;max-width:172px}
 .cw-file{border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--bg-surface);
@@ -7215,6 +7218,12 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
    多选状态存 cwState.sel（Set<id>），切换视图 / 刷新列表都不丢。 */
 .cw-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
 .cw-toolbar[hidden]{display:none}
+/* 2026-11-29 资源管理器操作按钮组 */
+.cw-fsops{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;
+  padding:3px 6px;border:1px dashed var(--border);border-radius:10px}
+.cw-fsops button{white-space:nowrap}
+.cw-fsops button:disabled{opacity:.45;cursor:not-allowed}
+.cw-clip{font-size:11.5px;color:var(--brand-primary);white-space:nowrap}
 .cw-seg{display:flex;gap:2px;background:var(--bg-page);border:1px solid var(--border);border-radius:10px;padding:3px}
 .cw-seg button{border:0;background:transparent;color:var(--text-secondary);font-family:inherit;
   font-size:12.5px;padding:5px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;
@@ -7225,6 +7234,9 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-selall{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-secondary);
   cursor:pointer;user-select:none;white-space:nowrap}
 .cw-selall input{width:15px;height:15px;accent-color:var(--brand-primary);cursor:pointer;margin:0}
+/* 2026-11-29：列表视图的全选挪进表头第一列；缩略图/紧凑视图仍给一条独立小条 */
+.cw-selall-bar{display:flex;justify-content:flex-end;margin:0 0 8px}
+.cw-list-h .cw-pick input{width:14px;height:14px}
 .cw-toolbar .sp{margin-left:auto}
 .cw-selbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border:1px solid var(--brand-primary);
   background:var(--brand-soft);border-radius:10px;padding:7px 11px;margin-bottom:10px;
@@ -7256,6 +7268,11 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
   grid-template-columns:24px 30px minmax(0,1fr) 84px 96px auto}
 .cw-list-h{background:var(--brand-soft);color:var(--brand-primary);font-size:11.5px;
   font-weight:700;border-bottom:1px solid var(--border)}
+/* 2026-11-29 Windows 式可排序列头 */
+.cw-sort-h{cursor:pointer;user-select:none;white-space:nowrap;transition:color .13s}
+.cw-sort-h:hover{color:var(--brand-primary);text-decoration:underline}
+.cw-sort-h.on{color:var(--brand-primary)}
+.cw-sort-ar{font-style:normal;font-weight:700;margin-left:3px;font-size:12px}
 .cw-lrow{border-bottom:1px solid var(--border);cursor:pointer;transition:background .13s}
 .cw-lrow:last-child{border-bottom:0}
 .cw-lrow:hover{background:var(--brand-soft)}
@@ -7386,6 +7403,13 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-drop-inline .s{font-size:11.5px;margin-top:3px}
 .cw-drop-inline:hover,.cw-drop-inline.over{border-color:var(--brand-primary);
   background:var(--brand-soft);color:var(--brand-primary)}
+/* 上传弹窗（2026-11-29）：目标路径 + 拖拽区 + 选择文件/文件夹按钮 */
+.cw-up-modal .cw-up-target{font-size:12.5px;color:var(--text-secondary);margin-bottom:10px}
+.cw-up-modal .cw-up-target b{color:var(--text-primary)}
+.cw-up-modal .cw-drop-inline{margin-bottom:12px}
+.cw-up-actions{display:flex;gap:8px;flex-wrap:wrap}
+.cw-up-actions .btn{flex:1 1 120px}
+.cw-sort-btn svg{flex:none}
 @media (max-width:900px){
   .cw-explorer{flex-direction:column}
   .cw-tree{flex:none;max-width:none;max-height:200px}
@@ -7427,6 +7451,16 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-sub2 .ti-ic{font-size:12px}
 .cw-tree-sub2 .ti-nm{color:var(--text-secondary)}
 .cw-tree-sub2.on .ti-nm{color:var(--brand-primary);font-weight:700}
+/* 2026-11-29：目录里列出的直属文件——比所在目录再缩进一档，浅色小字 */
+.cw-tree-file{display:flex;align-items:center;gap:6px;margin-left:18px;
+  padding:4px 8px;border-radius:7px;font-size:11.5px;color:var(--text-secondary);cursor:pointer;
+  overflow:hidden;white-space:nowrap}
+/* 缩进由 cwPaintTree()->fileRows() 按目录深度写入 style，保证同一目录下
+   所有文件行对齐（别再用相邻兄弟选择器，那样只有第一个文件会缩进）。 */
+.cw-tree-file:hover{background:var(--brand-soft);color:var(--text-primary)}
+.cw-tree-file.on{background:var(--brand-soft);color:var(--brand-primary);font-weight:700}
+.cw-tree-file .tf-ic{flex:none;font-size:12px}
+.cw-tree-file .tf-nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cw-pathbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
   background:var(--brand-soft);border:1px solid rgba(15,110,86,.16);border-radius:10px;
   padding:7px 11px;margin:0 0 10px;font-size:12px}
@@ -7639,6 +7673,40 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-role-diff th{background:var(--brand-soft);color:var(--brand-primary);font-weight:700;white-space:nowrap}
 .cw-role-diff td:first-child{white-space:nowrap;color:var(--text-secondary);background:var(--bg-page)}
 
+/* ===== 活动数据大屏 · 小组提交状态（2026-11-29） ===== */
+.act-groupsub{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:11px;margin-top:4px}
+/* 2026-11-29 牛哥：对齐座位表签到视觉——未交齐=灰显，全员交齐=点亮(绿描边+发光)。
+   组级灰显只作用于边框/圆点/进度条/组名，组员 chip 仍各自显示提交状态，两层状态互不遮挡。 */
+.agc{border:1px solid var(--border);border-left:4px solid var(--border);border-radius:11px;
+  background:var(--bg-surface);padding:10px 12px;transition:.18s}
+.agc.dim .agc-dot{background:#b3b8c0}
+.agc.dim .agc-h b{color:var(--text-secondary)}
+.agc.dim .agc-bar i{background:#b3b8c0}
+.agc.full{border-color:var(--status-success,#1D9E75);border-left-color:var(--gc,#1D9E75);
+  background:color-mix(in srgb, var(--status-success,#1D9E75) 8%, var(--bg-surface));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--status-success,#1D9E75) 50%, transparent),
+             0 6px 16px -8px color-mix(in srgb, var(--status-success,#1D9E75) 55%, transparent)}
+.agc-h{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--text-primary)}
+.agc-h b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agc-dot{width:9px;height:9px;border-radius:50%;background:var(--gc,#888);flex:none}
+.agc-badge{flex:none;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:8px;
+  background:var(--bg-page);color:var(--text-secondary)}
+.agc.full .agc-badge{background:rgba(29,158,117,.14);color:var(--status-success,#1D9E75)}
+.agc-bar{height:5px;border-radius:4px;background:var(--bg-page);overflow:hidden;margin:8px 0 7px}
+.agc-bar i{display:block;height:100%;background:var(--gc,#888);border-radius:4px;transition:width .3s}
+.agc.full .agc-bar i{background:var(--status-success,#1D9E75)}
+.agc-m{display:flex;flex-wrap:wrap;gap:4px 6px}
+.agm{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--text-secondary);
+  white-space:nowrap;padding:1px 6px;border-radius:6px;background:var(--bg-page);opacity:.72}
+.agm.ok{color:var(--status-success,#1D9E75);opacity:1;font-weight:650;
+  background:color-mix(in srgb, var(--status-success,#1D9E75) 14%, transparent)}
+.agm .agm-dot{font-weight:700;font-size:10.5px}
+.agm .agm-role{font-style:normal;font-size:9.5px;font-weight:600;padding:0 4px;border-radius:4px;
+  background:color-mix(in srgb, currentColor 13%, transparent);font-variant-numeric:tabular-nums}
+.agm.lead .agm-role{background:color-mix(in srgb, var(--brand-primary) 18%, transparent);
+  color:var(--brand-primary)}
+.agm .agm-no{font-style:normal;font-size:9.5px;opacity:.62;font-variant-numeric:tabular-nums;
+  margin-left:1px;padding-left:4px;border-left:1px solid var(--border)}
 /* ===== 活动数据大屏 · 学生作品查看 ===== */
 .act-works{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .act-work{border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--bg-surface);
@@ -19433,14 +19501,19 @@ function actSheetPromptText() {
     '',
     '【一、目标场景】',
     '1. 我用的是「班级工作台 2.0」，教师端大屏的「自定义学习单」会把这份网页部署成学生页；',
-    '2. 学生的学号 / 姓名 / 班级由平台自动注入，你不需要做登录，也不要收集身份；',
-    '3. 每个任务（一题或一个环节）要有自己的提交按钮，提交后进入大屏对应的数据窗口。',
+    '2. 学生从学生端点开后，网址上会自动带上他的学号 / 姓名 / 班级和一张提交票（wbT），',
+    '   页面里的平台运行时会自动识别身份、验票并提交 —— 你不要做登录页、不要收集或填写身份，',
+    '   也不要自己拼提交地址或账号参数（票里已经绑定了老师账号，平台据此落到正确账号，不会串到别的老师那里）；',
+    '3. 每个任务（一题或一个环节）是一个提交按钮，提交后进入大屏对应的数据窗口。',
     '',
-    '【二、平台已经做了的事（不要重复实现）】',
-    '1. 平台会在每个题目块末尾注入一个 .act-submit-btn 提交按钮，文字取 data-btn；',
-    '2. 平台把学生身份随表单一起提交（字段名「学号」「姓名」「班级」）；',
-    '3. 平台自动收集块内所有带 name 或 data-f 的 input / textarea / select / file 作为本次提交字段；',
-    '4. 提交结果会写到块内的 [data-act-status] 元素上（成功时文案是「提交成功」）。',
+    '【二、平台已经做了的事（千万不要重复实现）】',
+    '1. 平台运行时会在每个题目块末尾自动注入一个提交按钮（.act-submit-btn）；',
+    '   按钮文字默认取题目块的 data-btn（会加「提交：」前缀），想自定义按钮文字就写 data-submit-label；',
+    '2. 平台自动收集块内所有带 name 或 data-f 的 input / textarea / select / file 作为提交字段，',
+    '   并自动补上学号 / 姓名 / 班级 / 票 —— 你不需要写任何 fetch / XMLHttpRequest；',
+    '3. 提交结果（成功 / 失败）会写到块内的 [data-act-status] 元素上（成功文案「提交成功」）；',
+    '4. 同一学生在同一窗口重复提交，平台只保留**最新一次**的文件，旧文件自动覆盖删除 ——',
+    '   你不用写去重 / 清理旧文件的逻辑，提交次数不限制。',
     '',
     '【三、页面必须遵守的约定】',
     '1. 单文件：CSS / JS 全部内联；不引用外部 CDN、不引用相对路径的图片和字体；',
@@ -19450,27 +19523,26 @@ function actSheetPromptText() {
     '     ……题目、输入框……',
     '     <span data-act-status class="act-st"></span>',
     '   </div>',
-    '   说明：data-btn 是提交按钮文字；data-act-needlogin 表示需要先登录才能提交；',
-    '   [data-act-status] 是平台回写提交结果的占位元素。',
+    '   说明：data-btn 是学生看到的按钮文字，也是大屏数据窗口的名字（同一窗口的重复提交会被覆盖）；',
+    '   data-act-needlogin 表示未识别身份时按钮先禁用；[data-act-status] 是平台回写提交结果的占位元素。',
     '3. 需要上传文件的块必须有 <input type="file" name="作品截图">；',
     '   纯数据块加 data-kind="data"，避免被当成文件任务；',
     '   允许不传文件也能提交，就在块上加 data-allow-empty="1"。',
     '4. 想让学生跳外链，用 <div data-ext-url="https://…">说明文字</div>，平台会生成按钮；',
-    '   不要自己写 <a href> 把学生带离学习单。',
-    '5. 不要自己写 fetch / XMLHttpRequest 提交，交给平台注入的运行时；',
-    '   不要用 alert 做校验提示，改用块内提示元素。',
-    '6. 手机竖屏可用：viewport、正文 ≥14px、输入框字号 ≥16px（防 iOS 缩放）、按钮 ≥44px 高。',
+    '   不要自己写 <a href> 把学生带离学习单，也不要用 alert 做校验提示，改用块内提示元素。',
+    '5. 手机竖屏可用：viewport、正文 ≥14px、输入框字号 ≥16px（防 iOS 缩放）、按钮 ≥44px 高。',
     '',
     '【四、数据怎么回到工作台】',
-    '1. 平台按「按钮」分组：一个提交按钮 = 大屏一个独立窗口；',
+    '1. 平台按「按钮」分组：一个提交按钮 = 大屏一个独立窗口，窗口名就是 data-btn / data-submit-label；',
     '2. 字段名用中文（如「任务一答案」「识别结果截图」），大屏表头直接显示，老师一眼看懂；',
     '3. 一题多空请用不同的 name（同名会被合并成数组）；',
-    '4. 文件按「课程 / 班级 / 学号-姓名 / 原文件名」自动归档，文件名要能认出是什么。',
+    '4. 文件按「课程 / 班级 / 学号-姓名 / 原文件名」自动归档，文件名要能认出是什么；',
+    '5. 同一学生多次提交会覆盖旧文件，文件名保持一致即可，不用自己加时间戳 / 序号去重。',
     '',
     '【五、平台导入格式要求（必须满足，否则导不进去）】',
     '1. 只输出一个完整 HTML 文件，从 <!doctype html> 开始，UTF-8 编码；',
     '2. 不要拆成多个文件、不要用构建工具产物、不要出现本地绝对路径（file:// 或 C:\\）；',
-    '3. 页面标题写课程名；顶部留一行学生身份占位（平台会替换成真实姓名学号）；',
+    '3. 页面标题写课程名；顶部可留一行学生身份占位（平台会替换 / 补上真实姓名学号）；',
     '4. 任务控制在 3 个以内，每个任务一个 .act-q 块；',
     '5. 生成后我会把整份 HTML 粘到教师端「自定义学习单」→「生成页面」→「下发」。',
     '',
@@ -19487,9 +19559,9 @@ function actSheetPromptText() {
     '【附：当前环境信息（一般不用写进代码，调试时参考）】',
     '· 平台地址：' + location.origin,
     '· 当前任务号：' + (taskId || '（下发时自动生成）'),
-    '· 学生页地址：平台部署后形如 /submit/custom.html?task=<任务号>',
-    '· 提交接口：POST /api/v2/student/submit?t=<票>（带票，平台自动处理）',
-    '· 备用匿名口：POST /api/act/<任务号>'
+    '· 学生页地址：平台部署后形如 /submit/custom.html?task=<任务号>&wbT=<票>&wbSid=<学号>&wbName=<姓名>&wbCls=<班级>',
+    '· 提交接口：POST /api/v2/student/submit?t=<票>（票由平台签发、绑定老师账号，运行时自动带上）',
+    '· 备用匿名口：POST /api/act/<任务号>（仅老师直发裸链接时兜底，票优先）'
   ].join('\n');
 }
 window.actSheetPromptText = actSheetPromptText;
@@ -20247,10 +20319,13 @@ function actTaskOf(s) {
   const b = String((s && s['按钮']) || '').trim();
   return b === '测试提交' ? '' : b;
 }
-/* 合并提交时保留附件的「继承」规则（2026-11-05）
-   同一学生先交文件、后交了一次纯数据（或反过来），按时间去重只留最新那条 ——
-   如果最新的没有附件，文件就从大屏上消失了。这里把旧记录里的附件带过来：
-   文件不会因为一次纯数据提交而丢，但也不会覆盖新记录自己的字段。 */
+/* 合并提交时保留附件的规则（2026-11-29 重写）
+   牛哥要求：同一学生重复提交次数不限，但只保留**最新那一次**的文件，旧文件
+   不要堆在大屏/作品墙上当数据垃圾。所以这里不再把新旧附件合并 —— 新的带
+   了文件就用新的，旧的丢弃。唯一例外：最新那条是纯数据（没带文件）时继承
+   旧附件，避免「先交文件、后补一次纯数据」把作品弄丢（这条是 2026-11-05
+   就有的兜底，保留）。服务端 add_submission 已同步按 (任务+学号+按钮) 覆盖
+   旧记录，这里主要兜历史数据 —— 改版前已经堆了多次的旧提交。 */
 function actKeepFiles(keep, older) {
   if (!keep || !older) return keep;
   const a = actAttachments(keep), b = actAttachments(older);
@@ -20258,16 +20333,8 @@ function actKeepFiles(keep, older) {
     keep.attachment = older.attachment;
     if ((!keep._files || !keep._files.length) && older._files && older._files.length)
       keep._files = older._files.slice();
-  } else if (a.length && b.length) {
-    const all = a.slice();
-    b.forEach(u => { if (all.indexOf(u) < 0) all.push(u); });
-    keep.attachment = all.length === 1 ? all[0] : all;
-    if (keep._files && older._files) {
-      const seen = {};
-      keep._files.forEach(f => { seen[f.url] = 1; });
-      older._files.forEach(f => { if (f && f.url && !seen[f.url]) keep._files.push(f); });
-    }
   }
+  /* a 有文件 + b 有文件：不再合并，只留 a（最新那条）自己的 —— 旧文件不进作品墙 */
   if (!keep._kind && older._kind) keep._kind = older._kind;
   return keep;
 }
@@ -20405,13 +20472,17 @@ async function actRenderDash() {
     box.setAttribute('data-act-shell-task', String(actActiveId));
   }
   const dd = box.querySelector('#actDefaultDash'); if (!dd) return;
-  dd.innerHTML = '<div class="act-muted">加载数据大屏中…</div>';
+  /* 2026-11-29 牛哥：有人提交时轮询会重绘大屏，不能再把整块清空写「加载中」——
+     清空那一刻页面高度骤减，浏览器把 window.scrollY 压回 0，老师明明在看小组
+     提交状态却被甩回大屏顶部。首次进入（还没内容）才显示占位；有旧内容就留着，
+     等新数据拉回来整体替换，页面高度不断崖，滚动位置自然保持。 */
+  if (!dd.firstElementChild) dd.innerHTML = '<div class="act-muted">加载数据大屏中…</div>';
   let j;
   try {
     const r = await fetch('/api/v2/act-data?task=' + encodeURIComponent(actActiveId), { cache: 'no-store' });
     if (!r.ok) throw new Error('读取失败（' + r.status + '）');
     j = await r.json();
-  } catch (e) { dd.innerHTML = '<div class="act-muted" style="color:var(--status-error)">无法读取数据：' + esc(e.message || e) + '</div>'; return; }
+  } catch (e) { dd.innerHTML = '<div class="act-muted" style="color:var(--status-error)">无法读取数据：' + esc(e.message || e) + '</div>'; _restoreScroll(); return; }
   // 记录总数用于轮询比对（新提交时自动刷新）
   actLastCount = (j && (j.total_submissions != null)) ? j.total_submissions : (j.submissions || []).length;
   const raw = (j.submissions || []).map(actParse).filter(Boolean).map(actNormSub);
@@ -20430,6 +20501,7 @@ async function actRenderDash() {
   const people = actDedupByPerson(matched);
   actLastMatched = people;   // 供名单的搜索/排序/导出复用（轮询刷新后仍可用）
   dd.innerHTML = actDashboardHtml(j, subs, people, clsStus, cls, matched);
+  _restoreScroll();          // 替换瞬间同步还原一次，避免布局抖动把人甩走
   if (_keepSearch) {         // 还原搜索框焦点与光标，避免轮询刷新打断输入
     const el = document.getElementById('actRosterSearch');
     if (el) { try { el.focus(); if (_keepPos != null) el.setSelectionRange(_keepPos, _keepPos); } catch (e) {} }
@@ -20438,8 +20510,13 @@ async function actRenderDash() {
   cwPaintRecent(people);     // 大屏里的「最近作品」小条（一人一张，不重复）
   if (cwWorksVisible()) cwPaintWorks(people);   // 作品页签开着就一起刷新
   cwArchiveTick();           // 匹配了课程就增量归档（节流，不打扰课堂）
-  /* 内容高度可能刚变过，等浏览器量完布局再还原滚动（两拍兜住图表重绘） */
+  /* 内容高度可能刚变过，等浏览器量完布局再还原滚动（两拍兜住图表重绘）。
+     2026-11-29：再加一个延时兜底——actDrawCharts 里图表是异步画的，画完
+     页面高度还会再变一次，早两拍的还原会被顶掉；等图表落定后再还原一次，
+     保证老师停在原处看小组状态时不被人新提交甩走。 */
   requestAnimationFrame(() => { _restoreScroll(); requestAnimationFrame(_restoreScroll); });
+  try { clearTimeout(window.__actScrollFix); } catch (e) {}
+  window.__actScrollFix = setTimeout(_restoreScroll, 400);
   actStartPoll();
 }
 
@@ -20473,6 +20550,109 @@ function actStartPoll() {
   actPollTimer = setInterval(actPollCount, 5000);
 }
 window.actRenderDash = actRenderDash;
+
+/* ===== 小组提交状态（2026-11-29）：按本班分组，判断每组是否全员提交 =====
+   链路：提交人(学号/姓名) → 学生 → 座位 → 小组(seat_ids)。
+   复用 cwGroupLabelOf 的匹配口径，保证与作品墙的小组归属一致。 */
+function actGroupSubmitStatus(clsStus, matched) {
+  try {
+    /* ⚠️ 班级口径必须 Number() 两边都转：setPageClass 把 state.currentClass 存成
+       字符串（如 "5"），而分组 class_id 建组时存的是数字；严格相等 === 会把
+       全部分组过滤掉（2026-11-29 牛哥"分了组却显示没分组"就是这里）。 */
+    const cls = actCurClass();
+    const clsNum = (cls == null || cls === 'all') ? null : Number(cls);
+    const groups = (dbT('groups') || [])
+      .filter(g => clsNum != null && Number(g.class_id) === clsNum && (g.name || ''));
+    if (!groups.length) return { groups: [], done: 0, total: 0 };
+    const students = dbT('students') || [];
+    const seats = dbT('seats') || [];
+    // 已提交的学生 id 集合：学号 / 姓名双口径
+    const subNo = new Set(), subNm = new Set();
+    (matched || []).forEach(function (s) {
+      const no = String(actRosterNo(s) || '').trim();
+      const nm = String(actRosterName(s) || '').trim();
+      if (no) subNo.add(no);
+      if (nm) subNm.add(nm);
+    });
+    const isSubmitted = function (stu) {
+      const no = String(stu.student_no || '').trim(), nm = String(stu.name || '').trim();
+      return (no && subNo.has(no)) || (nm && subNm.has(nm));
+    };
+    const out = groups.map(function (g, idx) {
+      /* 2026-11-29 牛哥：成员按「组内座位顺序」生成，并带角色(组长/组员0X)+学号。
+         不能直接 filter students（那是名单顺序），必须走 seat_ids → seat → student。 */
+      const members = [];
+      (g.seat_ids || []).forEach(function (sid) {
+        const seat = seats.find(s => String(s.id) === String(sid));
+        if (!seat || seat.student_id == null) return;
+        const stu = students.find(st => String(st.id) === String(seat.student_id));
+        if (!stu) return;
+        if (cls != null && Number(stu.class_id) !== Number(cls)) return;
+        const roleKey = (typeof roleOf === 'function') ? roleOf(g, sid) : 'member';
+        const role = (typeof roleLabel === 'function') ? roleLabel(g, sid) : '组员';
+        const isLead = roleKey === 'leader';
+        members.push({
+          name: stu.name || '—', no: String(stu.student_no || '').trim(),
+          role: role, isLead: isLead,
+          roleSort: (typeof roleNum === 'function') ? roleNum(roleKey) : 99,
+          ok: isSubmitted(stu)
+        });
+      });
+      /* 按分组设置的角色排序：组长在前，组员 01/02… 依次，与分组页一致 */
+      members.sort((a, b) => a.roleSort - b.roleSort);
+      const doneMembers = members.filter(m => m.ok);
+      return {
+        id: g.id, name: g.name,
+        color: groupColorOf(g.id, g.class_id),
+        /* 每个组员带独立提交标记 + 角色 + 学号，渲染直接读（同名学生也不串状态） */
+        members: members,
+        done: doneMembers.length, total: members.length,
+        full: members.length > 0 && doneMembers.length === members.length
+      };
+    });
+    /* 2026-11-29 牛哥：默认按小组名称排序（自然序：第1组 < 第2组 < 第10组），
+       不再按"交齐优先"打乱组序；交齐状态改用灰显/点亮表达。 */
+    out.sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN', { numeric: true }));
+    return { groups: out, done: out.filter(g => g.full).length, total: out.length };
+  } catch (e) { return { groups: [], done: 0, total: 0 }; }
+}
+
+/* 小组提交状态面板 HTML */
+function actGroupSubmitHtml(clsStus, matched) {
+  const st = actGroupSubmitStatus(clsStus, matched);
+  if (!st.total) {
+    /* 2026-11-29：没分组时也显示一行引导，避免以为功能没做。
+       牛哥注意：这个面板在左侧导航「教学 → 大屏」页，不是"上课页"（旧称）。 */
+    const noCls = actCurClass() == null;
+    return '<div class="act-sec"><h3>小组提交状态</h3>'
+      + '<div class="cw-empty" style="padding:14px">'
+      + (noCls ? '当前是「全部班级」，请在右上角切到具体班级再看小组提交状态。'
+               : '本班还没有分组。请到「班级 → 分组」页先分好小组，')
+      + '这里会按组名列出提交进度，全组交齐的小组会点亮显示。</div></div>';
+  }
+  const cards = st.groups.map(function (g) {
+    const pct = g.total ? Math.round(g.done / g.total * 100) : 0;
+    /* 2026-11-29 牛哥：组员逐个显示——角色(组长/组员0X) + 姓名 + 学号 + 提交状态。
+       已提交点亮(绿✓)、未提交灰显(○)，对齐座位表签到；组卡未交齐灰显、交齐才点亮。 */
+    const members = g.members.map(function (m) {
+      return '<span class="agm' + (m.ok ? ' ok' : '') + (m.isLead ? ' lead' : '') + '"'
+        + ' title="' + esc(m.role + ' · ' + (m.no || '无学号') + ' · ' + (m.ok ? '已提交' : '未提交')) + '">'
+        + '<b class="agm-dot">' + (m.ok ? '✓' : '○') + '</b>'
+        + '<i class="agm-role">' + (m.isLead ? '★' : '') + esc(m.role) + '</i>'
+        + esc(m.name)
+        + (m.no ? '<i class="agm-no">' + esc(m.no) + '</i>' : '') + '</span>';
+    }).join('');
+    return '<div class="agc' + (g.full ? ' full' : ' dim') + '" style="--gc:' + esc(g.color || '#888') + '">'
+      + '<div class="agc-h"><span class="agc-dot"></span><b>' + esc(g.name) + '</b>'
+      + '<span class="agc-badge">' + (g.full ? '✅ 全员已交' : g.done + '/' + g.total) + '</span></div>'
+      + '<div class="agc-bar"><i style="width:' + pct + '%"></i></div>'
+      + '<div class="agc-m">' + (members || '<span class="agm">（无成员）</span>') + '</div>'
+      + '</div>';
+  }).join('');
+  return '<div class="act-sec"><h3>小组提交状态 <span class="act-rt-hint" style="font-weight:400">'
+    + '全班 ' + st.total + ' 组 · 已交齐 <b style="color:var(--status-success,#1D9E75)">' + st.done + '</b> 组</span></h3>'
+    + '<div class="act-groupsub">' + cards + '</div></div>';
+}
 
 function actDashboardHtml(j, subs, matched, clsStus, cls, allMatched) {
   /* matched = 按人去重后的一人一条；allMatched = 每条按钮各自的原始提交（分任务窗口用） */
@@ -20549,6 +20729,7 @@ function actDashboardHtml(j, subs, matched, clsStus, cls, allMatched) {
     +     '<span class="act-rt-hint" id="actRosterCount">' + (rv.kw ? ('筛选出 ' + rv.rows.length + ' / ' + rv.total + ' 人') : '') + '</span>'
     +   '</div>'
     +   '<div class="act-roster" id="actRosterList">' + rosterHtml + '</div>' + missHtml + '</div>'
+    + actGroupSubmitHtml(clsStus, matched)
     + '<div class="act-sec"><h3>最近提交明细' + (matched.length ? '（近 12 条）' : '') + '</h3>' + actTableHtml(matched, 12) + '</div>'
     + (subs.length > (allMatched || matched).length
         ? '<details class="act-allsubs"' + (actAllSubsOpen ? ' open' : '') + ' ontoggle="actAllSubsToggle(this.open)"><summary>本课程全部提交（' + subs.length + ' 份，不限班级，已去重）</summary>' + actTableHtml(subs, 0) + '</details>'
@@ -40762,7 +40943,11 @@ const cwState = { cfg: null, courses: [], files: [], course: '', pendingCourse: 
      2026-11-29：dirs = 课程下所有层级目录（左侧树不限级展示） */
   sub: '', subs: [], dirs: [],
   /* 2026-11-27：资料树默认全折叠，fold[key]=true 表示收起 */
-  fold: {} };
+  fold: {},
+  /* 2026-11-29：资源管理器式操作——排序口径(name/time/size)、定位高亮的文件 id、
+     剪贴板（复制/粘贴：{course,sub,items:[相对id],isDir}） */
+  /* 2026-11-29：排序口径 name/size/mtime/kind + 升降序 dir（Windows 列头排序） */
+  sort: 'name', sortDir: 'asc', hl: '', clip: null };
 window.cwState = cwState;
 
 /* 课程列表缓存：大屏每 5 秒轮询一次，别每次都去读磁盘 */
@@ -40796,16 +40981,24 @@ function cwLibPanelHtml() {
         <div class="cw-split" id="cwSplit" title="拖动调整左侧目录宽度 · 双击恢复默认"></div>
         <div class="cw-main">
           <div class="cw-toolbar" id="cwToolbar" hidden>
-            <button class="btn btn-sm" onclick="cwNewCourse()" title="在课件根目录新建一个课程文件夹">＋ 新建课程文件夹</button>
-            <button class="btn btn-sm" id="cwNewFolderBtn" onclick="cwNewFolder()" title="在当前文件夹里新建子文件夹，可以一层层往下建">＋ 新建文件夹</button>
-            <button class="btn btn-primary btn-sm" id="cwUpBtn" onclick="document.getElementById('cwFileInput').click()">⬆ 上传到当前文件夹</button>
+            <!-- 2026-11-29 牛哥定版：上传按钮移到「新建文件夹」左边、点开弹窗上传（支持文件/文件夹）；
+                 「新建课程文件夹」按钮取消，统一用「新建文件夹」——在根目录建=课程文件夹，在课程里建=普通文件夹 -->
+            <button class="btn btn-primary btn-sm" id="cwUpBtn" onclick="cwOpenUploadDialog()" title="上传文件 / 文件夹到当前目录（弹窗里拖拽或选择）">⬆ 上传</button>
+            <button class="btn btn-sm" id="cwNewFolderBtn" onclick="cwNewFolder()" title="根目录里建=课程文件夹；课程里建=普通文件夹，可继续往下建">＋ 新建文件夹</button>
+            <!-- 2026-11-29 资源管理器式操作按钮：选中文件后重命名/复制/删除，进到目标文件夹粘贴 -->
+            <span class="cw-fsops">
+              <button class="btn btn-sm" onclick="cwRenameSelected()" title="重命名选中的文件（选中一个）">✎ 重命名</button>
+              <button class="btn btn-sm" onclick="cwCopySelected()" title="复制选中的文件/文件夹，再到目标文件夹点「粘贴」">⧉ 复制</button>
+              <button class="btn btn-sm" id="cwPasteBtn" onclick="cwPaste()" title="把复制的内容粘贴到当前文件夹">📋 粘贴</button>
+              <button class="btn btn-sm cw-sel-del" onclick="cwDeleteSelected()" title="删除选中的文件">🗑 删除</button>
+              <span class="cw-clip" id="cwClipHint"></span>
+            </span>
             <button class="btn btn-sm" onclick="cwPublishCourseDialog()" title="把当前课程下发给班级：学生端「今日」出现这门课，点开就是老师设计的学习单">📤 下发本课程到班级</button>
             <div class="cw-seg" role="group" aria-label="浏览视图">
               <button type="button" data-view="grid" onclick="cwSetView('grid')">▦ 缩略图</button>
               <button type="button" data-view="list" onclick="cwSetView('list')">☰ 列表</button>
               <button type="button" data-view="compact" onclick="cwSetView('compact')">▪ 紧凑</button>
             </div>
-            <label class="cw-selall"><input type="checkbox" id="cwSelAll" onchange="cwSelAllToggle(this.checked)"> 全选本文件夹</label>
             <span class="cw-muted" id="cwToolbarHint"></span>
           </div>
           <div class="cw-selbar" id="cwSelBar" hidden>
@@ -40817,12 +41010,9 @@ function cwLibPanelHtml() {
             <button class="btn btn-sm cw-sel-del" id="cwSelDelBtn" onclick="cwDeleteSelected()">🗑 删除所选项</button>
             <button class="btn btn-ghost btn-sm" onclick="cwSelClear()">清除选择</button>
           </div>
-          <div class="cw-drop cw-drop-inline" id="cwDrop" hidden onclick="document.getElementById('cwFileInput').click()">
-            <div class="t">把文件拖到这里，或点这里选择文件</div>
-            <div class="s">支持 图片 / Word / Excel / PPT / PDF / 视频 / 音频 / 文本 · 单个最大 5GB · 可一次选多个</div>
-          </div>
+          <!-- 2026-11-29 牛哥要求：常驻拖拽框不再显示，改为点「⬆ 上传」弹窗里拖拽/选择 -->
           <input type="file" id="cwFileInput" multiple style="display:none">
-          <div id="cwUploadMsg"></div>
+          <input type="file" id="cwDirInput" webkitdirectory directory multiple style="display:none">
           <div id="cwFileArea"></div>
         </div>
       </div>
@@ -41166,18 +41356,104 @@ async function cwInit() {
   await cwReload();
 }
 
-/* 课件库的拖拽 / 选择文件绑定（只绑一次） */
+/* 课件库的拖拽 / 选择文件绑定（2026-11-29：常驻拖拽框取消，改由上传弹窗承载；
+   只在这里绑一次隐藏 input：普通文件 + 文件夹(webkitdirectory)） */
 function cwBindLibDrop() {
-  const drop = document.getElementById('cwDrop');
   const inp = document.getElementById('cwFileInput');
-  if (inp && !inp._bound) { inp._bound = true; inp.addEventListener('change', () => cwUpload(inp.files)); }
+  const dir = document.getElementById('cwDirInput');
+  if (inp && !inp._bound) { inp._bound = true; inp.addEventListener('change', () => { cwUpload(inp.files); inp.value = ''; }); }
+  if (dir && !dir._bound) {
+    dir._bound = true;
+    dir.addEventListener('change', () => { cwUpload(dir.files, { keepDir: true }); dir.value = ''; });
+  }
+}
+
+/* 拖拽进来的文件夹递归展平（2026-11-29）：
+   浏览器 dataTransfer.files 对文件夹不可靠，用 webkitGetAsEntry() 递归读，
+   给每个 File 补上 webkitRelativePath（形如 "文件夹/子目录/文件.ext"），
+   这样和普通「选择文件夹」走同一套 cwUpload({keepDir:true}) 逻辑。 */
+function cwReadDroppedEntries(dataTransfer, cb) {
+  const items = dataTransfer && dataTransfer.items;
+  const files = [];
+  const walk = function (entry, prefix, done) {
+    if (!entry) { done(); return; }
+    if (entry.isFile) {
+      entry.file(function (f) {
+        try { Object.defineProperty(f, 'webkitRelativePath', { value: prefix + f.name }); } catch (e) {}
+        files.push(f); done();
+      }, function () { done(); });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const batch = [];
+      const readMore = function () {
+        reader.readEntries(function (entries) {
+          if (!entries.length) {
+            let i = 0;
+            const next = function () { if (i >= batch.length) { done(); return; } walk(batch[i++], prefix + entry.name + '/', next); };
+            next();
+          } else {
+            for (const en of entries) batch.push(en);
+            readMore();                       // readEntries 每次最多 100 条，要读到空为止
+          }
+        }, function () { done(); });
+      };
+      readMore();
+    } else done();
+  };
+  const entries = [];
+  if (items && items.length) {
+    for (let i = 0; i < items.length; i++) {
+      const en = (typeof items[i].webkitGetAsEntry === 'function') ? items[i].webkitGetAsEntry() : null;
+      if (en) entries.push(en);
+    }
+  }
+  if (!entries.length) { cb(Array.from((dataTransfer && dataTransfer.files) || [])); return; }
+  let pending = entries.length;
+  const after = function () { if (--pending <= 0) cb(files); };
+  entries.forEach(function (en) { walk(en, '', after); });
+}
+
+/* 上传弹窗（2026-11-29 牛哥要求）：点工具栏「⬆ 上传」弹出，
+   弹窗里可拖拽 或 选择文件 / 文件夹；保留原来 cwUpload 的全部链路。 */
+function cwOpenUploadDialog() {
+  if (!cwState.course) { toast('先在左侧选中一个课程文件夹，再上传'); return; }
+  const at = cwState.course + (cwState.sub ? ' / ' + cwState.sub : '');
+  const html = '<div class="cw-up-modal">'
+    + '<div class="cw-up-target">上传到：<b>' + esc(at) + '</b></div>'
+    + '<div class="cw-drop cw-drop-inline" id="cwDrop" onclick="document.getElementById(\'cwFileInput\').click()">'
+    +   '<div class="t">把文件或文件夹拖到这里，或点这里选择文件</div>'
+    +   '<div class="s">单个最大 5GB · 可一次选多个 · 文件夹会保留原有目录结构</div>'
+    + '</div>'
+    + '<div class="cw-up-actions">'
+    +   '<button class="btn btn-sm" onclick="document.getElementById(\'cwFileInput\').click()">📄 选择文件</button>'
+    +   '<button class="btn btn-sm" onclick="document.getElementById(\'cwDirInput\').click()">📁 选择文件夹</button>'
+    + '</div>'
+    + '<div id="cwUploadMsg"></div>'
+    + '</div>';
+  showFloat('⬆ 上传到当前文件夹', html, { width: 520, onClose: 'cwUploadModalClose()' });
+  /* 弹窗里的拖拽区：每次打开都是全新的 DOM，重新绑定 */
+  const drop = document.getElementById('cwDrop');
   if (drop && !drop._bound) {
     drop._bound = true;
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-    drop.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files) cwUpload(e.dataTransfer.files); });
+    drop.addEventListener('drop', e => {
+      if (!e.dataTransfer) return;
+      cwReadDroppedEntries(e.dataTransfer, function (files) { cwUpload(files, { keepDir: true }); });
+    });
   }
 }
+window.cwOpenUploadDialog = cwOpenUploadDialog;
+
+/* 关闭上传弹窗：清掉隐藏 input 残留值，避免下次选同一文件不触发 change */
+function cwUploadModalClose() {
+  closeFloat();
+  ['cwFileInput', 'cwDirInput'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+window.cwUploadModalClose = cwUploadModalClose;
 
 /* 全局拖拽兜底（2026-11-04 修复「选文件上传后跳到报错页」）：
    文件拖拽松手时只要落点不在上传框里，浏览器默认会把拖的文件当成
@@ -41384,8 +41660,35 @@ function cwPaintRoot() {
   }
 }
 
+/* 左侧树里文件的图标：按扩展名给一个直观的小图标（Windows 资源管理器效果） */
+function cwFileIcon(name) {
+  const n = String(name || '').toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/.test(n)) return '🖼';
+  if (/\.(mp4|webm|mov|m4v|ogv)$/.test(n)) return '🎬';
+  if (/\.(mp3|wav|m4a|aac|ogg|flac)$/.test(n)) return '🎵';
+  if (/\.pdf$/.test(n)) return '📕';
+  if (/\.(docx?|xlsx?|pptx?)$/.test(n)) return '📄';
+  if (/\.html?$/.test(n)) return '🌐';
+  return '📄';
+}
+/* 树里文件的排序：与右侧列表统一口径（cwCompareFiles，含列头选的升降序） */
+function cwTreeFileCmp(a, b) { return cwCompareFiles(a, b); }
+/* 点左侧树里的文件：右侧切到它所在目录并高亮定位 */
+function cwPickFile(sub, id) {
+  cwState.sub = String(sub || '');
+  cwState.hl = String(id || '');
+  cwPickSub(cwState.sub);
+  /* 渲染后把对应卡片滚到视野里并高亮 */
+  setTimeout(function () {
+    const el = document.querySelector('#cwFileArea [data-id="' + String(id).replace(/"/g, '\\"') + '"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+  }, 60);
+}
+window.cwPickFile = cwPickFile;
+
 /* 左侧树形目录（2026-11-04 资源管理器改版）：课程文件夹列表。
-   2026-11-04 新建文件夹：选中的课程下缩进列出它的子文件夹（点进 / 空的删）。 */
+   2026-11-04 新建文件夹：选中的课程下缩进列出它的子文件夹（点进 / 空的删）。
+   2026-11-29：目录下面同时列出该目录的直属文件（资源管理器效果）。 */
 function cwPaintTree() {
   const tree = document.getElementById('cwTree');
   if (!tree) return;
@@ -41403,7 +41706,13 @@ function cwPaintTree() {
   });
   dirs.forEach(d => {
     const k = cwState.course + '/' + d;
-    if (!(k in fold)) fold[k] = true;
+    if (!(k in fold)) {
+      /* 2026-11-29 修复「文件夹内容被遮挡」：叶子文件夹（无更深子目录）默认
+         展开、让文件直接可见；有子目录的仍默认收起（树不会太乱）。
+         归档目录（_活动数据/_活动作品）即使只含归档文件也算有内容，别收起。 */
+      const hasKids = dirs.some(x => x.indexOf(d + '/') === 0 && x.indexOf('/', d.length + 1) < 0);
+      fold[k] = hasKids;                 // 有子目录→true 收起；叶子→false 展开
+    }
   });
   /* 用 SVG 实心三角替换 ▸/▾ 字符：字符在不同字体下渲染得很小，老师看不清。 */
   const tw = (key, on) => '<span class="cw-tree-tw" data-tw="' + esc(key) + '"'
@@ -41412,6 +41721,39 @@ function cwPaintTree() {
       ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5 13 8l-8 5.5z"/></svg>'
       : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5 8 13l5.5-8z"/></svg>')
     + '</span>';
+  /* 2026-11-29：目录下列出直属文件（资源管理器效果）。按当前排序口径排列。
+     ⚠️ 子目录自己会列它的直属文件，所以这里默认只列 rel_dir 精确等于本目录的。
+     但「叶子目录」（没有更深子目录）若直属文件为空、却在整个子树里有文件
+     （典型：归档 CSV 被 archived 过滤、或文件藏在更深层），就不能让文件夹
+     看着是空的——此时把子树里的文件也列出来（含归档，带 📊 标注），满足牛哥
+     「点开文件夹要能看到内容」的诉求。 */
+  const directFiles = (course, sub) => (cwState.files || []).filter(f => !f.archived
+    && String(f.course || '') === course && String(f.rel_dir || '') === sub);
+  const fileRows = (course, sub, hasKids) => {
+    let fs = directFiles(course, sub);
+    if (!fs.length && !hasKids) {
+      /* 叶子目录兜底：列该目录子树下的全部文件（含归档），避免空文件夹假象 */
+      const pref = sub ? sub + '/' : '';
+      fs = (cwState.files || []).filter(f => String(f.course || '') === course
+        && (String(f.rel_dir || '') === sub || String(f.rel_dir || '').startsWith(pref)));
+    }
+    if (!fs.length) return '';
+    const sorted = fs.slice().sort(cwTreeFileCmp);
+    /* 2026-11-29 修复：同一目录下的文件缩进必须一致。
+       原来靠 CSS 相邻兄弟选择器 .cw-tree-sub2 + .cw-tree-file 只命中紧跟
+       文件夹的第一个文件（48px），第二个及之后退回默认 30px，两个同级
+       文件看着像不同级。这里按目录深度显式算，所有文件行统一口径。 */
+    const depth = sub ? sub.split('/').length : 0;
+    const ml = depth >= 2 ? 54 : (depth === 1 ? 36 : 18);
+    return sorted.map(f =>
+      '<div class="cw-tree-file' + (cwState.hl === String(f.id) ? ' on' : '') + '"'
+      + ' style="margin-left:' + ml + 'px"'
+      + ' data-id="' + esc(f.id) + '" onclick="cwPickFile(\'' + esc(sub).replace(/'/g, "\\'")
+      + '\',\'' + esc(f.id).replace(/'/g, "\\'") + '\')"'
+      + ' title="' + esc(f.name + (f.archived ? '（归档数据）' : '') + '（点一下在右侧定位）') + '">'
+      + '<span class="tf-ic">' + (f.archived ? '📊' : cwFileIcon(f.name)) + '</span>'
+      + '<span class="tf-nm">' + esc(f.name) + '</span></div>').join('');
+  };
   const subHtml = (course) => {
     if (fold[course]) return '';                    // 课程收起：整棵目录树不渲染
     if (!(cwState.course === course && dirs.length)) return '';
@@ -41423,22 +41765,31 @@ function cwPaintTree() {
       const nm = parts[depth - 1];
       const clsFold = !!fold[clsKey];
       const kids = dirs.filter(x => x.indexOf(d + '/') === 0 && x.indexOf('/', d.length + 1) < 0);
+      /* 2026-11-29：有直属文件也要给展开箭头，否则只有文件的叶子文件夹
+         看着像空的、里面的文件永远显示不出来（牛哥"内容被遮挡"）。
+         和 fileRows 同口径：叶子目录用子树文件数（含归档），别让空目录假象。 */
+      const pref = d ? d + '/' : '';
+      const nFiles = (cwState.files || []).filter(f => String(f.course || '') === course
+        && (String(f.rel_dir || '') === d || String(f.rel_dir || '').startsWith(pref))).length;
       /* 归档学生目录（<班级>/<学号-姓名>）继续用 👤；普通自建文件夹用 📂 */
       const isStu = depth >= 2 && /^\d+[-－]/.test(nm);
       const main = '<div class="cw-tree-item ' + (depth === 1 ? 'cw-tree-sub' : 'cw-tree-sub2')
         + (cwState.sub === d ? ' on' : '') + '"'
         + ' data-course="' + esc(course) + '" data-sub="' + esc(d) + '" onclick="cwPickSub(this.dataset.sub)"'
         + ' title="' + esc(d + '（' + (isStu ? '学生' : '文件夹') + '）') + '">'
-        + (kids.length ? tw(clsKey, clsFold) : '')
+        + ((kids.length || nFiles) ? tw(clsKey, clsFold) : '')
         + '<span class="ti-ic">' + (isStu ? '👤' : '📂') + '</span>'
         + '<span class="ti-nm">' + esc(nm) + '</span>'
         + '<span class="ti-ops"><button type="button" class="ti-del" title="删除文件夹（含其中的文件）"'
-        + ' onclick="event.stopPropagation();cwRmdirFolder(this.closest(\'[data-sub]\').dataset.sub)">🗑</button></span>'
+        + ' onclick="event.stopPropagation();cwRmdirFolder(this.closest(\'[data-sub]\').dataset.sub)">🗑</button>'
+        + '<button type="button" title="重命名文件夹"'
+        + ' onclick="event.stopPropagation();cwRenameFolder(this.closest(\'[data-sub]\').dataset.sub)">✎</button></span>'
         + '</div>';
       if (clsFold) return main;
-      return main + kids.map(row).join('');
+      return main + fileRows(course, d, kids.length > 0) + kids.map(row).join('');
     };
-    return dirs.filter(d => d.indexOf('/') < 0).map(row).join('');
+    /* 课程根目录直属文件也列出来（放在子目录前面） */
+    return fileRows(course, '', true) + dirs.filter(d => d.indexOf('/') < 0).map(row).join('');
   };
   /* 2026-11-29 牛哥定版：左侧只放目录，不放任何「新建」按钮；
      新建课程 / 新建文件夹统一放右侧工具栏（上传按钮左边）。 */
@@ -41580,9 +41931,11 @@ function cwToggleFold(key, ev) {
 }
 window.cwToggleFold = cwToggleFold;
 
-/* 在当前文件夹里新建子文件夹（2026-11-29：可在任意层级继续往下建） */
+/* 新建文件夹（2026-11-29 牛哥定版：统一一个按钮，按所在目录决定类型）
+   · 根目录（还没选课程）→ 建课程文件夹（等同原 cwNewCourse）
+   · 课程里（含子目录）→ 在当前层建普通文件夹，可继续往下建 */
 async function cwNewFolder() {
-  if (!cwState.course || cwState.course === '未分课程') { toast('先选一个课程文件夹'); return; }
+  if (!cwState.course || cwState.course === '未分课程') return cwNewCourse();
   const at = cwState.sub ? (cwState.course + '/' + cwState.sub) : cwState.course;
   const n = await uiPrompt('在「' + at + '」里新建文件夹，叫什么名字？\n（建好后还能在这个新文件夹里继续建下一层）',
     { title: '新建文件夹' });
@@ -41750,6 +42103,138 @@ function cwSetView(v) {
 }
 window.cwSetView = cwSetView;
 
+/* -------------------- 资源管理器式操作（2026-11-29） --------------------
+   勾选文件 → 重命名 / 复制 / 删除；切到目标文件夹 → 粘贴。
+   文件夹的重命名 / 删除走左侧树节点上的 ✎ / 🗑（cwRenameFolder / cwRmdirFolder）。 */
+/* 2026-11-29 牛哥定版：排序改 Windows 文件管理器式——列表列头点「名称 / 类型 /
+   大小 / 修改时间」直接排，点同一列切升降序；工具栏的排序按钮已撤。
+   缩略图 / 紧凑视图沿用同一口径（只是没有列头，跟随列表上次的选择）。 */
+const CW_SORT_COLS = [
+  { k: 'name',   def: 'asc' },   // 名称 A→Z
+  { k: 'kind',   def: 'asc' },   // 类型
+  { k: 'size',   def: 'asc' },   // 小→大
+  { k: 'mtime',  def: 'desc' }   // 时间：新→旧（Windows 习惯）
+];
+/** 文件比较器：统一给列表 / 树 / 各视图用，含升降序。 */
+function cwCompareFiles(a, b) {
+  const k = cwState.sort || 'name';
+  const dir = cwState.sortDir === 'desc' ? -1 : 1;
+  let r = 0;
+  if (k === 'size') r = (Number(a.size) || 0) - (Number(b.size) || 0);
+  else if (k === 'mtime') r = String(a.mtime || '').localeCompare(String(b.mtime || ''));
+  else if (k === 'kind') {
+    const ka = a.kind || cwKindOf(a.name), kb = b.kind || cwKindOf(b.name);
+    r = String(CW_KIND_NAME[ka] || ka).localeCompare(String(CW_KIND_NAME[kb] || kb), 'zh-CN');
+  } else r = String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
+  return r * dir;
+}
+/** 点列表列头排序：同列切换升降序，换列用该列默认方向。 */
+function cwSortBy(key) {
+  const col = CW_SORT_COLS.find(x => x.k === key) || CW_SORT_COLS[0];
+  if (cwState.sort === col.k) cwState.sortDir = (cwState.sortDir === 'asc' ? 'desc' : 'asc');
+  else { cwState.sort = col.k; cwState.sortDir = col.def; }
+  try { cwPaintFiles(cwState.files); cwPaintTree(); } catch (e) {}
+}
+window.cwSortBy = cwSortBy;
+
+/* 重命名：优先「勾选的一个文件」，否则「左侧选中的文件夹」 */
+async function cwRenameSelected() {
+  const ids = Array.from(cwState.sel || []).map(String);
+  if (ids.length === 1) {
+    const f = (cwState.files || []).find(x => String(x.id) === ids[0]);
+    if (!f) return;
+    const nn = await uiPrompt('把「' + f.name + '」改叫什么名字？\n（后缀名自动保留，学生端看到的也是新名字）',
+      { title: '重命名', value: f.name });
+    if (!nn || !nn.trim() || nn.trim() === f.name) return;
+    let newName = nn.trim();
+    const dot = f.name.lastIndexOf('.');
+    const ext = dot >= 0 ? f.name.slice(dot) : '';
+    if (ext && !newName.toLowerCase().endsWith(ext.toLowerCase())) newName += ext;
+    try {
+      const r = await cwReq('move', { id: f.id, course: cwState.course, name: newName });
+      if (!r.ok) throw new Error(r.msg || '改名失败');
+      toast(r.msg || '已改名');
+      if (r.id && r.id !== f.id) cwSyncPushedFile(f.id, r.id, r.name || newName);
+      cwState.sel = new Set();
+      await cwReload();
+      if (cwState.course) await cwPickCourse(cwState.course, true);
+    } catch (e) { toast(e.message || '改名失败'); }
+    return;
+  }
+  if (ids.length > 1) { toast('一次只能重命名一个，请只勾选一个文件'); return; }
+  if (cwState.sub) { await cwRenameFolder(cwState.sub); return; }
+  toast('先勾选一个文件重命名，或在左侧选一个文件夹');
+}
+window.cwRenameSelected = cwRenameSelected;
+
+/* 文件夹重命名（左侧树 ✎ / 工具栏兜底） */
+async function cwRenameFolder(sub) {
+  sub = String(sub || '');
+  if (!sub) { toast('请选择要重命名的文件夹'); return; }
+  const parts = sub.split('/');
+  const oldName = parts[parts.length - 1];
+  const nn = await uiPrompt('把文件夹「' + oldName + '」改名为：\n（里面的文件不动，已下发的记录同步更新）',
+    { title: '重命名文件夹', value: oldName });
+  if (!nn || !nn.trim() || nn.trim() === oldName) return;
+  try {
+    const r = await cwReq('rename_folder', { course: cwState.course, old: sub, new: nn.trim() });
+    if (!r.ok) throw new Error(r.msg || '改名失败');
+    toast(r.msg || '已改名');
+    if (r.sub) {
+      cwState.sub = r.sub;
+      cwState.fold = cwState.fold || {};
+      cwState.fold[cwState.course + '/' + sub] = false;
+      cwState.fold[cwState.course + '/' + r.sub] = false;
+    }
+    cwCfgCache = { at: 0, data: null };
+    await cwPickCourse(cwState.course, true);
+  } catch (e) { toast(e.message || '改名失败'); }
+}
+window.cwRenameFolder = cwRenameFolder;
+
+/* 复制：勾选的文件，或左侧选中的文件夹（目录本身） */
+function cwCopySelected() {
+  const ids = Array.from(cwState.sel || []).map(String);
+  if (ids.length) {
+    cwState.clip = { course: cwState.course, sub: cwState.sub || '', items: ids, isDir: false };
+    toast('已复制 ' + ids.length + ' 个文件，进到目标文件夹点「粘贴」');
+  } else if (cwState.sub) {
+    cwState.clip = { course: cwState.course, sub: '', items: [cwState.course + '/' + cwState.sub], isDir: true };
+    toast('已复制文件夹「' + cwState.sub + '」，进到目标文件夹点「粘贴」');
+  } else {
+    toast('先勾选要复制的文件，或在左侧选一个文件夹');
+    return;
+  }
+  cwClipHintSync();
+}
+window.cwCopySelected = cwCopySelected;
+
+/* 粘贴：把剪贴板内容复制到当前课程/当前目录 */
+async function cwPaste() {
+  const clip = cwState.clip;
+  if (!clip || !clip.items || !clip.items.length) { toast('剪贴板是空的，先点「复制」'); return; }
+  if (!cwState.course) { toast('先选一个课程文件夹'); return; }
+  try {
+    const r = await cwReq('copy', {
+      course: cwState.course, sub: cwState.sub || '', items: clip.items
+    });
+    if (!r.ok && !(r.copied || []).length) throw new Error(r.msg || '粘贴失败');
+    toast(r.msg || '已粘贴');
+    cwState.sel = new Set();
+    await cwPickCourse(cwState.course, true);
+    if (cwState.sub) cwPickSub(cwState.sub);
+  } catch (e) { toast(e.message || '粘贴失败'); }
+}
+window.cwPaste = cwPaste;
+
+function cwClipHintSync() {
+  const el = document.getElementById('cwClipHint');
+  if (!el) return;
+  const c = cwState.clip;
+  el.textContent = c && c.items && c.items.length ? ('剪贴板：' + c.items.length + ' 项') : '';
+}
+window.cwClipHintSync = cwClipHintSync;
+
 /* 可勾选的文件：活动归档的学生作品只做浏览/下载，不参与下发。
    2026-11-04 新建文件夹：只列当前所在文件夹（根目录 = 根一级；
    子文件夹 = 该文件夹整个子树），全选 / 批量操作不会碰别的文件夹 */
@@ -41806,13 +42291,14 @@ function cwToolbarSync() {
     b.classList.toggle('on', b.dataset.view === cwState.view);
   });
   const files = cwSelectable();
-  const all = document.getElementById('cwSelAll');
-  if (all) {
+  /* 2026-11-29：全选挪进列表表头；一个视图里可能有「资料」+「活动归档」两组表头，
+     所以用 data 属性遍历，不能再用单一 id（重复 id 只会同步到第一个）。 */
+  document.querySelectorAll('[data-cw-selall]').forEach(all => {
     const n = files.filter(f => sel.has(String(f.id))).length;
     all.disabled = !files.length;
     all.checked = files.length > 0 && n === files.length;
     all.indeterminate = n > 0 && n < files.length;
-  }
+  });
   const hint = document.getElementById('cwToolbarHint');
   if (hint) {
     const sent = files.filter(f => cwSentRow(f.id)).length;
@@ -41835,6 +42321,10 @@ function cwToolbarSync() {
       nms.textContent = names.slice(0, 2).join('、') + (names.length > 2 ? ' 等 ' + names.length + ' 个' : '');
     }
   }
+  /* 2026-11-29 资源管理器操作：剪贴板提示、粘贴按钮可用性（排序已移到列头） */
+  const pb = document.getElementById('cwPasteBtn');
+  if (pb) pb.disabled = !(cwState.clip && (cwState.clip.items || []).length);
+  cwClipHintSync();
 }
 window.cwToolbarSync = cwToolbarSync;
 
@@ -41932,10 +42422,29 @@ function cwFileCard(f, idx) {
     +   '</div></div></div>';
 }
 
+/* 2026-11-29 牛哥：列表视图把「全选本文件夹」放进表头第一列（箭头位置），
+   缩略图 / 紧凑视图没有表头，就给一条右对齐的小条，操作入口不在工具栏挤。 */
+function cwSelAllBox() {
+  return '<div class="cw-selall-bar"><label class="cw-selall">'
+    + '<input type="checkbox" data-cw-selall title="全选本文件夹" onchange="cwSelAllToggle(this.checked)">'
+    + ' 全选本文件夹</label></div>';
+}
 /* —— 视图 2：列表（一行一个，名称 / 类型 / 大小 / 修改时间，资源管理器口径） —— */
 function cwListHead() {
-  return '<div class="cw-list-h"><span></span><span></span><span>文件</span>'
-    + '<span class="tp">类型</span><span class="sz">大小</span><span class="mt">修改时间</span>'
+  /* 2026-11-29 Windows 式可排序列头：点一下按该列排，再点切升降序，箭头指示当前列。
+     比较器统一走 cwCompareFiles；这里只负责表头 UI 与点击。 */
+  const cur = cwState.sort || 'name';
+  const dir = cwState.sortDir === 'desc' ? '↓' : '↑';
+  const col = (k, label, cls) => '<span class="cw-sort-h' + (cls ? ' ' + cls : '') + (cur === k ? ' on' : '') + '"'
+    + ' onclick="cwSortBy(\'' + k + '\')" title="按' + label + '排序（点击切换升/降序）">'
+    + label + (cur === k ? '<i class="cw-sort-ar">' + dir + '</i>' : '') + '</span>';
+  return '<div class="cw-list-h">'
+    + '<span class="cw-pick"><input type="checkbox" data-cw-selall title="全选本文件夹"'
+    + ' onchange="cwSelAllToggle(this.checked)"></span><span></span>'
+    + col('name', '文件')
+    + col('kind', '类型', 'tp')
+    + col('size', '大小', 'sz')
+    + col('mtime', '修改时间', 'mt')
     + '<span style="text-align:right">操作</span></div>';
 }
 /* 文件归属（2026-11-06）：rel_dir = 班级/学号-姓名，
@@ -42044,36 +42553,35 @@ function cwMaybeNormalize() {
 function cwFilesBox(list) {
   if (!list || !list.length) return '';
   if (cwState.view === 'list') return '<div class="cw-list">' + cwListHead() + list.map((f, i) => cwListRow(f, i)).join('') + '</div>';
-  if (cwState.view === 'compact') return '<div class="cw-cmp-grid">' + list.map((f, i) => cwCmpRow(f, i)).join('') + '</div>';
-  return '<div class="cw-files">' + list.map((f, i) => cwFileCard(f, i)).join('') + '</div>';
+  if (cwState.view === 'compact') return cwSelAllBox() + '<div class="cw-cmp-grid">' + list.map((f, i) => cwCmpRow(f, i)).join('') + '</div>';
+  return cwSelAllBox() + '<div class="cw-files">' + list.map((f, i) => cwFileCard(f, i)).join('') + '</div>';
 }
 
 function cwPaintFiles(files) {
   const area = document.getElementById('cwFileArea');
   if (!area) return;
-  const drop = document.getElementById('cwDrop');
   /* 选中的文件必须还在当前文件夹里，否则切换文件夹后"已选 3 个"却找不到是哪个 */
   const alive = new Set((files || []).map(f => String(f.id)));
   Array.from(cwState.sel).forEach(id => { if (!alive.has(String(id))) cwState.sel.delete(id); });
   if (!cwState.course) {
-    if (drop) drop.hidden = true;
     area.innerHTML = cwState.courses.length
       ? '<div class="cw-empty">在左侧选一个课程文件夹，查看里面的文件；点文件即可在线打开。</div>'
       : '<div class="cw-empty" style="padding:40px 0">'
         + '<div style="font-size:34px;margin-bottom:10px">📁</div>'
         + '<div style="font-size:14.5px;font-weight:700;color:var(--text-primary);margin-bottom:6px">还没有课程文件夹</div>'
-        + '<div style="margin-bottom:14px">先点上方「＋ 新建课程文件夹」建一个（例如：第1课 走进人工智能），再往里面上传文件。</div>'
-        + '<button class="btn btn-primary" onclick="cwNewCourse()">＋ 新建课程文件夹</button></div>';
+        + '<div style="margin-bottom:14px">点上方「＋ 新建文件夹」建一个课程文件夹（例如：第1课 走进人工智能），再往里面上传文件。</div>'
+        + '<button class="btn btn-primary" onclick="cwNewFolder()">＋ 新建文件夹</button></div>';
     cwToolbarSync();
     return;
   }
-  if (drop) drop.hidden = false;
   /* 子文件夹视图（2026-11-04 新建文件夹）：当前层 + 更深层都算「在这个文件夹里」；
      课程根目录只列根一级的文件，子文件夹里的从左侧树点进去看 */
   const sub = cwState.sub || '';
   const shown = (files || []).filter(f => sub
     ? ((f.rel_dir || '') === sub || String(f.rel_dir || '').startsWith(sub + '/'))
     : ((f.rel_dir || '') === ''));
+  /* 2026-11-29：Windows 列头排序，名称/类型/大小/时间 + 升降序，三视图统一口径 */
+  shown.sort(cwCompareFiles);
   if (!shown.length) {
     /* 2.0.41 修复「点开文件夹内容不可见」：
        课程根目录本身常常没有文件（文件都在子文件夹 / 归档班级里），
@@ -42131,7 +42639,16 @@ function cwPaintFiles(files) {
   }
   if (!own.length && !arc.length) h = '<div class="cw-empty">这个课程下没有可显示的文件。</div>';
   area.innerHTML = h;
+  cwHlApply();
   cwToolbarSync();
+}
+
+/* 把左侧树点中的文件在右侧列表里高亮（资源管理器式左右联动） */
+function cwHlApply() {
+  const hl = String(cwState.hl || '');
+  document.querySelectorAll('#cwFileArea [data-id]').forEach(function (el) {
+    el.classList.toggle('hl', !!hl && String(el.dataset.id) === hl);
+  });
 }
 
 /* 预览一个课件库文件（点击卡片） */
@@ -42170,7 +42687,8 @@ async function cwDeleteLocal(btn) {
   const pushed = (dbT('materials') || []).filter(m => !m.deleted && m.from === 'courseware'
     && String(m.src_id) === String(id)).length;
   const tip = '删除「' + name + '」？\n\n文件会从服务器上真正删掉（不进回收站），删除后无法恢复。'
-    + (pushed ? '\n\n注意：这份课件已推送给学生（' + pushed + ' 条记录），会一并撤回。' : '');
+    + (pushed ? '\n\n注意：这份课件已推送给学生（' + pushed + ' 条记录），会一并撤回。' : '')
+    + '\n如果这是学生提交的作品，大屏里对应的提交记录也会一并移除，保持两边同步。';
   if (!(await uiConfirm(tip, { title: '删除文件', okText: '删除' }))) return;
   try {
     const r = await cwReq('delete', { id: id });
@@ -42180,10 +42698,13 @@ async function cwDeleteLocal(btn) {
       (!m.deleted && m.from === 'courseware' && String(m.src_id) === String(id))
         ? Object.assign({}, m, { deleted: 1 }) : m);
     dbSet('materials', arr);
-    toast('已删除：' + name + (pushed ? '（' + pushed + ' 条推送已一并撤回）' : ''));
+    const syncedN = (r.sync && r.sync.removed) ? r.sync.removed.length : 0;
+    toast('已删除：' + name + (pushed ? '（' + pushed + ' 条推送已一并撤回）' : '')
+      + (syncedN ? '；同步移除大屏 ' + syncedN + ' 条提交' : ''));
     cwPaintPushed();
     await cwReload();
     if (cwState.course) await cwPickCourse(cwState.course, true);
+    if (syncedN) { try { if (typeof actRenderDash === 'function') actRenderDash(); } catch (e) {} }
   } catch (e) { toast(e.message || '删除失败'); }
 }
 /* 批量删除选中的文件（2026-11-04）：确认 → 逐个删 → 撤回相关推送 → 刷新反馈 */
@@ -42197,14 +42718,16 @@ async function cwDeleteSelected() {
     + picked.slice(0, 5).map(f => '· ' + f.name).join('\n')
     + (picked.length > 5 ? '\n· … 等 ' + picked.length + ' 个' : '')
     + '\n\n文件会从服务器上真正删掉（不进回收站），删除后无法恢复。'
-    + (pushedN ? '\n\n注意：其中已推送给学生的 ' + pushedN + ' 条记录会一并撤回。' : '');
+    + (pushedN ? '\n\n注意：其中已推送给学生的 ' + pushedN + ' 条记录会一并撤回。' : '')
+    + '\n如果其中有学生提交的作品，大屏里对应的提交记录也会一并移除，保持两边同步。';
   if (!(await uiConfirm(tip, { title: '批量删除文件', okText: '删除 ' + picked.length + ' 个' }))) return;
-  let ok = 0; const fail = [];
+  let ok = 0, synced = 0; const fail = [];
   for (const f of picked) {
     try {
       const r = await cwReq('delete', { id: f.id });
       if (!r.ok) throw new Error(r.msg || '删除失败');
       ok++;
+      synced += (r.sync && r.sync.removed) ? r.sync.removed.length : 0;
       cwState.sel.delete(String(f.id));
     } catch (e) { fail.push(f.name + '：' + (e.message || '失败')); }
   }
@@ -42216,11 +42739,13 @@ async function cwDeleteSelected() {
         ? Object.assign({}, m, { deleted: 1 }) : m));
     cwPaintPushed();
   }
-  if (fail.length) toast('已删除 ' + ok + ' 个，失败 ' + fail.length + ' 个：' + fail.slice(0, 2).join('；'));
-  else toast('已删除 ' + ok + ' 个文件');
+  if (fail.length) toast('已删除 ' + ok + ' 个，失败 ' + fail.length + ' 个：' + fail.slice(0, 2).join('；')
+    + (synced ? '；同步移除大屏 ' + synced + ' 条提交' : ''));
+  else toast('已删除 ' + ok + ' 个文件' + (synced ? '；同步移除大屏 ' + synced + ' 条提交' : ''));
   cwSelPaint();
   await cwReload();
   if (cwState.course) await cwPickCourse(cwState.course, true);
+  if (synced) { try { if (typeof actRenderDash === 'function') actRenderDash(); } catch (e) {} }
 }
 window.cwDeleteSelected = cwDeleteSelected;
 async function cwMoveLocal(btn) {
@@ -42350,11 +42875,13 @@ function cwUploadXhr(url, file, onProgress, onXhr) {
    整个标签页崩成「此页存在问题 Out of Memory」。现在 body 直接是
    File 对象，浏览器原生流式发送，JS 侧几乎不占内存；服务端按 256KB
    分块落盘（/api/cw/upload_raw）。2026-11-25 改 XHR 以显示上传进度。 */
-async function cwUpload(fileList) {
+async function cwUpload(fileList, opts) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
+  opts = opts || {};
   /* 2026-11-04 资源管理器改版：上传目标 = 左侧当前选中的课程文件夹 */
   const course = (cwState.course || '').trim();
+  /* 2026-11-29：上传弹窗里的进度条（弹窗每次打开都是新 DOM，实时取） */
   const msg = document.getElementById('cwUploadMsg');
   if (!course) {
     if (msg) msg.innerHTML = '<div class="cw-warn">先在左侧选择或新建一个课程文件夹，再上传。</div>';
@@ -42372,6 +42899,15 @@ async function cwUpload(fileList) {
   for (let i = 0; i < files.length; i++) {
     if (cancelled) break;                 // 取消后不再传剩下的文件
     const f = files[i];
+    /* 2026-11-29 文件夹上传：webkitRelativePath = "文件夹/子目录/文件.ext"，
+       把目录部分接到当前文件夹下面，服务端 safe_sub 支持多级并自动建目录。 */
+    let fileSub = cwState.sub || '';
+    if (opts.keepDir && f.webkitRelativePath) {
+      const parts = String(f.webkitRelativePath).split('/');
+      parts.pop();                        // 去掉文件名，只剩目录链
+      const rel = parts.filter(Boolean).join('/');
+      if (rel) fileSub = fileSub ? (fileSub + '/' + rel) : rel;
+    }
     if (f.size > 5 * 1024 * 1024 * 1024) {
       failedAll.push({ name: f.name, msg: '超过 5GB' });
       sentBytes += (f.size || 0);
@@ -42380,7 +42916,7 @@ async function cwUpload(fileList) {
       try {
         const r = await cwUploadXhr(
           CW_API + 'upload_raw?course=' + encodeURIComponent(course)
-            + (cwState.sub ? '&sub=' + encodeURIComponent(cwState.sub) : '')
+            + (fileSub ? '&sub=' + encodeURIComponent(fileSub) : '')
             + '&name=' + encodeURIComponent(f.name),
           f,
           function (loaded, total) {
@@ -42484,7 +43020,15 @@ window.cwLinks = cwLinks; window.cwLinkOf = cwLinkOf; window.cwSaveLink = cwSave
 
 /* 最近一次归档结果（按活动缓存，仅当前会话显示用） */
 const cwLastArchive = {};
-let cwArchiveTimer = null, cwArchiveStamp = {};
+let cwArchiveTimer = null;
+/* 归档节流标记写入 localStorage：以前只存内存，老师刷新大屏就重新归档一遍
+   全部历史提交 —— 资料页刚删掉的作品会被复制回来，看着像「删不掉」。
+   按账号 + 任务存，提交内容没变化就不再重复搬。 */
+let cwArchiveStamp = (() => { try { return JSON.parse(localStorage.getItem('wb-cw-archive-stamp') || '{}') || {}; } catch (e) { return {}; } })();
+function cwArchiveStampSet(k, v) {
+  cwArchiveStamp[k] = v;
+  try { localStorage.setItem('wb-cw-archive-stamp', JSON.stringify(cwArchiveStamp)); } catch (e) {}
+}
 
 function actTaskTitle() {
   const t = (actTaskList || []).find(x => x.task_id === actActiveId);
@@ -42597,7 +43141,7 @@ function cwArchiveTick() {
     cwArchiveTask(true).then(done => {
       /* 只记成功：以前不管成败都把 stamp 写死，第一次失败（比如课程还没选）
          之后就再也不会自动归档，看起来像「自动保存坏了」。 */
-      if (done) cwArchiveStamp[actActiveId] = stamp;
+      if (done) cwArchiveStampSet(actActiveId, stamp);
     }).catch(() => {});
   }, 3000);
 }

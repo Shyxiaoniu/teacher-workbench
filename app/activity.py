@@ -365,6 +365,56 @@ class ActivityStore(object):
     # ------------------------------------------------------------------
     # 提交
     # ------------------------------------------------------------------
+    @staticmethod
+    def _replace_key(task_key, data, sid="", name=""):
+        """重复提交的覆盖键：同一个学生 + 同一个提交按钮 = 同一条，只留最新。
+
+        与前端 actSubId 口径保持一致：带「按钮」且不是整页/测试时按 学号#按钮
+        分窗口；其余按 姓名（缺则学号）合并。测试提交 / 匿名提交返回空串——
+        它们不参与覆盖，也不该被别人的提交覆盖掉。
+        """
+        no = str(sid or data.get("学号") or data.get("student_no") or "").strip()
+        nm = str(name or data.get("姓名") or "").strip()
+        btn = " ".join(str(data.get("按钮") or "").split())
+        if data.get("_test") or btn == "测试提交":
+            return ""
+        per_q = bool(btn) and btn != "整页提交"
+        base = (no or nm) if per_q else (nm or no)
+        return (str(task_key) + "|" + base + ("#" + btn if per_q else "")) if base else ""
+
+    def _drop_previous(self, task_key, data, sid="", name=""):
+        """同学生同窗口的旧提交：删行 + 删附件元信息 + 删磁盘文件，返回 {key: [files]}。
+
+        在写新文件之前调用，先算出旧记录占用了哪些磁盘路径；真正删除放在新记录
+        落库之后（见 add_submission 末尾），避免新文件写失败时把旧作品先删了。
+        """
+        key = self._replace_key(task_key, data, sid, name)
+        if not key:
+            return {}, []
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT id, data, files FROM act_submission WHERE task_key=?",
+                (str(task_key),)).fetchall()
+        hit, gone = [], []
+        for r in rows:
+            try:
+                d = self._dec_payload(r["data"] or "{}")
+            except Exception:
+                continue
+            if not isinstance(d, dict):
+                continue
+            # 旧行可能没写 sid/name 列，从解密后的 data 里再取一次
+            if self._replace_key(task_key, d,
+                                 d.get("学号") or d.get("student_no") or "",
+                                 d.get("姓名") or "") != key:
+                continue
+            hit.append(int(r["id"]))
+            try:
+                gone.extend(json.loads(r["files"] or "[]"))
+            except Exception:
+                pass
+        return {"ids": hit, "key": key}, gone
+
     def add_submission(self, task_key, data, files=None, ip="", sid="", name="", cls="",
                        kind=""):
         """收一条提交。files = [{name, data, mime}]，写盘后把 URL 挂进 data['attachment']。
@@ -372,6 +422,11 @@ class ActivityStore(object):
         kind（2026-11-05）：任务类型 —— "file" 文件任务 / "data" 纯数据任务。
         只作为内部字段写进 data["_kind"]（下划线开头，导出与表格都不展示），
         用来区分「这条提交本来该不该有附件」；调用方负责在 data 任务里不传 files。
+
+        2026-11-29（牛哥要求）：同一学生同一窗口再次提交时**覆盖**而不是追加 ——
+        旧提交行、附件元信息和磁盘文件一并清掉，只保留最新这一份。提交次数不
+        限制，但不会攒出一堆「学生110 × 7 份」的数据垃圾。旧文件在库落定后才删，
+        中途写盘/入库失败不会破坏已有数据。
         """
         task_key = str(task_key)
         if not self.get_task(task_key):
@@ -388,6 +443,14 @@ class ActivityStore(object):
         # 双保险：纯数据任务哪怕被误传了 files，也不落盘、不产生 attachment
         if data.get("_kind") == "data":
             files = []
+        # 身份以票为准，先补齐再算覆盖键（旧逻辑在写盘之后才补，这里提前）
+        sid = str(sid or data.get("学号") or "").strip()
+        name = str(name or data.get("姓名") or "").strip()
+        if sid:
+            data.setdefault("学号", sid)
+        if name:
+            data.setdefault("姓名", name)
+        prev, old_files = self._drop_previous(task_key, data, sid, name)
         urls, infos, total = [], [], 0
         for f in (files or []):
             blob = f.get("data") or b""
@@ -400,19 +463,17 @@ class ActivityStore(object):
         if urls:
             data["attachment"] = urls[0] if len(urls) == 1 else urls
         # 身份：显式列 + JSON 里的中文字段都写，前端/导出/归档各处都认
-        sid = str(sid or data.get("学号") or "").strip()
-        name = str(name or data.get("姓名") or "").strip()
         cls = str(cls or data.get("班级") or "").strip()
-        if sid:
-            data.setdefault("学号", sid)
-        if name:
-            data.setdefault("姓名", name)
         if cls:
             data.setdefault("班级", cls)
         if ip:
             data.setdefault("_ip", ip)
         ts = _now()
         with self.lock:
+            # 先删同键旧行，再插入新行；一次事务，外部看不到「两条并存」的中间态
+            for oid in (prev.get("ids") or []):
+                self.conn.execute("DELETE FROM act_submission WHERE id=?", (oid,))
+                self.conn.execute("DELETE FROM act_file WHERE sub_id=?", (oid,))
             cur = self.conn.execute(
                 "INSERT INTO act_submission(task_key,data,sid,name,cls,ip,files,submitted_at) "
                 "VALUES(?,?,?,?,?,?,?,?)",
@@ -426,12 +487,23 @@ class ActivityStore(object):
                     (task_key, sub_id, info["stored"], info["orig"], info["size"],
                      info["mime"], ts))
             self.conn.commit()
+        # 新记录已落库，这时候才删旧附件文件；本次提交若重名复用了旧路径，跳过
+        for u in old_files:
+            if u in urls:
+                continue
+            p = self.file_path(u)
+            if p and os.path.isfile(p):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
         return {"id": sub_id, "attachment": data.get("attachment"),
                 # 本次真正落盘的文件（原文件名 / 大小 / MIME）：提交后要立刻
                 # 自动归档到资料夹，调用方不必再查一次库（2026-11-05）。
                 "files": [{"url": u, "name": i["orig"], "size": i["size"],
                            "mime": i["mime"]} for u, i in zip(urls, infos)],
-                "submitted_at": ts}
+                "submitted_at": ts,
+                "replaced": len(prev.get("ids") or [])}
 
     def submissions(self, task_key):
         """全量提交（`/all` 的标准返回）。"""
@@ -483,6 +555,50 @@ class ActivityStore(object):
                 if fs:
                     d["_files"] = fs
         return out
+
+    def has_submission(self, task_key, sid="", name="", btn=""):
+        """某学生在这个任务（可细到某个提交窗口）是不是已经交过。
+
+        2026-11-29 牛哥要求：学生端默认学习单在重复提交前弹确认框，提示
+        「已提交过、重新提交会覆盖旧文件」。这里只回答"有没有、几次、最近
+        一次时间"，不把别人的答案 / 附件发回学生端（所以不能复用 submissions()）。
+
+        身份优先用显式列 sid/name（票签发时就写死），老数据没列才回退解密
+        后的 data。测试提交不算数，跟大屏的「🧪 测试提交」窗口口径一致。
+        """
+        sid = str(sid or "").strip()
+        name = str(name or "").strip()
+        btn = " ".join(str(btn or "").split())
+        sql = "SELECT data, submitted_at FROM act_submission WHERE task_key=?"
+        args = [str(task_key)]
+        if sid or name:
+            parts = []
+            if sid:
+                parts.append("sid=?")
+                args.append(sid)
+            if name:
+                parts.append("name=?")
+                args.append(name)
+            sql += " AND (" + " OR ".join(parts) + ")"
+        with self.lock:
+            rows = self.conn.execute(sql, args).fetchall()
+        count, last = 0, ""
+        for r in rows:
+            try:
+                d = self._dec_payload(r["data"] or "{}")
+            except Exception:
+                continue
+            if not isinstance(d, dict):
+                continue
+            if d.get("_test") or " ".join(str(d.get("按钮") or "").split()) == "测试提交":
+                continue
+            if btn and " ".join(str(d.get("按钮") or "").split()) != btn:
+                continue
+            count += 1
+            at = str(r["submitted_at"] or "")
+            if at > last:
+                last = at
+        return {"submitted": count > 0, "count": count, "last_at": last}
 
     def count(self, task_key):
         with self.lock:
@@ -547,6 +663,54 @@ class ActivityStore(object):
         except Exception:
             pass
         return True
+
+    def drop_submission_for_archive_file(self, task_key, no="", name="", archived_name=""):
+        """资料页删掉学生归档作品后，联动移除大屏里的这条提交。
+
+        归档文件名带「学号-姓名-」前缀（courseware._with_student_prefix），
+        调用方已把前缀摘掉；这里再按学号 + 姓名 + 原文件名反查 act_file，
+        只删对得上的那一条。查不到就返回 None，绝不动别的提交。
+
+        重交时归档可能落成「名字 (2).xlsx」，宽松比对时认这个后缀。
+        """
+        if not task_key or not archived_name:
+            return None
+
+        def norm(s):
+            return re.sub(r"\s+", "", fix_filename(str(s or ""))).strip().lower()
+
+        def same(a, b):
+            if a == b:
+                return True
+            astem, aext = os.path.splitext(a)
+            bstem, bext = os.path.splitext(b)
+            return bool(aext) and aext == bext and re.sub(r"\(\d+\)$", "", bstem).strip() == astem
+
+        want = norm(archived_name)
+        wno, wname = norm(no), norm(name)
+        for s in self.submissions(str(task_key)):
+            fs = s.get("_files") or []
+            if not fs:
+                continue
+            sid = norm(s.get("学号") or s.get("sid"))
+            sname = norm(s.get("姓名") or s.get("name"))
+            if wno and sid and wno != sid:
+                continue
+            if wname and sname and wname != sname:
+                continue
+            hit = next((f for f in fs if same(norm(f.get("name")), want)), None)
+            if not hit:
+                continue
+            sub_id = s.get("_submission_id")
+            if sub_id is None:
+                continue
+            ok = self.delete_submission(int(sub_id))
+            if ok:
+                return {"ok": True, "sub_id": int(sub_id),
+                        "student": str(s.get("姓名") or name or ""),
+                        "sid": str(s.get("学号") or no or ""),
+                        "file": hit.get("name") or archived_name}
+        return None
 
     def delete_test_submissions(self, task_key):
         """只删「模拟 / 测试」提交，真实提交一条不碰（2026-11-17）。

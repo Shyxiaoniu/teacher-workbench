@@ -326,6 +326,133 @@ LEG.CW.PATH_FN = WS.courseware_paths
 LEG.ENH.PATH_FN = WS.enhance_paths
 
 
+def _sync_cw_delete_to_activities(rel):
+    """资料页删掉学生归档作品 → 大屏对应提交一起移除（2026-11-29 牛哥要求）。
+
+    学生提交的文件有两份：活动库原件（大屏读它）和资料页归档副本。
+    以前老师只在资料页删副本，大屏照旧显示，看起来像「删了没删干净」。
+    这里按归档索引 / `<课程>/<班级>/<学号-姓名>/<学号-姓名-原名>` 路径
+    反查活动和提交，命中才删；普通课件 / 活动数据 CSV 一律不碰。
+    """
+    out = {"index_keys": [], "tasks": [], "removed": []}
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    if not rel or ".." in rel.split("/"):
+        return out
+    try:
+        out["index_keys"] = LEG.CW.archive_index_drop(rel)
+    except Exception:
+        pass
+    parts = rel.split("/")
+    if len(parts) < 4:
+        return out
+    course, cls, stu_dir = parts[0], parts[1], parts[2]
+    arch_name = "/".join(parts[3:])
+    if cls.startswith("_") or stu_dir.startswith((".", "_")) or stu_dir == "未命名学生":
+        return out
+    m = re.match(r"^(.*?)-(.*)$", stu_dir)
+    no, name = (m.group(1), m.group(2)) if m else (stu_dir, "")
+    # 归档文件名统一带「学号-姓名-」前缀，匹配原文件名前先摘掉
+    pre = re.sub(r"\s+", "", stu_dir + "-").lower()
+    if re.sub(r"\s+", "", arch_name).lower().startswith(pre):
+        arch_name = arch_name[len(stu_dir) + 1:]
+    # 记住这份作品被老师删过：以后大屏刷新触发的增量归档不再把它搬回来
+    try:
+        LEG.CW.archive_tombstone_add(course, cls, stu_dir, arch_name)
+    except Exception:
+        pass
+    # 活动名优先取归档索引的第三段；老数据没索引就用课程名兜底
+    acts = []
+    for k in out["index_keys"]:
+        seg = str(k).split("|")
+        if len(seg) >= 3 and seg[2] not in acts:
+            acts.append(seg[2])
+    if course not in acts:
+        acts.append(course)
+    try:
+        tasks = ACT.tasks(include_archived=True) or []
+    except Exception:
+        tasks = []
+    for actname in acts:
+        cands = [t for t in tasks
+                 if str(t.get("title") or "") == str(actname)
+                 or str(t.get("task_id") or "") == str(actname)]
+        cands.sort(key=lambda t: 0 if str(t.get("course") or "") == course else 1)
+        for t in cands:
+            try:
+                got = ACT.drop_submission_for_archive_file(
+                    t.get("task_id"), no, name, arch_name)
+            except Exception:
+                got = None
+            if got:
+                out["tasks"].append(str(t.get("task_id")))
+                out["removed"].append(got)
+                break
+        if out["removed"]:
+            break
+    return out
+
+
+LEG.CW.DELETE_HOOK = _sync_cw_delete_to_activities
+
+
+def _act_filter_deleted_archives(task, subs):
+    """大屏兜底：资料页里已删掉归档副本的提交不再显示（2026-11-29）。
+
+    「删文件时联动」只管以后的删除；以前已经删掉的（老师清过资料页、
+    归档目录空着但提交行还在）靠这里在读取时过滤。学生提交的文件有两份，
+    资料页那份不在了就说明老师撤回了这份作品，大屏不能再当成有效提交。
+
+    只过滤有附件的真实提交：数据类提交（没有附件）和 _test 测试提交不受影响；
+    课程目录读不到 / 任务没关联课程时一律放行，避免误伤。
+    """
+    if not subs:
+        return subs
+    try:
+        course = str(task.get("course") or task.get("title") or "").strip()
+        root = LEG.CW.abs_of(LEG.CW.safe_course(course)) if course else None
+        if not root or not os.path.isdir(root):
+            return subs
+        out = []
+        for s in subs:
+            fs = s.get("_files") or []
+            if not fs or s.get("_test"):
+                out.append(s)
+                continue
+            cls_dir = os.path.join(
+                root, LEG.CW._safe_folder(s.get("班级") or s.get("cls"), "未分班"))
+            stu = LEG.CW._student_folder(s.get("学号") or s.get("sid"),
+                                         s.get("姓名") or s.get("name"), cls_dir)
+            scan = os.path.join(cls_dir, stu)
+            if not os.path.isdir(scan):
+                # 老数据的平铺结构：文件直接躺在班级目录下
+                scan = cls_dir if os.path.isdir(cls_dir) else root
+            names = set()
+            for _dp, _dn, files in os.walk(scan):
+                for fn in files:
+                    names.add(re.sub(r"\s+", "", str(fn).lower()))
+            pre = re.sub(r"\s+", "", (stu + "-").lower())
+            ok = False
+            for f in fs:
+                base = re.sub(r"\s+", "", str(f.get("name") or "").lower())
+                stem, ext = os.path.splitext(base)
+                for n in names:
+                    short = n[len(pre):] if pre and n.startswith(pre) else n
+                    if short == base or (re.sub(r"\(\d+\)$", "", os.path.splitext(short)[0]) == stem
+                                         and os.path.splitext(short)[1] == ext):
+                        ok = True
+                        break
+                if ok:
+                    break
+            if ok:
+                out.append(s)
+        return out
+    except Exception:
+        return subs
+
+
+LEG.CW.DELETE_HOOK = _sync_cw_delete_to_activities
+
+
 # ---------- 分组模板（按教师账号存服务端，多设备同步） ----------
 GROUP_TPL_LOCK = threading.Lock()
 
@@ -415,6 +542,15 @@ def _archive_after_submit(task, who, res):
                 pass
         items = [{"name": str(f.get("name") or ""), "url": str(f.get("url") or ""),
                   "student": name, "no": no, "class": cls_name} for f in files]
+        # 学生重新交了这份作品：解除老师之前的删除标记，允许新文件归档
+        try:
+            _cdir = os.path.join(LEG.CW.abs_of(LEG.CW.safe_course(course)) or "",
+                                 LEG.CW._safe_folder(cls_name, "未分班"))
+            _stu = LEG.CW._student_folder(no, name, _cdir)
+            for _f in files:
+                LEG.CW.archive_tombstone_clear(course, cls_name, _stu, str(_f.get("name") or ""))
+        except Exception:
+            pass
         out = LEG.CW.archive_items(course, title, "", items, cls=cls_name)
         if not (out or {}).get("ok"):
             # 归档失败不影响提交，但要留一条痕迹，方便老师反馈「文件没进资料」时排查
@@ -811,7 +947,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.28"
+VERSION = "2.1.29"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1242,15 +1378,31 @@ def _gt_ttl():
 
 
 def new_gticket(payload):
-    """签一张导学单票据，返回 token"""
+    """签一张导学单票据，返回 token。
+
+    2026-11-29（多账号串号防护）：票里必须带上「签票时的教师账号」。
+    学生提交走 /api/v2/student/submit?t=<票> 裸请求（页面在浏览器里 fetch，
+    无 X-WB-Role 头），do_POST 入口 _bind_account() 只能按教师端读 wb_sid ——
+    读不到就把工作区绑成 default，提交会落错账号（或活动号在 default 查不到
+    而报「活动已删除」，即牛哥截图里的「提交失败」）。票由服务端在闸门里签，
+    此刻线程账号已由 _guide_gate 按学生会话重绑为正确老师账号，记进票里，
+    提交口据此重绑，才能既落对账号、又不串号。
+    """
     import secrets as _s
     tok = _s.token_urlsafe(20)
     now = time.time()
+    _data = dict(payload)
+    try:
+        acc = str(ACC.current_account() or ACC.DEFAULT_TEACHER_ID)
+    except Exception:
+        acc = ACC.DEFAULT_TEACHER_ID
+    # 显式传入的 account 优先（个别签票点可能已自行带上）
+    _data.setdefault("account", acc)
     with GT_LOCK:
         # 顺手清过期的，避免常开的机器越积越多
         for k in [k for k, v in GTICKETS.items() if v["exp"] < now]:
             GTICKETS.pop(k, None)
-        GTICKETS[tok] = dict(payload, exp=now + _gt_ttl())
+        GTICKETS[tok] = dict(_data, exp=now + _gt_ttl())
     return tok
 
 
@@ -1517,10 +1669,16 @@ class Handler(LEG.Handler):
                 pass
         return "wb_ssid" if role == "student" else "wb_sid"
 
-    def _cookie_token(self):
-        """按请求端别取会话令牌；学生端缺 wb_ssid 时回退读旧 wb_sid（兼容未更新的页面）。"""
+    def _cookie_token(self, role=None):
+        """按请求端别取会话令牌；学生端缺 wb_ssid 时回退读旧 wb_sid（兼容未更新的页面）。
+
+        2026-11-29：/g/* 学习单入口是浏览器裸跳转（window.open 打开新标签页），
+        带不了 X-WB-Role 头、URL 里也没有 role=student，_cookie_name() 会默认
+        按教师端读 wb_sid → 读不到学生令牌 → 弹回 /s/。这类入口调用时传
+        role='student' 强制按学生 cookie 读，仍保留 wb_sid 回退兜底。
+        """
         jar = self.headers.get("Cookie") or ""
-        name = self._cookie_name()
+        name = "wb_ssid" if role == "student" else self._cookie_name()
         tok = A.parse_cookie(jar, name)
         if not tok and name == "wb_ssid":
             tok = A.parse_cookie(jar, "wb_sid")
@@ -1540,8 +1698,8 @@ class Handler(LEG.Handler):
         return ("%s=%%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s"
                 % (name, int(float(hours) * 3600), secure)) % token
 
-    def _session(self):
-        return SESS.get(self._cookie_token())
+    def _session(self, role=None):
+        return SESS.get(self._cookie_token(role))
 
     def _teacher_name(self, s=None):
         """当前会话教师的显示名（账号级，昵称优先，其次账号名）。
@@ -1956,6 +2114,24 @@ class Handler(LEG.Handler):
                 q2 = urllib.parse.parse_qs(u.query)
                 _task = (q2.get("task") or [""])[0]
                 _cname = (q2.get("class") or [""])[0]
+                # 2026-11-29 修复「学生打开下发的学习单显示"老师还没有配置
+                # 自定义提交页"」：本页是 window.open 裸跳转，没有 X-WB-Role
+                # 头，do_GET 入口的 _bind_account() 只能按教师端别读 wb_sid ——
+                # 读不到，工作区被绑成 default、FEK 设 None。而学习单模板
+                # custom_templates[task] 存在老师账号工作区（多教师账号下
+                # default 里根本没有），旧服务从 default 读 → 占位页。
+                # 这里强制按学生 cookie(wb_ssid) 读会话，按会话账号重绑工作区
+                # + 注入该账号缓存 FEK，后续票兜底/关闭校验/取模板才对得上。
+                _s0 = self._session("student")
+                if _s0 and _s0.get("role") == "student":
+                    _acc0 = str(_s0.get("account") or "").strip()
+                    if _acc0:
+                        ACC.set_account(_acc0)
+                        try:
+                            _fek0 = ENC.cached_account_fek(_acc0)
+                        except Exception:
+                            _fek0 = None
+                        ENC.set_fek(_fek0)
                 # 身份兜底（2026-11-05 牛哥反馈「重新登录后打开学习单，提示没从
                 # 教师端打开、学生信息也读不出来」）：学生明明已经登录，可链接里
                 # 没有票 / 票已过期 / 是别人的票（收藏夹、老师发的裸链接、重新登录
@@ -1963,7 +2139,6 @@ class Handler(LEG.Handler):
                 # 模板等不到注入的提交按钮，还会弹「本页未从教师端打开」的预览提示。
                 # 这里按会话里的真实身份重新签一张票，302 到带参数的同一页。
                 if _task and "/" not in _task and ".." not in _task:
-                    _s0 = self._session()
                     _r0 = student_row(_s0.get("student_id")) if (
                         _s0 and _s0.get("role") == "student") else None
                     _tok0 = (q2.get("wbT") or [""])[0]
@@ -2005,6 +2180,18 @@ class Handler(LEG.Handler):
                             return self._html(_tip_page(
                                 "这份学习单已关闭",
                                 "老师暂时关闭了这份学习单，等老师重新开启后再打开。"), 403)
+            # 学生端学习单：把「已提交过，是否重新提交」的确认逻辑注入下发页。
+            # 走这里而不是改页面生成函数，是为了让已经部署过的旧页也立刻生效；
+            # 上面已按学生会话/票重绑账号+FEK，_custom_html 才读得到这份模板。
+            if path == "/submit/custom.html" and _task and "/" not in _task and ".." not in _task:
+                try:
+                    _sheet = self._custom_html(_task)
+                except Exception:
+                    _sheet = ""
+                if _sheet and self._SHEET_MISS_MARK not in _sheet:
+                    # csp=False：保持旧服务下发学习单的口径（页面自带内联脚本、
+                    # 可能跨 wbBase 取提交口），别在这里偷偷加严策略挡住提交。
+                    return self._html(self._inject_submitted_guard(_sheet), csp=False)
             # 其余交给旧服务（/vendor /icons /submit /api/enh /api/cw ...）
             return super().do_GET()
         except (BrokenPipeError, ConnectionResetError):
@@ -2024,6 +2211,157 @@ class Handler(LEG.Handler):
     # 学习单页面：教师的「查看 / 预览」兜底（2026-11-17）
     # ------------------------------------------------------------------
     _SHEET_MISS_MARK = "老师还没有配置自定义提交页"
+    _SUBMITTED_GUARD_MARK = "wbSubmittedGuard"
+
+    def _inject_submitted_guard(self, html):
+        """学生端学习单：重复提交前弹确认框 + 页面上的已交提醒。
+
+        2026-11-29 牛哥要求。做成"下发后在服务端下发页面时注入"而不是改
+        `actBuildCustomPage`，是为了让**已经部署过的旧学习单**也立刻生效，
+        不用老师一张张重新生成。教师预览页不注入（没有学生票）。
+
+        查询走 /api/v2/student/submitted?t=<票>[&btn=<窗口>]，票绑定账号，
+        多教师账号不会串号；查不到 / 网络失败一律放行，绝不挡住正常提交。
+        """
+        if not html or self._SUBMITTED_GUARD_MARK in html:
+            return html
+        js = r'''<style id="wbSubmittedGuardCss">
+/* 学生端学习单 · 与工作台同款弹窗（不调用浏览器原生 confirm） */
+.wb-dlg-ov{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(15,46,40,.45);animation:wbDlgIn .16s ease-out}
+@keyframes wbDlgIn{from{opacity:0}to{opacity:1}}
+.wb-dlg{width:min(94vw,430px);background:var(--wb-dlg-surface,#fff);border:1px solid var(--wb-dlg-border,rgba(15,110,86,.15));border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.22);overflow:hidden;color:var(--wb-dlg-text,#1A2E28);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wb-dlg-head{padding:15px 18px;border-bottom:1px solid var(--wb-dlg-border,rgba(15,110,86,.15));font-size:15px;font-weight:700}
+.wb-dlg-body{padding:16px 18px 18px;font-size:13.5px;line-height:1.85;white-space:pre-wrap;color:var(--wb-dlg-sub,#5F6E68)}
+.wb-dlg-acts{padding:0 18px 17px;display:flex;justify-content:flex-end;gap:10px}
+.wb-dlg-btn{min-width:84px;padding:8px 17px;border-radius:9px;font-size:13.5px;line-height:1.4;cursor:pointer;border:1px solid var(--wb-dlg-border,rgba(15,110,86,.15));background:var(--wb-dlg-surface,#fff);color:var(--wb-dlg-text,#1A2E28)}
+.wb-dlg-btn:hover{background:var(--wb-dlg-soft,#E1F5EE)}
+.wb-dlg-btn.primary{background:var(--wb-dlg-brand,#0F6E56);border-color:transparent;color:var(--wb-dlg-onbrand,#fff);font-weight:600}
+.wb-dlg-btn.primary:hover{filter:brightness(1.08)}
+</style>
+<script id="wbSubmittedGuard">
+(function(){
+  try{
+    var WQ=new URLSearchParams(location.search);
+    var T=WQ.get("wbT")||"";
+    if(!T||window.__wbSubmittedGuard||typeof window.actSubmitBlock!=="function")return;
+    window.__wbSubmittedGuard=1;
+    var BASE=(WQ.get("wbBase")||"").replace(/\/+$/,"");
+    var API=(BASE||location.origin)+"/api/v2/student/submitted?t="+encodeURIComponent(T);
+    /* 工作台主题（学生页与工作台同源，localStorage 直接共享）：
+       按 wb-theme / wb-mode 取对应色板，只写带前缀的私有变量，
+       不覆盖学生页自己的样式。默认森野浅色，和工作台出厂主题一致。 */
+    var TH={
+      forest:{l:['#0F6E56','#FFFFFF','rgba(15,110,86,.15)','#1A2E28','#5F6E68','#E1F5EE','#fff'],
+              d:['#3ECFA0','#141C19','rgba(255,255,255,.13)','#E9F1EE','#95AAA3','rgba(62,207,160,.16)','#08110E']},
+      mist:{l:['#534AB7','#FFFFFF','rgba(83,74,183,.15)','#2A2440','#6B6480','#EEEDFE','#fff'],
+            d:['#A79BFF','#191622','rgba(255,255,255,.14)','#EDEAF7','#A29AB8','rgba(167,155,255,.18)','#0F0D17']},
+      sky:{l:['#185FA5','#FFFFFF','rgba(24,95,165,.15)','#16283C','#5A6B80','#E6F1FB','#fff'],
+           d:['#5AA9F0','#121A24','rgba(255,255,255,.13)','#E8F1FA','#93A6BA','rgba(90,169,240,.18)','#08110E']},
+      deep:{l:['#3C3489','#FFFFFF','rgba(60,52,137,.18)','#1E1B38','#615C80','#EEEDFE','#fff'],
+            d:['#8B84F0','#13131F','rgba(255,255,255,.13)','#ECEBF7','#9C9AB8','rgba(139,132,240,.18)','#08080F']},
+      sunset:{l:['#993C1D','#FFFFFF','rgba(153,60,29,.15)','#33201A','#7A5F55','#FAECE7','#fff'],
+              d:['#F0876A','#1D1512','rgba(255,255,255,.13)','#F6EDE7','#B39C90','rgba(240,135,106,.18)','#120D0A']},
+      neutral:{l:['#47555B','#FFFFFF','rgba(71,85,91,.16)','#1B2224','#62737A','#EDF1F2','#fff'],
+               d:['#9FB4BC','#171D1F','rgba(255,255,255,.13)','#E9EFF1','#98A7AB','rgba(159,180,188,.16)','#0A0E0F']}
+    };
+    var DKEYS=['--wb-dlg-brand','--wb-dlg-surface','--wb-dlg-border','--wb-dlg-text',
+               '--wb-dlg-sub','--wb-dlg-soft','--wb-dlg-onbrand'];
+    function applyDlgTheme(){
+      var hue=localStorage.getItem('wb-theme')||'forest';
+      var mode=localStorage.getItem('wb-mode')||'light';
+      if(hue==='dark'){hue='neutral';mode='dark';}
+      if(hue==='auto'){hue='forest';mode='auto';}
+      if(!TH[hue])hue='forest';
+      if(mode==='auto')mode=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+      var c=TH[hue][mode==='dark'?'d':'l'],r=document.documentElement;
+      for(var i=0;i<DKEYS.length;i++)r.style.setProperty(DKEYS[i],c[i]);
+    }
+    applyDlgTheme();
+    /* 与工作台 uiConfirm 同款弹窗：标题栏 + 正文 + 右对齐取消/确认，
+       ESC / 点遮罩取消，回车确认；绝不用浏览器原生 confirm。 */
+    function wbConfirm(title,msg,onYes,onNo){
+      applyDlgTheme();
+      var ov=document.createElement('div');ov.className='wb-dlg-ov';
+      ov.innerHTML='<div class="wb-dlg" role="dialog" aria-modal="true">'
+        +'<div class="wb-dlg-head"></div><div class="wb-dlg-body"></div>'
+        +'<div class="wb-dlg-acts"><button type="button" class="wb-dlg-btn wb-no">取消</button>'
+        +'<button type="button" class="wb-dlg-btn primary wb-yes"></button></div></div>';
+      ov.querySelector('.wb-dlg-head').textContent=title;
+      ov.querySelector('.wb-dlg-body').textContent=msg;
+      ov.querySelector('.wb-yes').textContent='重新提交';
+      var done=false;
+      function close(yes){
+        if(done)return;done=true;
+        document.removeEventListener('keydown',onKey,true);
+        ov.remove();
+        if(yes)onYes();else if(onNo)onNo();
+      }
+      function onKey(e){
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false);}
+        else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();close(true);}
+      }
+      ov.querySelector('.wb-yes').onclick=function(){close(true)};
+      ov.querySelector('.wb-no').onclick=function(){close(false)};
+      ov.addEventListener('pointerdown',function(e){if(e.target===ov)close(false)});
+      document.addEventListener('keydown',onKey,true);
+      document.body.appendChild(ov);
+      ov.querySelector('.wb-yes').focus();
+    }
+    function check(label,cb){
+      var u=API+(label?"&btn="+encodeURIComponent(label):"");
+      fetch(u,{cache:"no-store"}).then(function(r){return r.json().catch(function(){return{}})})
+        .then(function(j){cb(!!(j&&j.ok&&j.submitted),j||{})})
+        .catch(function(){cb(false,{})});
+    }
+    var orig=window.actSubmitBlock;
+    window.actSubmitBlock=function(btn,container,label){
+      check(label,function(yes){
+        var name=String(label||"这一项");
+        function cancelled(){
+          var st=container&&container.querySelector?container.querySelector("[data-act-status]"):null;
+          if(st){st.textContent="\u5df2\u53d6\u6d88\u63d0\u4ea4\uff0c\u539f\u6765\u7684\u63d0\u4ea4\u4ecd\u7136\u4fdd\u7559";st.className="act-st";}
+        }
+        if(yes){
+          wbConfirm("\u91cd\u590d\u63d0\u4ea4\u63d0\u9192",
+            "\u4f60\u4e4b\u524d\u5df2\u7ecf\u63d0\u4ea4\u8fc7\u300c"+name+"\u300d\u3002\n"
+            +"\u91cd\u65b0\u63d0\u4ea4\u4f1a\u8986\u76d6\u539f\u6765\u7684\u6587\u4ef6\uff0c\u53ea\u4fdd\u7559\u6700\u65b0\u8fd9\u4e00\u6b21\u3002\n\n"
+            +"\u786e\u5b9a\u8981\u91cd\u65b0\u63d0\u4ea4\u5417\uff1f",
+            function(){orig(btn,container,label);}, cancelled);
+          return;
+        }
+        orig(btn,container,label);
+      });
+    };
+    // 页面打开就给一句温和提醒（不弹窗、不拦操作）
+    function tips(){
+      var bs=document.querySelectorAll(".act-submit-btn");
+      for(var i=0;i<bs.length;i++){
+        (function(b){
+          var t=(b.textContent||"").trim().replace(/^\u63d0\u4ea4[:：]\s*/,"");
+          if(!t||b.__wbTipDone)return;
+          check(t,function(yes){
+            if(!yes||b.__wbTipDone)return;
+            b.__wbTipDone=1;
+            var p=b.parentNode;if(!p||p.querySelector("[data-wb-submitted-tip]"))return;
+            var s=document.createElement("div");
+            s.setAttribute("data-wb-submitted-tip","1");
+            s.style.cssText="font-size:12px;color:#B45309;margin-top:6px";
+            s.textContent="\u2705 \u4f60\u5df2\u63d0\u4ea4\u8fc7\u8fd9\u4e00\u9879\uff1b\u91cd\u65b0\u63d0\u4ea4\u4f1a\u8986\u76d6\u65e7\u6587\u4ef6\u3002";
+            p.appendChild(s);
+          });
+        })(bs[i]);
+      }
+    }
+    if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(tips,300)});
+    else setTimeout(tips,300);
+  }catch(e){}
+})();
+</script>'''
+        low = html.lower()
+        if "</body>" in low:
+            i = low.rfind("</body>")
+            return html[:i] + js + html[i:]
+        return html + js
 
     def _sheet_default_html(self, task):
         """教师预览兜底页：这个任务还没部署过学习单时给一份默认模板，
@@ -2409,6 +2747,13 @@ class Handler(LEG.Handler):
         返回 (full_path, None) 表示放行；返回 (None, response) 表示拦截
         （response 已是可直接返回的 HTTP 响应）。"""
         s = self._session()
+        # 2026-11-29 修复「学生点开资料弹回 /s/」：
+        # /g/mat 这条裸跳转（window.open，无 X-WB-Role 头、URL 无 role=student）
+        # 会走到这里，_session() 默认按教师端别读 wb_sid 读不到 → 直接弹回 /s/，
+        # 即使上层 _guide_gate 已经读到学生会话也没用。默认读不到时再按学生
+        # cookie(wb_ssid) 读一次；教师/带角色头的正常请求不受影响。
+        if not s:
+            s = self._session("student")
         if not s:
             return None, self._redirect("/s/")
         if s.get("role") == "teacher":
@@ -2585,10 +2930,41 @@ class Handler(LEG.Handler):
         return self._serve_abs(full)
 
     def _guide_gate(self, path):
-        s = self._session()
+        # /g/mat、/g/act、导学单都走这里，且都是 window.open 裸跳转——
+        # 没有 X-WB-Role 头可判断端别，必须强制按学生 cookie(wb_ssid) 读，
+        # 否则服务端误当教师端读 wb_sid，读不到学生令牌就弹回 /s/（2026-11-29）。
+        s = self._session("student")
         if not s or s["role"] != "student":
             # 未登录：回学生端；登录后从「今日」再点一次即可
             return self._redirect("/s/")
+        # 2026-11-29 修复「学生点开下发的资料显示找不到」：
+        # /g/* 是 window.open 裸跳转，没有 X-WB-Role 头、URL 也无 role=student，
+        # do_GET 入口的 _bind_account() 只能按教师端别读 wb_sid —— 读不到，
+        # 于是把工作区绑成 default、FEK 设 None。而学生端首页走 /api/v2/sync
+        # 带角色头、绑的是老师账号 + 缓存 FEK，所以那边列得出资料；这条裸跳转
+        # 查的却是 default 账号的加密空壳 → 找不到行 → "找不到这份资料"。
+        # 这里读到学生会话后，按会话里的 account 重新绑定工作区 + 注入该账号
+        # 缓存 FEK（教师登录时解锁并常驻），后续 student_row / 闸门查询才对得上。
+        # 必须在 student_row 之前——它读的 students 表在加密账号下也要 FEK。
+        _acc = str((s or {}).get("account") or "").strip()
+        if _acc:
+            ACC.set_account(_acc)
+            try:
+                _fek = ENC.cached_account_fek(_acc)
+            except Exception:
+                _fek = None
+            ENC.set_fek(_fek)
+            # 账号开了加密但 FEK 不在缓存（服务刚重启、教师还没登录解锁）：
+            # 此时 materials/students 全是空壳，硬查只会得到误导性的"找不到这份
+            # 资料"。明确提示老师先登录一次，别让学生以为资料被删了。
+            if not _fek:
+                try:
+                    if ENC.available() and (ACCOUNTS.teacher(_acc) or {}).get("enc", {}).get("ready"):
+                        return self._html(_tip_page("资料暂时打不开",
+                            "老师端还没解锁加密数据（服务刚重启）。请让老师打开一次工作台，"
+                            "再回来点这份资料即可。"), 503)
+                except Exception:
+                    pass
         r = student_row(s.get("student_id"))
         if not r:
             return self._html(_tip_page("登录状态已失效",
@@ -3009,6 +3385,35 @@ class Handler(LEG.Handler):
         return self._redirect(public_base(self.headers) + url + sep + qs)
 
     # ------------------------------------------------------------------
+    # 学生提交状态查询：GET /api/v2/student/submitted?t=<票>[&btn=<提交窗口>]
+    # ------------------------------------------------------------------
+    # 只回答「这个学生在这份学习单（或这一个提交窗口）交没交过」，不返回
+    # 别人的答案 / 附件。票里带账号，所以跟提交口一样先按票重绑工作区+FEK，
+    # 否则多教师账号下会查到 default 的空库（2026-11-29 串号坑）。
+    def _student_submitted(self, qs):
+        tok = (qs.get("t") or [""])[0] or self.headers.get("X-WB-Ticket") or ""
+        gt = get_gticket(tok)
+        if not gt:
+            return self._json_cors({"ok": False,
+                                    "msg": "提交凭证已失效，请回到学生端重新打开这一环节"}, 401)
+        _acc = str((gt or {}).get("account") or "").strip()
+        if _acc:
+            ACC.set_account(_acc)
+            try:
+                ENC.set_fek(ENC.cached_account_fek(_acc))
+            except Exception:
+                ENC.set_fek(None)
+        task = str(gt.get("task") or "").strip()
+        if not task or "/" in task or ".." in task or not ACT.get_task(task):
+            return self._json_cors({"ok": True, "submitted": False,
+                                    "count": 0, "last_at": ""})
+        btn = str((qs.get("btn") or [""])[0] or "").strip()
+        out = ACT.has_submission(task, sid=gt.get("no") or "",
+                                 name=gt.get("name") or "", btn=btn)
+        out["ok"] = True
+        return self._json_cors(out)
+
+    # ------------------------------------------------------------------
     # 学生答题提交中转：POST /api/v2/student/submit?t=<票>
     # ------------------------------------------------------------------
     # 为什么不让页面直接 POST 到活动数据服务：
@@ -3047,6 +3452,19 @@ class Handler(LEG.Handler):
         gt = get_gticket(tok)
         if not gt:
             return self._json_cors({"ok": False, "msg": "提交凭证已失效，请回到学生端重新打开这一环节"}, 401)
+        # 多账号串号防护（2026-11-29）：验票后先按票里记的教师账号重绑工作区
+        # + 缓存 FEK。提交口是 page fetch 的裸请求（无 X-WB-Role 头），进 do_POST
+        # 时 _bind_account() 按教师端读 wb_sid 读不到 → 绑成 default。不重绑的话
+        # ACT.add_submission 会落到 default（活动号查不到则报「活动已删除」），
+        # 别人的提交也会串进 default 的大屏。票是服务端签的、带签票时账号，
+        # 据此重绑既落对账号又不串号。必须在 ACT.get_task/add_submission 之前。
+        _acc = str((gt or {}).get("account") or "").strip()
+        if _acc:
+            ACC.set_account(_acc)
+            try:
+                ENC.set_fek(ENC.cached_account_fek(_acc))
+            except Exception:
+                ENC.set_fek(None)
         task = str(gt.get("task") or "").strip()
         if not task:
             return self._json_cors({"ok": False,
@@ -3330,6 +3748,9 @@ class Handler(LEG.Handler):
             return self._public_classes(qs)
         if path == "/api/v2/public/students":
             return self._public_students(qs)
+        if path == "/api/v2/student/submitted":
+            # 学习单重复提交前的「已提交过，是否重新提交」提醒（票据鉴权）
+            return self._student_submitted(qs)
         if path == "/api/v2/act-api":
             # 学生交互式学习单页在「页面加载时」自动拉取本活动的提交地址，
             # 这样老师分享的裸链接（只带 task、不带 api）也能直接提交。
@@ -3350,6 +3771,8 @@ class Handler(LEG.Handler):
             if not t:
                 return self._json({"ok": False, "msg": "活动不存在"}, 404)
             subs = ACT.submissions(task)
+            # 资料页已删掉归档作品的学生提交，大屏不再显示（历史数据兜底）
+            subs = _act_filter_deleted_archives(t, subs)
             return self._json({"ok": True, "submissions": subs, "task_id": task,
                                "task_title": t["title"],
                                "layout": self._task_layout(task),

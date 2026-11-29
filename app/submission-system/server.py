@@ -1353,6 +1353,14 @@ class Handler(BaseHTTPRequestHandler):
             # 课程内整理文件：选中文件移进 / 移出子文件夹
             res = CW.move_files(data.get("course"), data.get("ids") or [], data.get("sub") or "")
             return self._send_json(res, 200 if res.get("ok") else 400)
+        if path == "/api/cw/copy":
+            # Windows 式复制/粘贴：把文件/文件夹复制到目标课程的目标子目录
+            res = CW.copy_items(data.get("course"), data.get("sub") or "", data.get("items") or [])
+            return self._send_json(res, 200 if res.get("ok") else 400)
+        if path == "/api/cw/rename_folder":
+            # 文件夹重命名（资源管理器式操作）
+            res = CW.rename_folder(data.get("course"), data.get("old"), data.get("new"))
+            return self._send_json(res, 200 if res.get("ok") else 400)
         if path == "/api/cw/delete":
             res = CW.delete_file(data.get("id"))
             return self._send_json(res, 200 if res.get("ok") else 400)

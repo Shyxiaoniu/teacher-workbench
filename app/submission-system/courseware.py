@@ -911,11 +911,15 @@ def _safe_folder(text, fallback="未命名"):
 # 位置：数据目录下（不进课件库，老师打开资料夹看不到这个 json）。
 # ---------------------------------------------------------------------------
 def _index_path():
+    # 索引必须跟着账号走：root_dir() 由 PATH_FN() 注入当前教师工作区，
+    # 它的上一级就是账号目录。以前写死 DATA（模块加载时的全局目录），
+    # 多教师账号共用一个索引，A 老师删的归档会抑制 B 老师的文件。
     try:
-        os.makedirs(DATA, exist_ok=True)
+        d = os.path.dirname(root_dir())
+        os.makedirs(d, exist_ok=True)
     except Exception:
-        pass
-    return os.path.join(DATA, "archive-index.json")
+        d = DATA
+    return os.path.join(d, "archive-index.json")
 
 
 # 归档索引是「读—改—写」，一个班几十人同时提交时会互相覆盖条目，
@@ -939,6 +943,65 @@ def _save_index(d):
         return True
     except Exception:
         return False
+
+
+def archive_index_drop(rel):
+    """资料页删掉一个归档副本后，把索引里的这条路径摘掉。
+
+    返回命中的索引 key（形如「课程|班级|活动名」）——大屏联动靠它知道
+    这份文件属于哪个活动。以前只删磁盘不摘索引，清空归档时会再去删一次
+    已经不存在的文件，看起来像「删了又冒出来」。
+    """
+    with _IDX_LOCK:
+        index = _load_index()
+        hit = []
+        for k in list(index.keys()):
+            old = index.get(k) or []
+            left = [p for p in old if str(p) != str(rel)]
+            if len(left) != len(old):
+                hit.append(k)
+                if left:
+                    index[k] = left
+                else:
+                    index.pop(k, None)
+        if hit:
+            _save_index(index)
+        return hit
+
+
+# 老师从资料页亲手删掉的学生作品：记住"墓碑"，自动归档不许再把它搬回来。
+# 否则大屏一刷新，cwArchiveTick 又把已删文件复制回资料页，老师会以为删不掉。
+_TOMB_KEY = "__wb_deleted__"
+
+
+def _tomb_sig(course, cls, stu, name):
+    n = re.sub(r"\s+", "", str(name or "")).lower()
+    n = re.sub(r"\(\d+\)$", "", os.path.splitext(n)[0]) + os.path.splitext(n)[1]
+    return "|".join([safe_course(course), _safe_folder(cls, "未分班"),
+                     str(stu or ""), n])
+
+
+def archive_tombstone_add(course, cls, stu, name):
+    with _IDX_LOCK:
+        idx = _load_index()
+        tombs = list(idx.get(_TOMB_KEY) or [])
+        sig = _tomb_sig(course, cls, stu, name)
+        if sig not in tombs:
+            tombs.append(sig)
+            idx[_TOMB_KEY] = tombs
+            _save_index(idx)
+        return sig
+
+
+def archive_tombstone_clear(course, cls, stu, name):
+    """学生重新提交同一份作品：解除墓碑，允许新文件重新归档。"""
+    with _IDX_LOCK:
+        idx = _load_index()
+        sig = _tomb_sig(course, cls, stu, name)
+        tombs = [x for x in (idx.get(_TOMB_KEY) or []) if x != sig]
+        if len(tombs) != len(idx.get(_TOMB_KEY) or []):
+            idx[_TOMB_KEY] = tombs
+            _save_index(idx)
 
 
 def _index_key(course, cls, activity):
@@ -1140,6 +1203,7 @@ def _archive_items_locked(course, activity, base, items, cls=""):
     base = str(base or "").rstrip("/")
     act = _safe_folder(activity, "未命名活动")
     index = _load_index()
+    tomb = set(index.get(_TOMB_KEY) or [])   # 老师删过的文件不许自动归档复活
     mine = {}          # idx_key -> {相对路径}
     saved, skipped = [], []
     classes = []
@@ -1176,6 +1240,10 @@ def _archive_items_locked(course, activity, base, items, cls=""):
         # 2.0.40（牛哥要求）：所有归档文件统一加「学号-姓名-」前缀。
         # 网页设计作品、学习单上传、手动归档都走这一行，规则只有一套。
         nm = _with_student_prefix(nm, stu_dir_name)
+        if _tomb_sig(course, k_cls, stu_dir_name, raw_name) in tomb:
+            skipped.append({"name": nm, "student": stu_dir_name,
+                            "msg": "老师已在资料页删除，不再自动归档"})
+            continue
         stu_dir = os.path.join(cls_dir, stu_dir_name)
         if not url:
             skipped.append({"name": nm, "student": stu_dir_name,
@@ -1470,6 +1538,11 @@ def save_text(course, subdir, name, text):
         return {"ok": False, "msg": "写入失败：%s" % e}
 
 
+# 删除归档文件后的联动回调（由 app/server.py 注册；旧服务不反向依赖活动模块）。
+# 签名 (rel) -> dict，异常一律吞掉，绝不影响"删文件"本身。
+DELETE_HOOK = None
+
+
 def delete_file(rel):
     full = abs_of(rel, must_exist=True)
     if not full or not os.path.isfile(full):
@@ -1490,7 +1563,13 @@ def delete_file(rel):
                 save_cfg(cfg)
         except Exception:
             pass
-        return {"ok": True, "msg": "已删除", "id": rel}
+        out = {"ok": True, "msg": "已删除", "id": rel}
+        if DELETE_HOOK:
+            try:
+                out["sync"] = DELETE_HOOK(rel)
+            except Exception:
+                pass
+        return out
     except Exception as e:
         return {"ok": False, "msg": "删除失败：%s" % e}
 
@@ -1859,6 +1938,127 @@ def set_root(new_root, move):
     cfg["updated_at"] = _now()
     save_cfg(cfg)
     return True, cfg, ("已切换到 %s" % p) + ("，并迁移了 %d 项" % moved if moved else "") + ("（目录是新建的）" if created else "")
+
+
+def _cw_target_dir(course, sub):
+    """课程 + 相对子目录 → 目标绝对路径（锁在课件根内）。
+    「未分课程」= 根目录散文件，目标就是课件根；其余课程按课程名定位。
+    返回 (abs_path, err)；err 非空表示路径非法。"""
+    course = str(course or "").strip()
+    rel_sub = safe_sub(course, sub)
+    if rel_sub is None:
+        return None, "目标文件夹路径不合法"
+    if course == "未分课程" or not course:
+        base = root_dir()
+    else:
+        base = abs_of(safe_course(course))
+    if not base or not os.path.isdir(base):
+        return None, "目标课程文件夹不存在，请刷新后重试"
+    target = os.path.join(base, rel_sub.replace("/", os.sep)) if rel_sub else base
+    target = os.path.normpath(target)
+    try:
+        if os.path.commonpath([os.path.normpath(base), target]) != os.path.normpath(base):
+            return None, "目标文件夹越界"
+    except ValueError:
+        return None, "目标文件夹越界"
+    return target, ""
+
+
+def copy_items(course, sub, items):
+    """Windows 式「复制 → 粘贴」：把 items（文件 / 文件夹的相对路径 id）复制到
+    目标课程的目标子目录，重名自动加「（2）」后缀，源文件保持不动。
+
+    · 文件：shutil.copy2 保留内容；· 文件夹：copytree 整棵复制（含子目录和文件）。
+    · 安全：源 / 目标都锁在课件根内；禁止把文件夹复制进它自己（否则递归膨胀）。
+    · 学习单标记：复制出的文件是新 id，不继承原标记（避免一份内容两个学习单）。
+    """
+    target, err = _cw_target_dir(course, sub)
+    if err:
+        return {"ok": False, "msg": err}
+    copied, failed = [], []
+    try:
+        os.makedirs(target, exist_ok=True)
+    except Exception as e:
+        return {"ok": False, "msg": "无法创建目标文件夹：%s" % e}
+    for rid in (items or []):
+        rid = str(rid or "")
+        src = abs_of(rid, must_exist=True)
+        nm = os.path.basename(rid.rstrip("/")) or "文件"
+        if not src or not os.path.exists(src):
+            failed.append({"name": nm, "msg": "源不存在"})
+            continue
+        # 禁止把文件夹复制进它自己 / 它的子目录
+        try:
+            inside = os.path.commonpath([os.path.normpath(src), os.path.normpath(target)]) == os.path.normpath(src)
+        except ValueError:
+            inside = False
+        if os.path.isdir(src) and inside:
+            failed.append({"name": nm, "msg": "不能把文件夹复制进它自己"})
+            continue
+        try:
+            dst = unique_path(target, os.path.basename(src))
+            if os.path.isdir(src):
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+            copied.append({"name": os.path.basename(dst), "id": rel_of(dst),
+                           "is_dir": os.path.isdir(dst)})
+        except Exception as e:
+            failed.append({"name": nm, "msg": str(e)[:80]})
+    n_dir = sum(1 for x in copied if x.get("is_dir"))
+    n_file = len(copied) - n_dir
+    return {"ok": len(copied) > 0,
+            "msg": "已复制 %d 个文件、%d 个文件夹" % (n_file, n_dir)
+                   + ("（%d 项失败）" % len(failed) if failed else ""),
+            "copied": copied, "failed": failed}
+
+
+def rename_folder(course, old, new):
+    """重命名课程内的子文件夹（Windows 式「重命名」对文件夹的支持）。
+    old = 相对课程根的路径（a/b/c），new = 新名字（只改最后一段）。
+    学习单标记里指向该文件夹内文件的路径同步改写，标记不失效。"""
+    course = str(course or "").strip()
+    old = str(old or "").strip()
+    rel = safe_sub(course, old)
+    if not course or course == "未分课程" or not rel:
+        return {"ok": False, "msg": "请选择要重命名的文件夹"}
+    if rel is None:
+        return {"ok": False, "msg": "文件夹路径不合法"}
+    folder = abs_of(safe_course(course) + "/" + rel, must_exist=True)
+    base = abs_of(safe_course(course))
+    if not folder or not os.path.isdir(folder) or not base:
+        return {"ok": False, "msg": "文件夹不存在"}
+    if os.path.normpath(folder) == os.path.normpath(base):
+        return {"ok": False, "msg": "不能重命名课程根目录"}
+    nm = safe_name(new)
+    if not nm or nm == os.path.basename(folder):
+        return {"ok": False, "msg": "请填写不同的文件夹名"}
+    target = os.path.join(os.path.dirname(folder), nm)
+    if os.path.exists(target):
+        return {"ok": False, "msg": "这里已经有叫「%s」的文件夹了" % nm}
+    try:
+        old_rel = rel_of(folder).rstrip("/\\") + "/"
+        new_rel = rel_of(target).rstrip("/\\") + "/"
+        os.rename(folder, target)
+        # 学习单标记跟着改（指向被改名文件夹内的文件）
+        try:
+            cfg = load_cfg()
+            sheets = cfg.get("sheets") if isinstance(cfg.get("sheets"), dict) else {}
+            changed = False
+            for k, v in list(sheets.items()):
+                if str(v).startswith(old_rel):
+                    sheets[k] = new_rel + str(v)[len(old_rel):]
+                    changed = True
+            if changed:
+                cfg["sheets"] = sheets
+                save_cfg(cfg)
+        except Exception:
+            pass
+        parts = rel.split("/")
+        parts[-1] = nm
+        return {"ok": True, "msg": "已重命名为「%s」" % nm, "sub": "/".join(parts)}
+    except Exception as e:
+        return {"ok": False, "msg": "重命名失败：%s" % e}
 
 
 # ===========================================================================
