@@ -5,16 +5,16 @@
 > 给班主任和任课老师用的一套**班级工作台**：教师端与学生端共用一个网页入口，
 > 数据全部存在自己的服务器上，不依赖任何第三方云服务。
 
-当前版本：**2.1.24**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
+当前版本：**2.1.25**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
 
 > 各版本的更新历史（2.1 / 2.0.75 ~ 2.0.13）已移到 **[CHANGELOG.md](CHANGELOG.md)**，
 > 本文件只保留当前使用说明。
 
 ## 下载离线安装包（解压即用，无需装环境）
 
-**2.1.24 最新版**（内置 Python 3.13 运行时 + 全套程序，约 32 MB）：
+**2.1.25 最新版**（内置 Python 3.13 运行时 + 全套程序，约 25 MB）：
 
-> **https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.24/班级工作台2.1.24-261129.zip**
+> **https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.25/班级工作台2.1.25-261129.zip**
 
 浏览器直接打开即下载，**不用登录 Gitee**、国内满速。下载后解压，双击里面的
 `启动工作台.bat`（Windows）/ `启动教师端.command`（macOS / Linux）即可。
@@ -102,21 +102,21 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 1. 教师登录
 
-<img src="docs/shots/app/00-login-teacher.png" alt="教师登录" width="760">
+<img src="docs/shots/app/00-login-teacher.webp" alt="教师登录" width="760">
 
 第一次打开会让你设置管理员账号与密保问题；之后用账号密码进入。
 忘记密码可以点「忘记密码？」用密保自助重设。
 
 ### 2. 首页 `#home`
 
-<img src="docs/shots/app/01-home.png" alt="教师端首页" width="960">
+<img src="docs/shots/app/01-home.webp" alt="教师端首页" width="960">
 
 进门第一屏：我的班级、学生总数、本周德育加减分、今日课程、待办概览（含逾期提醒），
 底部是学生入口地址（一键复制或打开学生端）。
 
 ### 3. 座位 `#seats`
 
-<img src="docs/shots/app/02-seats.png" alt="座位表与课堂签到" width="960">
+<img src="docs/shots/app/02-seats.webp" alt="座位表与课堂签到" width="960">
 
 按教室座位排布，支持拖拽调位、框选分组。上课时「课堂签到」会实时把已签到的学生标绿，
 顶部标签点一下就能筛出**未签到 / 迟到 / 病假 / 事假**的人。点击学生在面板里：
@@ -132,7 +132,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 4. 课表 `#timetable`
 
-<img src="docs/shots/app/03-timetable.png" alt="课表" width="960">
+<img src="docs/shots/app/03-timetable.webp" alt="课表" width="960">
 
 先设节次，再按天排课；切到单个班看本班课表，切到「全部班级」看全周。
 同一时段给同一个老师排了两个班，格子会标红提示冲突。**星期栏吸顶常驻**：
@@ -140,7 +140,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 5. 大屏（课堂活动）`#guide`
 
-<img src="docs/shots/app/04-guide.png" alt="课堂活动大屏" width="960">
+<img src="docs/shots/app/04-guide.webp" alt="课堂活动大屏" width="960">
 
 选课程（文件夹名即课程名）→ 选学习单（三选一：设计器刚生成的页面 > 资料里「设为学习单」的网页 > 默认模板）→ 按班「下发」。学生端「今日」对应课程立刻出现「进学习单」入口；
 下发时自动把本班学生数据（花名册）挂到学习单上，学生打开即带身份。课上在这里看提交与数据大屏。
@@ -150,7 +150,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 6. 资料 `#courseware`
 
-<img src="docs/shots/app/05-courseware.png" alt="资料库" width="960">
+<img src="docs/shots/app/05-courseware.webp" alt="资料库" width="960">
 
 资料按「课程文件夹」归档在服务器上，资源管理器式界面：左侧树形目录（课程 → 子文件夹，
 可拖动分隔条调宽），右侧列表给出**名称 / 类型 / 大小 / 修改时间**。
@@ -168,20 +168,20 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 7. 作业 `#homework`
 
-<img src="docs/shots/app/06-homework.png" alt="作业收交" width="960">
+<img src="docs/shots/app/06-homework.webp" alt="作业收交" width="960">
 
 顶部是提交率趋势与状态构成，下方按作业列出每个人的状态，可批量催交、导出收交明细。
 
 ### 8. 成绩 `#scores`
 
-<img src="docs/shots/app/07-scores.png" alt="成绩" width="960">
+<img src="docs/shots/app/07-scores.webp" alt="成绩" width="960">
 
 一场考试一张卡片：参考人数、平均分、最高 / 最低、及格率、优秀率、分数段分布；
 「分析报告」支持多维筛选与班级 / 小组对比。
 
 ### 9. 测验 `#quiz`
 
-<img src="docs/shots/app/07-quiz.png" alt="测验管理" width="960">
+<img src="docs/shots/app/07-quiz.webp" alt="测验管理" width="960">
 
 建卷（单选 / 多选 / 判断 / 填空 / 简答）→ 按班发布 → 学生端「测验」页自动出现。
 支持题库、限时、开放 / 截止时间、是否允许重交，以及是否显示答案与解析；
@@ -189,14 +189,14 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 10. 进度 `#progress`
 
-<img src="docs/shots/app/07-progress.png" alt="课程进度" width="960">
+<img src="docs/shots/app/07-progress.webp" alt="课程进度" width="960">
 
 班级 × 课次的进度表：表头课次可增删改名，每格记教学内容、日期与完成状态，
 一眼看清每个班讲到第几课。
 
 ### 11. 打字 `#typing`
 
-<img src="docs/shots/app/08-typing.png" alt="打字练习" width="960">
+<img src="docs/shots/app/08-typing.webp" alt="打字练习" width="960">
 
 一键开放给学生，学生端立即出现「打字」入口；这里看各班参与率、**平均速度**与本周星光榜。速度上限统一 160，排行榜按各关平均速度排名，不再用单次最快速度。
 
@@ -206,7 +206,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **① 冒险地图**（默认首页）
 
-<img src="docs/shots/typing/01-student-map.png" alt="打字冒险地图" width="960">
+<img src="docs/shots/typing/01-student-map.webp" alt="打字冒险地图" width="960">
 
 八大篇章横排：键位熟悉 → 字母位置 → 英文单词 → 大小写与标点 → 数字小键盘 →
 中文词语 → 中英混排 → 文章阅读。每章分卷、每卷 10 关，通关的关卡显示星级与最好速度，
@@ -214,7 +214,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **② 关卡练习页**
 
-<img src="docs/shots/typing/05-student-play.png" alt="打字关卡练习" width="960">
+<img src="docs/shots/typing/05-student-play.webp" alt="打字关卡练习" width="960">
 
 点任意已解锁关卡进入：上方是原文与逐字变色回显，下方是键盘指法提示（当前键高亮、
 该用哪根手指），错字标红、光标贴在已上屏文字右缘；顶部实时显示速度与准确率，
@@ -222,14 +222,14 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **③ 排行榜**
 
-<img src="docs/shots/typing/02-student-leaderboard.png" alt="打字排行榜" width="960">
+<img src="docs/shots/typing/02-student-leaderboard.webp" alt="打字排行榜" width="960">
 
 本班榜三个口径：**本周星光**（每周一自动清空）、**累计总星**（永久保留）、**手速之王**。
 每周只重置「本周星光」这一栏，积分、宠物、装扮、累计总星与各关最好成绩全部保留。
 
 **④ 宠物牧场**
 
-<img src="docs/shots/typing/03-student-ranch.png" alt="宠物牧场" width="960">
+<img src="docs/shots/typing/03-student-ranch.webp" alt="宠物牧场" width="960">
 
 22 只原创宠物（SVG 零外部资源）在这里孵化、出战、换装。BOSS 关打满星必掉蛋，
 攒够 300 积分也能直接兑换；页面右侧还有背景、特效、衣柜与道具商店，
@@ -237,7 +237,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **⑤ 创意宠物**
 
-<img src="docs/shots/typing/04-student-studio.png" alt="创意宠物" width="960">
+<img src="docs/shots/typing/04-student-studio.webp" alt="创意宠物" width="960">
 
 学生自己设计的作品宠物：用像素画风拼出图案，给宠物命名、写设计者，
 免费孵化次数用完前可先试做。作品蛋孵出后进入牧场，可设为出战宠物，
@@ -249,7 +249,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **① 基础设置**（默认页）
 
-<img src="docs/shots/typing/06-teacher-basic.png" alt="打字基础设置" width="960">
+<img src="docs/shots/typing/06-teacher-basic.webp" alt="打字基础设置" width="960">
 
 开放 / 关闭学生入口、限定中文词库的年级范围（保存后立即生效）、查看各班参与统计；
 「🎮 教师练习」可直接在同一页框里以学生视角试打，进度记在教师名下。
@@ -257,21 +257,21 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **② 班级排行榜**
 
-<img src="docs/shots/typing/07-teacher-leaderboard.png" alt="教师端班级排行榜" width="960">
+<img src="docs/shots/typing/07-teacher-leaderboard.webp" alt="教师端班级排行榜" width="960">
 
 按班查看本周星光 / 总星 / 手速三个榜单，名字与成绩一目了然；学生头像优先显示像素画头像，
 其次出战创意宠物，再退回系统宠物。
 
 **③ 学生积分**（只读）
 
-<img src="docs/shots/typing/08-teacher-points.png" alt="学生打字积分" width="960">
+<img src="docs/shots/typing/08-teacher-points.webp" alt="学生打字积分" width="960">
 
 查看学生积分余额与变动流水。这里**只读**——加减分统一在工作台「班务 → 积分」页操作，
 打字页不再提供单独发放 / 扣除入口。
 
 **④ 创意宠物**
 
-<img src="docs/shots/typing/09-teacher-studio.png" alt="教师端创意宠物" width="960">
+<img src="docs/shots/typing/09-teacher-studio.webp" alt="教师端创意宠物" width="960">
 
 审核学生作品宠物、修改设计者信息，管理免费孵化次数与作品蛋发放。
 
@@ -290,7 +290,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ### 12. 网页 `#design`
 
-<img src="docs/shots/app/39-design-teacher.png" alt="网页管理" width="960">
+<img src="docs/shots/app/39-design-teacher.webp" alt="网页管理" width="960">
 
 左侧写代码、右侧实时预览，学生点一次「提交作品」就自动截图、归档并进大屏。
 
@@ -309,13 +309,13 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 - **知识库**：40+ 条 HTML/CSS 条目、4 个起步模板（默认模板为「示例内容」，姓名班级均为占位），可搜索、可一键插入代码；预览只运行 HTML/CSS，不执行 JavaScript。
 - **草稿**：按学生存在服务端（`design.json`，随教师账号隔离），换台电脑登录能接着写；每 90 秒静默保存一次。
 
-<img src="docs/shots/app/39-design-student.png" alt="学生端 H5 网页设计器" width="960">
+<img src="docs/shots/app/39-design-student.webp" alt="学生端 H5 网页设计器" width="960">
 
-<img src="docs/shots/app/39-design-practice.png" alt="教师练习模式" width="960">
+<img src="docs/shots/app/39-design-practice.webp" alt="教师练习模式" width="960">
 
 ### 13. 像素 `#pixel`
 
-<img src="docs/shots/app/40-pixel-teacher.png" alt="像素画管理" width="960">
+<img src="docs/shots/app/40-pixel-teacher.webp" alt="像素画管理" width="960">
 
 一格一格涂的像素画板：学生画完点一次「提交作品」，自动导出图片、存工程文件、归档并进大屏。
 
@@ -331,7 +331,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 - **教师端**：管理页直接出统计与作品缩略图墙（棋盘底 + 等比缩放，像素画不变形），点缩略图看大图、一键下载；「✏ 进入像素画练习」可在同一页框里自己试画，进度存自己名下，「导出图片」可当课件示例。
 - **2.1.20 作品管理**：教师端学生提交只显示当前班级（历史作品仍在资料归档），可按班筛选并删除作品，删除同步清理资料归档文件；「允许学生设为头像」开关改为一键即存，不再被 30 秒刷新恢复成开启。
 
-<img src="docs/shots/app/40-pixel-student.png" alt="学生端像素画板" width="960">
+<img src="docs/shots/app/40-pixel-student.webp" alt="学生端像素画板" width="960">
 
 ### 14. 班务与其他
 
@@ -339,57 +339,57 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 **班级 `#classes`**
 
-<img src="docs/shots/app/09-classes.png" alt="班级管理" width="960">
+<img src="docs/shots/app/09-classes.webp" alt="班级管理" width="960">
 
 班级信息、导入名单、导出 Excel / CSV / 图片 / PDF。
 
 **学生 `#students`**
 
-<img src="docs/shots/app/09-students.png" alt="学生账号管理" width="960">
+<img src="docs/shots/app/09-students.webp" alt="学生账号管理" width="960">
 
 学生与家长卡片、账号初始化、重置密码（弹窗预填 6 位易读密码，
 默认勾「首次登录后要求学生自行修改」）、成长报告、通讯录导出。
 
 **值日 `#duty`**
 
-<img src="docs/shots/app/09-duty.png" alt="值日安排" width="960">
+<img src="docs/shots/app/09-duty.webp" alt="值日安排" width="960">
 
 按区域安排值日生、一键轮换与检查打勾。
 
 **分组 `#groups`**
 
-<img src="docs/shots/app/09-groups.png" alt="分组管理" width="960">
+<img src="docs/shots/app/09-groups.webp" alt="分组管理" width="960">
 
 从座位框选或手动分组，指定组长与角色，分组结果学生端同步可见。
 
 **积分 `#morality`**
 
-<img src="docs/shots/app/09-morality.png" alt="德育积分" width="960">
+<img src="docs/shots/app/09-morality.webp" alt="德育积分" width="960">
 
 自定义加减分项目，按学生 / 小组记分，本周概览与排行榜自动汇总到首页。
 
 **待办 `#todos`**
 
-<img src="docs/shots/app/09-todos.png" alt="待办提醒" width="960">
+<img src="docs/shots/app/09-todos.webp" alt="待办提醒" width="960">
 
 分类待办、截止日与完成率，逾期自动提醒。
 
 **工具 `#tools`**
 
-<img src="docs/shots/app/09-tools.png" alt="教学工具" width="960">
+<img src="docs/shots/app/09-tools.webp" alt="教学工具" width="960">
 
 随机点名、计时器、番茄工作法、自定义快捷链接与二维码。
 
 **截图 `#shot`**
 
-<img src="docs/shots/app/09-shot.png" alt="截图工具" width="960">
+<img src="docs/shots/app/09-shot.webp" alt="截图工具" width="960">
 
 `Alt + A` 截取当前页面，拖动框选 → 裁剪 / 批注 / 马赛克 / 复制 → 存本地文件夹，
 存过一次以后直接保存，不用选共享窗口。
 
 **设置 `#settings`**
 
-<img src="docs/shots/app/09-settings.png" alt="设置" width="960">
+<img src="docs/shots/app/09-settings.webp" alt="设置" width="960">
 
 学期与周次、主题字号、密保、模块开关、**软件更新**与**数据与备份**。
 
@@ -399,12 +399,12 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 | 今日 | 作业 | 资料 | 座位 |
 |---|---|---|---|
-| <img src="docs/shots/app/21-student-today.png" alt="学生端今日" width="200"> | <img src="docs/shots/app/22-student-homework.png" alt="学生端作业" width="200"> | <img src="docs/shots/app/23-student-courses.png" alt="学生端资料" width="200"> | <img src="docs/shots/student/s07-座位表.png" alt="学生端座位表" width="200"> |
+| <img src="docs/shots/app/21-student-today.webp" alt="学生端今日" width="200"> | <img src="docs/shots/app/22-student-homework.webp" alt="学生端作业" width="200"> | <img src="docs/shots/app/23-student-courses.webp" alt="学生端资料" width="200"> | <img src="docs/shots/student/s07-座位表.webp" alt="学生端座位表" width="200"> |
 | 一键签到、今日课程与学习单入口、待交作业 | 全部作业与我的提交状态 | 老师下发的资料，点开在线预览 | 全教室座位表，自己那格高亮 |
 
 | 测验 | 打字 | 网页 | 像素 | 截图 |
 |---|---|---|---|---|
-| <img src="docs/shots/app/24-student-quiz.png" alt="学生端测验" width="200"> | <img src="docs/shots/app/25-student-typing.png" alt="学生端打字" width="200"> | <img src="docs/shots/app/39-design-student.png" alt="学生端网页设计" width="200"> | <img src="docs/shots/app/40-pixel-student.png" alt="学生端像素画" width="200"> | <img src="docs/shots/app/26-student-shot.png" alt="学生端截图" width="200"> |
+| <img src="docs/shots/app/24-student-quiz.webp" alt="学生端测验" width="200"> | <img src="docs/shots/app/25-student-typing.webp" alt="学生端打字" width="200"> | <img src="docs/shots/app/39-design-student.webp" alt="学生端网页设计" width="200"> | <img src="docs/shots/app/40-pixel-student.webp" alt="学生端像素画" width="200"> | <img src="docs/shots/app/26-student-shot.webp" alt="学生端截图" width="200"> |
 | 老师下发的检测，作答后自动判分 | 闯关练打字 · 星星 · 宠物 · 排行榜 | 左边写代码右边预览，提交即交给老师 | 一格一格涂，画好一键提交 | 抓屏 → 框选 → 批注 → 存本地 |
 
 > 学生端网页图标是橙底「学」字，与教师端绿色「牛师」图标区分。
@@ -542,10 +542,10 @@ Ubuntu 20.04+ 自带 `python3`，标准库够用，**不需要 apt 装任何东�
 
 ```bash
 sudo mkdir -p /opt/workbench
-unzip -q 班级工作台2.1.24-261129.zip -d /tmp/wb
-sudo cp -a /tmp/wb/班级工作台2.1.24-261129/. /opt/workbench/
+unzip -q 班级工作台2.1.25-261129.zip -d /tmp/wb
+sudo cp -a /tmp/wb/班级工作台2.1.25-261129/. /opt/workbench/
 # 连 unzip 都没有？用自带的 python3 解：
-# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.24-261129.zip').extractall('/tmp/wb')"
+# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.25-261129.zip').extractall('/tmp/wb')"
 ```
 
 2. 先前台试跑一次（Ctrl+C 停）：
@@ -745,9 +745,9 @@ docker compose up -d --no-build
 
 | # | 文件 | 位置 |
 |---|---|---|
-| 1 | `app/server.py` | `VERSION = "2.1.24"` —— **唯一代码源** |
-| 2 | `.env.example` | `IMAGE_TAG=2.1.24` |
-| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.24}`（init 与 workbench **两处**） |
+| 1 | `app/server.py` | `VERSION = "2.1.25"` —— **唯一代码源** |
+| 2 | `.env.example` | `IMAGE_TAG=2.1.25` |
+| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.25}`（init 与 workbench **两处**） |
 | 4 | `README.md` | 文首「当前版本」 |
 | 5 | `version.json` | 随发版手工同步 |
 
@@ -836,7 +836,7 @@ docker compose up -d --no-build
 mirror/                                  ← 任意 http 服务能访问到的目录
 ├── version.json                          ← 从仓库根目录同步
 └── dist/
-    └── 班级工作台2.1.24-261129.zip        ← version.json 里 zip 指向的那个包
+    └── 班级工作台2.1.25-261129.zip        ← version.json 里 zip 指向的那个包
 ```
 
 > 仓库里的 `version.json` 的 `zip` 是**完整 Gitee Release 直链**，在线更新直接下载它。
@@ -909,7 +909,7 @@ Gitee / GitHub —— 这是故意的：老师指定了内网源，就不该偷�
   （manifest 含版本 / 日期 / zip 文件名 / sha256 / notes）；设置页不再提供源地址入口，
   避免填错地址导致更新失败；启动发现新版本会在左下小窗与头像角标提醒；
 - `version.json` 的 `zip` 当前写**完整 Gitee Release 直链**
-  （`https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.24/<包名>.zip`），
+  （`https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.25/<包名>.zip`），
   国内下载满速；仓库 `dist/<包名>.zip` 仍保留，供内网镜像与备份使用。
   更新器同时兼容相对路径与纯文件名的 manifest（先试 `dist/`、再试仓库根）；全部 404 时明确提示
   「安装包与 manifest 不一致」而不是笼统的「检查更新源地址」；

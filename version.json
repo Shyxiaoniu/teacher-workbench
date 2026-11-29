@@ -1,11 +1,11 @@
 {
-  "version": "2.1.24",
+  "version": "2.1.25",
   "date": "2026-11-29",
   "notes": [
+    "v2.1.25：README 功能截图转 WebP，离线包从 32MB 降到约 25MB，下载更快；图片文字清晰度不变",
     "v2.1.24：资料文件夹可层层新建子文件夹，左侧目录树不限级展开；新建按钮移到工具栏上传左边，左侧只留目录",
-    "v2.1.24：修复含文件文件夹删除，确认弹窗提示文件数；新建后自动展开定位，路径越界被拒绝",
-    "v2.1.23：打字短课文新关卡起始光标贴第一个字左缘，修正 2.1.22 引入的「光标跑到第一个字右边」回归；拼音浮标同口径"
+    "v2.1.24：修复含文件文件夹删除，确认弹窗提示文件数；新建后自动展开定位，路径越界被拒绝"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.24/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.24-261129.zip",
-  "sha256": "a2506e8f1a21023c7901a5abb6226fe0be100ce7a4b074706ae5e7a1e10c7075"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.25/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.25-261129.zip",
+  "sha256": "79048bea6f469cd31df3bf124ae419e41e4727ebe398d25d56199325b8288b25"
 }
