@@ -1207,8 +1207,10 @@ class Handler(BaseHTTPRequestHandler):
                                       key=lambda x: x.lower())
                     except Exception:
                         subs = []
+            # 2026-11-29：所有层级的子目录（左侧树不限层级展示）
+            dirs = CW.list_dirs(course) if course and course != "未分课程" else []
             return self._send_json({"ok": True, "course": course, "files": files,
-                                    "sheet": sheet, "subs": subs})
+                                    "sheet": sheet, "subs": subs, "dirs": dirs})
         if path == "/api/cw/file":
             full = CW.abs_of(arg("id"), must_exist=True)
             if not full or not os.path.isfile(full):
@@ -1340,8 +1342,8 @@ class Handler(BaseHTTPRequestHandler):
                                  sub=data.get("sub") or "")
             return self._send_json(res, 200 if res.get("ok") else 400)
         if path == "/api/cw/new_folder":
-            # 课程内新建子文件夹（2026-11-04）
-            res = CW.new_folder(data.get("course"), data.get("name"))
+            # 课程内新建子文件夹（2026-11-29：可在当前目录里层层新建）
+            res = CW.new_folder(data.get("course"), data.get("name"), sub=data.get("sub") or "")
             return self._send_json(res, 200 if res.get("ok") else 400)
         if path == "/api/cw/rmdir":
             # 删除课程内的空子文件夹（非空拒绝）

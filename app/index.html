@@ -39788,8 +39788,9 @@ const cwState = { cfg: null, courses: [], files: [], course: '', pendingCourse: 
   view: 'grid', sel: new Set(), selLast: -1,
   /* 2026-11-04：当前课程被「设为学习单」的网页文件 id（/api/cw/list 随列表带出） */
   sheet: '',
-  /* 2026-11-04 新建文件夹：当前浏览的课程内子文件夹（'' = 课程根目录） */
-  sub: '', subs: [],
+  /* 2026-11-04 新建文件夹：当前浏览的课程内子文件夹（'' = 课程根目录）
+     2026-11-29：dirs = 课程下所有层级目录（左侧树不限级展示） */
+  sub: '', subs: [], dirs: [],
   /* 2026-11-27：资料树默认全折叠，fold[key]=true 表示收起 */
   fold: {} };
 window.cwState = cwState;
@@ -39825,6 +39826,8 @@ function cwLibPanelHtml() {
         <div class="cw-split" id="cwSplit" title="拖动调整左侧目录宽度 · 双击恢复默认"></div>
         <div class="cw-main">
           <div class="cw-toolbar" id="cwToolbar" hidden>
+            <button class="btn btn-sm" onclick="cwNewCourse()" title="在课件根目录新建一个课程文件夹">＋ 新建课程文件夹</button>
+            <button class="btn btn-sm" id="cwNewFolderBtn" onclick="cwNewFolder()" title="在当前文件夹里新建子文件夹，可以一层层往下建">＋ 新建文件夹</button>
             <button class="btn btn-primary btn-sm" id="cwUpBtn" onclick="document.getElementById('cwFileInput').click()">⬆ 上传到当前文件夹</button>
             <button class="btn btn-sm" onclick="cwPublishCourseDialog()" title="把当前课程下发给班级：学生端「今日」出现这门课，点开就是老师设计的学习单">📤 下发本课程到班级</button>
             <div class="cw-seg" role="group" aria-label="浏览视图">
@@ -40416,30 +40419,21 @@ function cwPaintRoot() {
 function cwPaintTree() {
   const tree = document.getElementById('cwTree');
   if (!tree) return;
-  /* 二级学生文件夹（2026-11-06）：归档结构是 <课程>/<班级>/<学号-姓名>/，
-     以前树里只列一级班级目录，学生目录看不见，右侧又把子目录文件平铺出来，
-     老师就分不清文件是谁交的。这里从 rel_dir 推导出第二级并挂到班级下。 */
-  const subs2Of = (parent) => {
-    const set = new Set();
-    (cwState.files || []).forEach(f => {
-      const rel = String(f.rel_dir || '');
-      if (rel.indexOf(parent + '/') === 0) {
-        const seg = rel.slice(parent.length + 1).split('/')[0];
-        if (seg) set.add(seg);
-      }
-    });
-    return Array.from(set).sort((a, b) => String(a).localeCompare(String(b), 'zh'));
-  };
-  /* 2026-11-07 折叠：fold[key]=true 表示收起。课程用「课程名」，班级用「课程名/班级」。
-     2026-11-27 牛哥定版：默认全部折叠，点箭头只切展开态、不改变当前选中目录。
-     新出现的文件夹也按折叠处理；已经手动点过的保持老师的选择。 */
+  /* 2026-11-29 不限级目录树：服务端 /api/cw/list 的 dirs 给出课程下所有层级
+     目录相对路径（a、a/b、a/b/c）。以前只渲染一级 + 从文件 rel_dir 推二级
+     学生目录，导致文件夹里再建的文件夹看不见、也没法在里面继续建。
+     现在直接按 dirs 建任意级树；归档的学生目录同样在里面，图标仍用 👤。 */
+  const dirs = cwState.course ? (cwState.dirs || []) : [];
+  /* 2026-11-07 折叠：fold[key]=true 表示收起。课程用「课程名」，
+     目录用「课程名/a/b/c」。2026-11-27 牛哥定版：默认全部折叠，
+     点箭头只切展开态、不改变当前选中目录；手动点过的保持老师的选择。 */
   const fold = cwState.fold || (cwState.fold = {});
   (cwState.courses || []).forEach(c => {
     if (!(c.name in fold)) fold[c.name] = true;
-    (cwState.subs || []).forEach(s => {
-      const k = c.name + '/' + s;
-      if (!(k in fold)) fold[k] = true;
-    });
+  });
+  dirs.forEach(d => {
+    const k = cwState.course + '/' + d;
+    if (!(k in fold)) fold[k] = true;
   });
   /* 用 SVG 实心三角替换 ▸/▾ 字符：字符在不同字体下渲染得很小，老师看不清。 */
   const tw = (key, on) => '<span class="cw-tree-tw" data-tw="' + esc(key) + '"'
@@ -40449,36 +40443,37 @@ function cwPaintTree() {
       : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5 8 13l5.5-8z"/></svg>')
     + '</span>';
   const subHtml = (course) => {
-    if (fold[course]) return '';                    // 课程收起：班级整层不渲染
-    if (!(cwState.course === course && (cwState.subs || []).length)) return '';
-    return cwState.subs.map(s => {
-        const clsKey = course + '/' + s;
-        const clsFold = !!fold[clsKey];
-        const main = '<div class="cw-tree-item cw-tree-sub' + (cwState.sub === s ? ' on' : '') + '"'
-          + ' data-course="' + esc(course) + '" data-sub="' + esc(s) + '" onclick="cwPickSub(this.dataset.sub)"'
-          + ' title="' + esc(s) + '（班级）">'
-          + tw(clsKey, clsFold)
-          + '<span class="ti-ic">📂</span>'
-          + '<span class="ti-nm">' + esc(s) + '</span>'
-          + '<span class="ti-ops"><button type="button" class="ti-del" title="删除文件夹（仅限空文件夹）"'
-          + ' onclick="event.stopPropagation();cwRmdirFolder(this.closest(\'[data-sub]\').dataset.sub)">🗑</button></span>'
-          + '</div>';
-        if (clsFold) return main;                   // 班级收起：学生层不渲染
-        return main + subs2Of(s).map(k => {
-          const full = s + '/' + k;
-          return '<div class="cw-tree-item cw-tree-sub2' + (cwState.sub === full ? ' on' : '') + '"'
-            + ' data-course="' + esc(course) + '" data-sub="' + esc(full) + '"'
-            + ' onclick="cwPickSub(this.dataset.sub)" title="' + esc(full) + '（学生）">'
-            + '<span class="ti-ic">👤</span><span class="ti-nm">' + esc(k) + '</span></div>';
-        }).join('');
-      }).join('');
+    if (fold[course]) return '';                    // 课程收起：整棵目录树不渲染
+    if (!(cwState.course === course && dirs.length)) return '';
+    /* 按路径层级拼 unlimited 树：只有父亲已展开时才渲染子节点 */
+    const row = (d) => {
+      const clsKey = course + '/' + d;
+      const parts = d.split('/');
+      const depth = parts.length;
+      const nm = parts[depth - 1];
+      const clsFold = !!fold[clsKey];
+      const kids = dirs.filter(x => x.indexOf(d + '/') === 0 && x.indexOf('/', d.length + 1) < 0);
+      /* 归档学生目录（<班级>/<学号-姓名>）继续用 👤；普通自建文件夹用 📂 */
+      const isStu = depth >= 2 && /^\d+[-－]/.test(nm);
+      const main = '<div class="cw-tree-item ' + (depth === 1 ? 'cw-tree-sub' : 'cw-tree-sub2')
+        + (cwState.sub === d ? ' on' : '') + '"'
+        + ' data-course="' + esc(course) + '" data-sub="' + esc(d) + '" onclick="cwPickSub(this.dataset.sub)"'
+        + ' title="' + esc(d + '（' + (isStu ? '学生' : '文件夹') + '）') + '">'
+        + (kids.length ? tw(clsKey, clsFold) : '')
+        + '<span class="ti-ic">' + (isStu ? '👤' : '📂') + '</span>'
+        + '<span class="ti-nm">' + esc(nm) + '</span>'
+        + '<span class="ti-ops"><button type="button" class="ti-del" title="删除文件夹（含其中的文件）"'
+        + ' onclick="event.stopPropagation();cwRmdirFolder(this.closest(\'[data-sub]\').dataset.sub)">🗑</button></span>'
+        + '</div>';
+      if (clsFold) return main;
+      return main + kids.map(row).join('');
+    };
+    return dirs.filter(d => d.indexOf('/') < 0).map(row).join('');
   };
-  const newSubBtn = (cwState.course && cwState.course !== '未分课程')
-    ? '<div class="cw-tree-new"><button onclick="cwNewFolder()">＋ 在「' + esc(cwState.course) + '」里新建文件夹</button></div>'
-    : '';
+  /* 2026-11-29 牛哥定版：左侧只放目录，不放任何「新建」按钮；
+     新建课程 / 新建文件夹统一放右侧工具栏（上传按钮左边）。 */
   if (!cwState.courses.length) {
-    tree.innerHTML = '<div class="cw-empty" style="padding:18px 6px">还没有课程文件夹</div>'
-      + '<div class="cw-tree-new"><button onclick="cwNewCourse()">＋ 新建课程文件夹</button></div>';
+    tree.innerHTML = '<div class="cw-empty" style="padding:18px 6px">还没有课程文件夹</div>';
     return;
   }
   tree.innerHTML = '<div class="cw-tree-h">🗂 课程文件夹</div>'
@@ -40497,9 +40492,7 @@ function cwPaintTree() {
         + '<span class="ti-nm">' + esc(c.name) + '</span>'
         + '<span class="ti-n">' + c.count + '</span>'
         + ops + '</div>' + subHtml(c.name);
-    }).join('')
-    + newSubBtn
-    + '<div class="cw-tree-new"><button onclick="cwNewCourse()">＋ 新建课程文件夹</button></div>';
+    }).join('');
 }
 window.cwPaintTree = cwPaintTree;
 
@@ -40550,7 +40543,8 @@ async function cwPickCourse(name, keep) {
     const j = await cwReq('list?course=' + encodeURIComponent(cwState.course));
     cwState.files = j.files || [];
     cwState.sheet = String(j.sheet || '');   // 该课程已设的学习单网页（列表行据此打标）
-    cwState.subs = j.subs || [];             // 课程内一级子文件夹（树里挂课程下）
+    cwState.subs = j.subs || [];             // 课程内一级子文件夹（兼容旧逻辑）
+    cwState.dirs = j.dirs || [];             // 2026-11-29：所有层级目录，左侧树据此渲染
     /* 子文件夹被删 / 改名后不能停在一个已经不存在的位置 */
     /* sub 现在可能是「七1班/01-张三」两级路径，只校验第一段是否还在 */
     if (cwState.sub && cwState.subs.indexOf(String(cwState.sub).split('/')[0]) < 0) cwState.sub = '';
@@ -40580,7 +40574,10 @@ function cwPickSub(sub) {
   /* 2026-11-07：点进被收起的目录时自动展开父链，否则选中项在被折叠的层里，
      右侧换了内容、左侧却看不到它被选中 —— 这是「状态与层级不符」的典型表现。 */
   if (parts[0]) cwState.fold[cwState.course] = false;
-  if (parts.length > 1) cwState.fold[cwState.course + '/' + parts[0]] = false;
+  /* 展开整条父链（不限级）：a/b/c 点进去时 a、a/b 都要展开，否则选中项看不见 */
+  for (let i = 1; i < parts.length; i++) {
+    cwState.fold[cwState.course + '/' + parts.slice(0, i).join('/')] = false;
+  }
   cwState.sub = String(sub || '');
   cwState.sel = new Set(); cwState.selLast = -1;
   const tree = document.getElementById('cwTree');
@@ -40613,17 +40610,28 @@ function cwToggleFold(key, ev) {
 }
 window.cwToggleFold = cwToggleFold;
 
-/* 课程内新建子文件夹 */
+/* 在当前文件夹里新建子文件夹（2026-11-29：可在任意层级继续往下建） */
 async function cwNewFolder() {
   if (!cwState.course || cwState.course === '未分课程') { toast('先选一个课程文件夹'); return; }
-  const n = await uiPrompt('在「' + cwState.course + '」里新建文件夹，叫什么名字？\n（用来归类课件，例如：课件、素材、教案）', { title: '新建文件夹' });
+  const at = cwState.sub ? (cwState.course + '/' + cwState.sub) : cwState.course;
+  const n = await uiPrompt('在「' + at + '」里新建文件夹，叫什么名字？\n（建好后还能在这个新文件夹里继续建下一层）',
+    { title: '新建文件夹' });
   if (!n || !n.trim()) return;
   try {
-    const r = await cwReq('new_folder', { course: cwState.course, name: n.trim() });
+    const r = await cwReq('new_folder', { course: cwState.course, name: n.trim(), sub: cwState.sub || '' });
     if (!r.ok) throw new Error(r.msg || '创建失败');
     toast(r.msg || '已创建');
     await cwPickCourse(cwState.course, true);
-    if (r.sub) cwPickSub(r.sub);
+    /* 建在子目录里时，展开父链再选中新文件夹，否则树里看不到它 */
+    if (r.sub) {
+      const parts = String(r.sub).split('/');
+      cwState.fold = cwState.fold || {};
+      cwState.fold[cwState.course] = false;
+      for (let i = 1; i < parts.length; i++) {
+        cwState.fold[cwState.course + '/' + parts.slice(0, i).join('/')] = false;
+      }
+      cwPickSub(r.sub);
+    }
   } catch (e) { toast(e.message || '创建失败'); }
 }
 window.cwNewFolder = cwNewFolder;
@@ -40686,15 +40694,38 @@ async function cwShareDialog(btn) {
 }
 window.cwShareDialog = cwShareDialog;
 
-/* 删除课程内的空子文件夹（服务端只删空目录，非空会拒绝） */
+/* 删除课程内的子文件夹（2026-11-29：空不空都能删，递归删除）。
+   弹窗里明确告知里面有多少文件，确认后一并删除，省去「先清空再删」的多步操作。 */
 async function cwRmdirFolder(sub) {
-  if (!(await uiConfirm('删除文件夹「' + sub + '」？\n\n只有空文件夹能删除；里面还有文件的话会被拒绝。',
-    { title: '删除文件夹', okText: '删除' }))) return;
+  sub = String(sub || '');
+  if (!sub) { toast('请选择要删除的文件夹'); return; }
+  /* 从已加载的课程文件里数出该文件夹（含子目录）下的文件数，用于确认提示 */
+  const prefix = sub.replace(/\/+$/, '') + '/';
+  const inside = (cwState.files || []).filter(f => {
+    const d = String(f.rel_dir || '');
+    return d === sub || d.indexOf(prefix) === 0;
+  });
+  const n = inside.length;
+  const tip = '删除文件夹「' + sub + '」？\n\n'
+    + (n > 0
+        ? '里面有 ' + n + ' 个文件会一并删除（不进回收站，无法恢复）。\n\n'
+        : '这个文件夹目前是空的。\n\n')
+    + '已下发给学生的相关推送记录也会撤回。';
+  if (!(await uiConfirm(tip, { title: '删除文件夹', okText: '删除' }))) return;
   try {
     const r = await cwReq('rmdir', { course: cwState.course, name: sub });
     if (!r.ok) throw new Error(r.msg || '删除失败');
+    /* 被删文件夹里的文件对应的推送标记一并撤回，学生端不留打不开的卡片 */
+    if (n > 0) {
+      const ids = new Set(inside.map(f => String(f.id || '')));
+      dbSet('materials', (dbT('materials') || []).map(m =>
+        (!m.deleted && m.from === 'courseware' && ids.has(String(m.file || m.path || '')))
+          ? Object.assign({}, m, { deleted: 1 }) : m));
+      cwPaintPushed();
+    }
     toast(r.msg || '已删除');
-    if (cwState.sub === sub) cwState.sub = '';
+    if (cwState.sub === sub || String(cwState.sub || '').indexOf(prefix) === 0) cwState.sub = '';
+    cwCfgCache = { at: 0, data: null };
     await cwPickCourse(cwState.course, true);
   } catch (e) { toast(e.message || '删除失败'); }
 }
@@ -41007,6 +41038,7 @@ async function cwRefreshFilesKeepSub() {
   cwState.files = j.files || [];
   cwState.sheet = String(j.sheet || '');
   cwState.subs = j.subs || [];
+  cwState.dirs = j.dirs || [];
   cwPaintFiles(cwState.files);
   cwPaintTree();
 }
@@ -41060,7 +41092,7 @@ function cwPaintFiles(files) {
       : '<div class="cw-empty" style="padding:40px 0">'
         + '<div style="font-size:34px;margin-bottom:10px">📁</div>'
         + '<div style="font-size:14.5px;font-weight:700;color:var(--text-primary);margin-bottom:6px">还没有课程文件夹</div>'
-        + '<div style="margin-bottom:14px">先在左侧「＋ 新建课程文件夹」建一个（例如：第1课 走进人工智能），再往里面上传文件。</div>'
+        + '<div style="margin-bottom:14px">先点上方「＋ 新建课程文件夹」建一个（例如：第1课 走进人工智能），再往里面上传文件。</div>'
         + '<button class="btn btn-primary" onclick="cwNewCourse()">＋ 新建课程文件夹</button></div>';
     cwToolbarSync();
     return;

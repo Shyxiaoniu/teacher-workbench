@@ -1634,40 +1634,112 @@ def rename_course(old, new):
         return {"ok": False, "msg": "改名失败：%s" % e}
 
 
-def new_folder(course, name):
-    """课程内新建一级子文件夹（2026-11-04）：归类课件用。"""
+def safe_sub(course, sub):
+    """课程内子目录相对路径（2026-11-29：支持 a/b/c 多级），锁在课程根内。
+
+    返回清洗后的相对路径（'/' 分隔，末尾无斜杠）；根目录返回 ''；非法返回 None。
+    逐段过 safe_name，禁止 . / .. / 绝对路径 / 盘符 / 越界字符。
+    """
+    s = str(sub or "").replace("\\", "/").strip("/")
+    if not s:
+        return ""
+    parts = []
+    for seg in s.split("/"):
+        seg = seg.strip()
+        if not seg or seg in (".", "..") or ":" in seg:
+            return None
+        cleaned = safe_name(seg)
+        if not cleaned or cleaned != seg:
+            return None
+        parts.append(cleaned)
+    return "/".join(parts)
+
+
+def list_dirs(course):
+    """课程下所有子目录的相对路径（2026-11-29：左侧树不限层级）。"""
+    base = abs_of(safe_course(course))
+    if not base or not os.path.isdir(base):
+        return []
+    out = []
+    for root, dirs, _files in os.walk(base):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in _IGNORE]
+        for d in dirs:
+            rel = os.path.relpath(os.path.join(root, d), base).replace(os.sep, "/")
+            out.append(rel)
+    return sorted(out, key=lambda x: (x.count("/"), x.lower()))
+
+
+def new_folder(course, name, sub=""):
+    """课程内新建子文件夹（2026-11-29：可在任意层级里继续建，不限一级）。"""
     course = str(course or "").strip()
     nm = safe_name(name)
     if not course or course == "未分课程":
         return {"ok": False, "msg": "请先选择一个课程文件夹（「未分课程」不支持建子文件夹）"}
     if not str(name or "").strip():
         return {"ok": False, "msg": "请填写文件夹名"}
-    folder = abs_of(safe_course(course) + "/" + nm)
-    if not folder:
-        return {"ok": False, "msg": "文件夹名不合法"}
+    cdir = abs_of(safe_course(course))
+    if not cdir or not os.path.isdir(cdir):
+        return {"ok": False, "msg": "课程文件夹不存在，请刷新后重试"}
+    rel_sub = safe_sub(course, sub)
+    if rel_sub is None:
+        return {"ok": False, "msg": "当前文件夹路径不合法"}
+    parent = abs_of(safe_course(course) + "/" + rel_sub) if rel_sub else cdir
+    if not parent or not os.path.isdir(parent) \
+            or os.path.commonpath([os.path.normpath(cdir), os.path.normpath(parent)]) != os.path.normpath(cdir):
+        return {"ok": False, "msg": "上级文件夹不存在或路径不合法，请刷新后重试"}
+    folder = os.path.join(parent, nm)
     if os.path.exists(folder):
-        return {"ok": False, "msg": "「%s」里已经有叫「%s」的文件夹了" % (safe_course(course), nm)}
+        return {"ok": False, "msg": "这里已经有叫「%s」的文件夹了" % nm}
     try:
         os.makedirs(folder)
-        return {"ok": True, "msg": "已在「%s」里新建文件夹「%s」" % (safe_course(course), nm), "sub": nm}
+        full_rel = (rel_sub + "/" if rel_sub else "") + nm
+        where = rel_sub or safe_course(course)
+        return {"ok": True, "msg": "已在「%s」里新建文件夹「%s」" % (where, nm), "sub": full_rel}
     except Exception as e:
         return {"ok": False, "msg": "创建失败：%s" % e}
 
 
 def rmdir_folder(course, name):
-    """删除课程内的空子文件夹（非空拒绝，防止误删一整个分类）。"""
+    """删除课程内的子文件夹（2026-11-29：递归删除，里面有无文件都能删）。
+
+    name 支持多级相对路径（a/b/c）；前端删除前会先询问用户确认；
+    服务端这里只做路径安全校验 + 递归删除。学习单标记若指向被删文件夹内的
+    文件，一并清掉，避免留下打不开的卡片。
+    """
     course = str(course or "").strip()
-    nm = safe_name(name)
-    if not course or course == "未分课程" or not str(name or "").strip():
+    rel = safe_sub(course, name)
+    if not course or course == "未分课程" or not rel:
         return {"ok": False, "msg": "请选择要删除的文件夹"}
-    folder = abs_of(safe_course(course) + "/" + nm, must_exist=True)
+    if rel is None:
+        return {"ok": False, "msg": "文件夹路径不合法，不能删除"}
+    folder = abs_of(safe_course(course) + "/" + rel, must_exist=True)
     if not folder or not os.path.isdir(folder):
-        return {"ok": False, "msg": "文件夹「%s」不存在" % nm}
+        return {"ok": False, "msg": "文件夹「%s」不存在" % rel}
+    base = abs_of(safe_course(course))
+    # 安全：不能删课程根目录本身，也不能越界到别的课程
+    if not base or os.path.normpath(folder) == os.path.normpath(base) \
+            or os.path.commonpath([os.path.normpath(folder), os.path.normpath(base)]) != os.path.normpath(base):
+        return {"ok": False, "msg": "文件夹路径不合法，不能删除"}
     try:
-        os.rmdir(folder)                     # 只删空目录，非空会抛 OSError
-        return {"ok": True, "msg": "已删除空文件夹「%s」" % nm}
-    except OSError:
-        return {"ok": False, "msg": "「%s」不是空的——先移走或删除里面的文件再删文件夹" % nm}
+        file_count = 0
+        for root, _dirs, files in os.walk(folder):
+            file_count += len(files)
+        shutil.rmtree(folder)
+        # 学习单标记若指向被删文件，清掉（含子目录）
+        try:
+            cfg = load_cfg()
+            sheets = cfg.get("sheets") if isinstance(cfg.get("sheets"), dict) else {}
+            rel = rel_of(folder).rstrip("/\\") + "/"
+            stale = [k for k, v in sheets.items() if str(v).startswith(rel)]
+            for k in stale:
+                sheets.pop(k, None)
+            if stale:
+                cfg["sheets"] = sheets
+                save_cfg(cfg)
+        except Exception:
+            pass
+        return {"ok": True, "msg": "已删除文件夹「%s」（含其中 %d 个文件）" % (rel.rstrip("/\\").split("/")[-1], file_count),
+                "deleted": file_count}
     except Exception as e:
         return {"ok": False, "msg": "删除失败：%s" % e}
 
