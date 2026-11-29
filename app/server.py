@@ -947,7 +947,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.30"
+VERSION = "2.1.31"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -6857,9 +6857,9 @@ class Handler(LEG.Handler):
             s = self._session()
             if not s or s.get("role") not in ("student", "teacher"):
                 return self._json({"ok": False, "msg": "未登录"}, 401)
-            studio_ids = STUDIO.PET_IDS if STUDIO else []
-            return self._json(TYPING.claim_egg(self._typing_uid(s),
-                                               PET_IDS, studio_ids))
+            # 2026-11-30：普通宠物蛋只孵系统宠物；创意宠物仅走 buy_studio_egg
+            # （免费孵化额度 + 积分兑换），不再混进 claim 的抽签池。
+            return self._json(TYPING.claim_egg(self._typing_uid(s), PET_IDS))
         if path == "/api/v2/typing/equip":
             s = self._session()
             if not s or s.get("role") not in ("student", "teacher"):

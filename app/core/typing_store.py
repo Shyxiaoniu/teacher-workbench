@@ -519,55 +519,36 @@ class TypingStore:
 
     # ---------------- 宠物与装扮 ----------------
     def claim_egg(self, uid, pet_ids, studio_ids=None):
-        """孵蛋：普通宠物 + 学生设计宠物一起抽，但学生作品权重极低（彩蛋）。
+        """孵普通宠物蛋：只从系统宠物图鉴抽，绝不产出学生设计宠物。
 
-        普通宠物 NORMAL_PET_WEIGHT=20 / 只，学生作品 STUDIO_PET_WEIGHT=1 / 只，
-        22 只普通 + 14 只作品 ≈ 3% 概率孵出学生作品 —— 符合「最低概率获得」。
-        抽中学生作品时写进 studio_pets，抽中普通宠物写进 pets，两套图鉴互不污染。
-        全部集齐才折算 50 积分。
+        2026-11-30 修正：以前这里把 studio_ids 按权重混进抽签池（约 3%
+        概率孵出创意宠物），导致闯关掉落的蛋也能开出创意宠物 —— 与设计冲突。
+        创意宠物只能走 buy_studio_egg()（免费孵化额度 + 积分兑换），
+        闯关蛋 / 积分兑换的普通蛋都只孵系统宠物。
+        studio_ids 参数仅为兼容旧调用保留，已被忽略。
+        系统图鉴集齐后，多余的蛋折成 50 积分。
         """
         if not pet_ids:
             return {"ok": False, "msg": "宠物图鉴为空"}
-        nw = getattr(SD, "NORMAL_PET_WEIGHT", 20) if SD else 20
-        sw = getattr(SD, "STUDIO_PET_WEIGHT", 1) if SD else 1
-        studio_ids = studio_ids or []
         with self.lock:
             stu = self._stu(uid)
             if stu.get("eggs", 0) <= 0:
                 return {"ok": False, "msg": "还没有宠物蛋，去闯 BOSS 关赢一颗吧！"}
-            owned_normal = set(stu.get("pets") or [])
-            owned_studio = set(stu.get("studio_pets") or [])
-            unowned = [p for p in pet_ids if p not in owned_normal]
-            unowned_studio = [p for p in studio_ids if p not in owned_studio]
+            owned = set(stu.get("pets") or [])
+            unowned = [p for p in pet_ids if p not in owned]
             stu["eggs"] -= 1
-            if not unowned and not unowned_studio:
+            if not unowned:
                 stu["pts"] = stu.get("pts", 0) + 50
                 self._save()
                 return {"ok": True, "pet": None, "studio": False, "pts": 50,
                         "msg": "图鉴已集齐！蛋化作 50 积分落入囊中"}
-            # 加权抽签：普通 Cys 权重 nw，学生作品权重 sw。用毫秒时间戳做种子打散。
-            pool = [(p, False, nw) for p in unowned] + \
-                   [(p, True, sw) for p in unowned_studio]
-            total = sum(w for _, _, w in pool)
-            seed = int(time.time() * 1000)
-            pick = seed % total if total > 0 else 0
-            pet, is_studio, _ = pool[0]
-            acc = 0
-            for p, s, w in pool:
-                acc += w
-                if pick < acc:
-                    pet, is_studio = p, s
-                    break
-            if is_studio:
-                stu.setdefault("studio_pets", []).append(pet)
-                if not stu["equip"].get("pet") and not stu["equip"].get("studio_pet"):
-                    stu["equip"]["studio_pet"] = pet
-            else:
-                stu.setdefault("pets", []).append(pet)
-                if not stu["equip"].get("pet") and not stu["equip"].get("studio_pet"):
-                    stu["equip"]["pet"] = pet
+            # 用毫秒时间戳做种子打散，每只系统宠物等概率
+            pet = unowned[int(time.time() * 1000) % len(unowned)]
+            stu.setdefault("pets", []).append(pet)
+            if not stu["equip"].get("pet") and not stu["equip"].get("studio_pet"):
+                stu["equip"]["pet"] = pet
             self._save()
-            return {"ok": True, "pet": pet, "studio": is_studio, "stu": self.summary(stu)}
+            return {"ok": True, "pet": pet, "studio": False, "stu": self.summary(stu)}
 
     def equip(self, uid, pet, decos, bg=None, fx=None,
               studio_pet=None, studio_theme=None):

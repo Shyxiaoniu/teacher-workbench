@@ -1,11 +1,9 @@
 {
-  "version": "2.1.30",
+  "version": "2.1.31",
   "date": "2026-11-30",
   "notes": [
-    "教师端大屏查看学生提交的网页文件改为真实渲染：支持脚本与相对资源，按当前教师账号定位并解密附件，不再显示成源码，也不会读到其他账号",
-    "资料页补齐常见格式预览：图片增加 ICO/TIF/HEIC，视频增加 AVI/MKV/WMV 等，Office 支持 WPS/ET/DPS，新增 ZIP 在线列目录，文本代码扩展到 47 种；不能直显的格式给出明确转换建议",
-    "预览统一校验教师登录态与账号归属，未登录或跨账号访问一律拦截"
+    "修复打字宠物蛋孵化渠道：闯关卡获得的宠物蛋现在只孵系统默认宠物，不再意外孵出创意宠物；创意宠物仍仅通过新生免费孵化额度或积分兑换获取"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.30/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.30-261129.zip",
-  "sha256": "23fa6d1c0690564d788a352e3c4705a54a8425cefd68396655b3b10196872661"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.31/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.31-261130.zip",
+  "sha256": "bd263af345fad6a6b9bb32bd633c33e0763d1b17f752d6a52a6591360e130356"
 }
