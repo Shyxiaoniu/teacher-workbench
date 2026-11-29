@@ -205,6 +205,8 @@ body.embed .stick-top{margin:-20px -4px 0;padding:20px 4px 6px}
   border:1px solid var(--line);
   box-shadow:inset 0 1px 0 var(--surface),0 1px 3px var(--shadow)}
 .pet-mini svg{width:100%;height:100%}
+/* 2.1.27：教师登录态顶栏直接显示服务端账号头像（data:image），填满小像框 */
+.pet-mini img{width:100%;height:100%;object-fit:cover;display:block}
 /* 学生作品宠物（PNG）小像：顶栏 / 牧场舞台 / 牧场卡片。
    .sd-stack 必须是正方形，翅膀/尾巴的遮罩坐标按正方形舞台算的，
    拉成长方形会让局部动作的位置偏掉。 */
@@ -1265,6 +1267,12 @@ body.embed .credit{display:none}
 #view .lb-card{padding:24px 26px 26px;border-radius:22px}
 #view .lb-title{font-weight:800;font-size:22px;margin-bottom:4px}
 #view .lb-sub{font-size:14.5px;color:var(--ink3);margin-bottom:14px;line-height:1.55}
+/* 2.1.27：教师切班查看学生榜 */
+.lb-clsbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 14px}
+.lb-clsbar select{padding:7px 12px;border:1px solid var(--border);border-radius:10px;
+  background:var(--surface);color:var(--text);font-size:13.5px}
+.lb-tip{font-size:12.5px;color:var(--ink3)}
+#view .lb-clsbar select{font-size:15px;padding:9px 14px}
 #view .lb-tabs{gap:8px;margin-bottom:18px}
 #view .lb-tabs button{padding:10px 20px;border-radius:12px;font-size:16px}
 #view .lb-row{padding:15px 12px;gap:14px;border-radius:16px}
@@ -1738,7 +1746,7 @@ var app = $('#app');
 var S = {
   role: null, demo: false, me: null, progress: null, config: { enabled: false, grades: [] },
   view: 'map', map: { stage: 1, chapter: 1 }, play: null,
-  lb: { scope: 'week', rows: [], class_name: '' },
+  lb: { scope: 'week', rows: [], class_name: '', class_id: '' },
   ranch: { pet: '', decos: [], bg: '', fx: '' },
   /* 2026-11-25：牧场右栏四个板块改成一排按钮切换展示 */
   ranchTab: 'pet',
@@ -1907,29 +1915,25 @@ function boot() {
       S.demo = false;
       S.me = me.me; S.progress = me.progress; S.config = me.config || S.config;
       if (!S.progress.equip) S.progress.equip = { pet: '', decos: [] };
+      /* 2.1.27：服务端权威 + 本机兜底合并（清本机数据 / 更新后都不重置孵化次数） */
+      if (window.StudioUI && StudioUI.syncFreeUsed) StudioUI.syncFreeUsed();
       S.ranch = ranchFromEquip(S.progress.equip);
       startSyncLoop();
-      /* 2.1.20：教师真实档案下也要拉班级列表，否则教师条的班级下拉
-         会一直停在「加载中…」（原来只有演示分支拉 overview）。 */
+      /* 2.1.20：教师真实档案下也拉班级列表，供排行榜切班查看（2.1.27 起只为榜单用）。 */
       if (S.role === 'teacher') {
-        try {
-          var _tlb = JSON.parse(localStorage.getItem('wb-typing-teacher-lb') || '{}');
-          S.teacherLb = { on: !!_tlb.on, class_id: _tlb.class_id || '' };
-        } catch (e) { S.teacherLb = { on: false, class_id: '' }; }
         api('/api/v2/typing/overview').then(function (ov) {
           if (ov && ov.ok) {
             S.teacherClasses = ov.classes || [];
-            if (S.teacherClasses.length && !S.teacherLb.class_id) {
-              S.teacherLb.class_id = S.teacherClasses[0].id;
-            }
-            twBarSync();
-            var sel = $('#twCls');
-            if (sel) {
+            if (S.teacherClasses.length && !S.lb.class_id) S.lb.class_id = S.teacherClasses[0].id;
+            /* 已经渲染在榜单页时补上班级下拉并加载 */
+            var sel = $('#lbCls');
+            if (sel && S.view === 'lb') {
               sel.innerHTML = S.teacherClasses.map(function (c) {
                 return '<option value="' + esc(c.id) + '"' +
-                  (c.id === S.teacherLb.class_id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-              }).join('') || '<option>（暂无班级）</option>';
-              sel.disabled = !S.teacherLb.on;
+                  (String(c.id) === String(S.lb.class_id) ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+              }).join('') || '<option value="">（暂无班级）</option>';
+              bindLb();
+              loadLb();
             }
           }
         }).catch(function () {});
@@ -1941,18 +1945,19 @@ function boot() {
          假成绩/宠物，老师一打开就看到「已完成 N 关」。 */
       if (!(me && me.role === 'teacher')) {
         try {
-          var saved = localStorage.getItem('wb-typing-demo');
+          /* 2.1.27：演示存档也按账号隔离，换账号不继承上一位同学的假进度 */
+          var _demoKey = (window.wbTypingScopedKey ? wbTypingScopedKey('wb-typing-demo') : 'wb-typing-demo');
+          var saved = localStorage.getItem(_demoKey);
           if (saved) { var p = JSON.parse(saved); if (p && p.best) S.progress = p; }
         } catch (e) {}
       }
       applyTestHatch();
+      /* 2.1.27：未登录演示也并一次本机兜底（testhatch 模式下 syncFreeUsed 自动跳过） */
+      if (window.StudioUI && StudioUI.syncFreeUsed) StudioUI.syncFreeUsed();
       S.ranch = ranchFromEquip(S.progress.equip);
       if (me && me.role === 'teacher') {
-        /* 教师练习模式（2026-11-03）：老师用同一张地图练手，
-           成绩/积分/宠物存教师账号真实档案；想跟学生比，可在页顶开关「计入班级排行榜」。
-           开关与班级选择记在本机，下次打开保持。
-           2.0.68：不再发 10000 积分。老师默认有 2 次学生作品蛋免费孵化
-           （额度由教师端设置下发），演示兑换不再靠虚构积分撑场面。 */
+        /* 教师练习模式：老师用同一张地图练手，成绩/积分/宠物存教师账号档案，
+           不进班级榜（2026-11-29 定版）。老师默认有 2 次作品蛋免费孵化。 */
         S.role = 'teacher';
         /* 2.1.20：教师练习从空白档案开始。老师没打过字，就不该显示
            已完成关卡；没手动出战宠物，就不该顶着一只默认宠物。 */
@@ -1967,31 +1972,28 @@ function boot() {
         /* 2.1.20：老师练习的假成绩/宠物继续每次从空白开始，
            但创意宠物「免费孵化」已用次数要记住 —— 否则每次刷新都送 2 次。
            只单独记这一个数字，不恢复上一人的假进度。 */
+        /* 2.1.27：老 key + 新独立 key 都读（都按账号隔离），取较大；再由 StudioUI 与服务端值合并 */
         try {
-          var _tf = Number(localStorage.getItem('wb-typing-teacher-free-used'));
+          var _sk = (window.wbTypingScopedKey ? wbTypingScopedKey : function (b) { return b; });
+          var _tf = Number(localStorage.getItem(_sk('wb-typing-teacher-free-used')));
+          var _tf2 = Number(localStorage.getItem(_sk('wb-studio-free-used')));
+          _tf = Math.max(_tf > 0 ? _tf : 0, _tf2 > 0 ? _tf2 : 0);
           if (_tf > 0) S.progress.studio_free_used = Math.floor(_tf);
         } catch (e) {}
+        if (window.StudioUI && StudioUI.syncFreeUsed) StudioUI.syncFreeUsed();
         demoSave();
-        try {
-          var tlb = JSON.parse(localStorage.getItem('wb-typing-teacher-lb') || '{}');
-          S.teacherLb = { on: !!tlb.on, class_id: tlb.class_id || '' };
-        } catch (e) { S.teacherLb = { on: false, class_id: '' }; }
         api('/api/v2/typing/overview').then(function (ov) {
           if (ov && ov.ok) {
             S.teacherClasses = ov.classes || [];
-            if (S.teacherClasses.length && !S.teacherLb.class_id) {
-              S.teacherLb.class_id = S.teacherClasses[0].id;
-            }
-            /* 折叠摘要里「成绩计入：某班」的班名也要跟下班级列表 */
-            twBarSync();
-            /* 教师条已渲染，开关班级下拉补数据 */
-            var sel = $('#twCls');
-            if (sel) {
+            if (S.teacherClasses.length && !S.lb.class_id) S.lb.class_id = S.teacherClasses[0].id;
+            var sel = $('#lbCls');
+            if (sel && S.view === 'lb') {
               sel.innerHTML = S.teacherClasses.map(function (c) {
                 return '<option value="' + esc(c.id) + '"' +
-                  (c.id === S.teacherLb.class_id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-              }).join('') || '<option>（暂无班级）</option>';
-              sel.disabled = !S.teacherLb.on;
+                  (String(c.id) === String(S.lb.class_id) ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+              }).join('') || '<option value="">（暂无班级）</option>';
+              bindLb();
+              loadLb();
             }
           }
         }).catch(function () {});
@@ -2039,7 +2041,11 @@ function boot() {
 }
 function demoSave() {
   if (!S.demo) return;
-  try { localStorage.setItem('wb-typing-demo', JSON.stringify(S.progress)); } catch (e) {}
+  /* 2.1.27：演示存档按账号隔离（教师演示 / 学生演示各存各的） */
+  try {
+    var _demoKey = (window.wbTypingScopedKey ? wbTypingScopedKey('wb-typing-demo') : 'wb-typing-demo');
+    localStorage.setItem(_demoKey, JSON.stringify(S.progress));
+  } catch (e) {}
 }
 /* 测试用：?testhatch=1 时演示模式给 5 颗默认宠物蛋 + 5 次创意宠物免费孵化，
    方便连续看孵化动画。正式入口不带这个参数，完全不受影响。 */
@@ -2219,7 +2225,10 @@ function setPetAvatar(kind, id, name) {
       if (!j || !j.ok) { uiToast((j && j.msg) || '保存失败', 'warn'); return; }
       /* 记下「头像来自这只宠物」：之后换背景/特效时自动重新生成覆盖。
          存 sessionStorage：重开页面/换设备就失效，避免误覆盖后来在主程序设的照片。 */
-      try { sessionStorage.setItem('wb-typing-avatar-pet', JSON.stringify({ kind: kind, id: id })); } catch (e) {}
+      try {
+        var _avKey = (window.wbTypingScopedKey ? wbTypingScopedKey('wb-typing-avatar-pet') : 'wb-typing-avatar-pet');
+        sessionStorage.setItem(_avKey, JSON.stringify({ kind: kind, id: id }));
+      } catch (e) {}
       try {
         if (window.parent && window.parent !== window)
           window.parent.postMessage({ type: 'wb-avatar-changed', avatar: j.avatar || '' }, '*');
@@ -2235,7 +2244,10 @@ function setPetAvatar(kind, id, name) {
 var _avatarSyncSeq = 0;
 function syncPetAvatar() {
   var ref = null;
-  try { ref = JSON.parse(sessionStorage.getItem('wb-typing-avatar-pet') || 'null'); } catch (e) {}
+  try {
+    var _avKey = (window.wbTypingScopedKey ? wbTypingScopedKey('wb-typing-avatar-pet') : 'wb-typing-avatar-pet');
+    ref = JSON.parse(sessionStorage.getItem(_avKey) || 'null');
+  } catch (e) {}
   if (!ref || !ref.kind || !ref.id) return;
   var seq = ++_avatarSyncSeq;
   var bg = (S.ranch && S.ranch.bg) || '', fx = (S.ranch && S.ranch.fx) || '';
@@ -2413,47 +2425,27 @@ function render() {
   } : null;
   S.__lastView = S.view;
   var st = TD.titleFor(S.progress.stars || 0);
-  /* 顶栏头像跟牧场同源：背景 + 特效 + 装扮一起带出来（2026-11-05）
-     2.0.58：出战的是学生作品宠物时，头像换 PNG 小像（自带动作）。 */
+  /* 顶栏头像：教师登录态一律读服务端账号头像（和教师工作台左下角同一张），
+     2.1.27 牛哥反馈「打字页顶头像是没孵化的宠物」——根因是这里读的是本地
+     打字档案的出战宠物小像，跟账号头像两套数据，换账号还会串。
+     服务端没设头像时才退回出战宠物；学生端仍沿用牧场同源那套。 */
   var swMini = S.ranch.studio_pet ? studioWorkById(S.ranch.studio_pet) : null;
-  var petMini = swMini
-    ? studioPetTile(swMini, 'pet-mini', S.ranch.bg, S.ranch.fx, petTitleText())
-    : TD.petTile({ pet: shownPetId(), decos: S.ranch.decos,
-                   bg: S.ranch.bg, fx: S.ranch.fx, cls: 'pet-mini',
-                   title: petTitleText() });
+  var serverAv = (!S.demo && S.role === 'teacher' && S.me) ? (S.me.avatar || '') : '';
+  var petMini = serverAv
+    ? '<span class="pet-mini" title="账号头像"><img src="' + esc(serverAv) + '" alt="头像"></span>'
+    : (swMini
+      ? studioPetTile(swMini, 'pet-mini', S.ranch.bg, S.ranch.fx, petTitleText())
+      : TD.petTile({ pet: shownPetId(), decos: S.ranch.decos,
+                     bg: S.ranch.bg, fx: S.ranch.fx, cls: 'pet-mini',
+                     title: petTitleText() }));
   var enrolled = !(S.role === 'student' && !S.config.enabled);
-  /* 2.1.20：教师练习模式收进顶栏，跟「打字冒险岛 / 班级工作台」同一行，
-     不再单独占一行。仍然沿用同一套 twBar 折叠状态与事件绑定。 */
-  var teacherBarHtml = (S.role === 'teacher')
-    ? '<div class="demo-bar teacher-bar in-top' + (twBarOpen() ? ' is-open' : '') + '" id="twBar">'
-      /* 折叠摘要（默认）：一行说清「现在算不算成绩」，展开才占大块空间 */
-      + '<div class="tw-sum">👩‍🏫 <b>教师练习模式</b>'
-      + '<span class="tw-state">' + twBarState() + '</span>'
-      + '<button class="tw-toggle" type="button">展开设置 ▾</button></div>'
-      /* 展开全文：原来的开关 + 班级下拉 + 说明，外加一个「收起」 */
-      + '<div class="tw-full">👩‍🏫 <b>教师练习模式</b>：和学生同一张冒险地图，成绩/积分/宠物都记在教师账号。'
-      + '<label class="tw-lb"><input type="checkbox" id="twLb"' + (S.teacherLb && S.teacherLb.on ? ' checked' : '') + '>'
-      + '把我的成绩计入</label>'
-      /* 班级下拉：从 S.teacherClasses 现取现拼（2026-11-04 修复）。
-         以前写死「加载中…」占位，只有 boot 时 overview 回来那一刻才补数据——
-         切一次标签页 render() 重画就永远停在「加载中…」，班级列表识别不到。 */
-      + '<select id="twCls"' + (S.teacherLb && S.teacherLb.on ? '' : ' disabled') + '>'
-      + ((S.teacherClasses && S.teacherClasses.length)
-        ? S.teacherClasses.map(function (c) {
-            return '<option value="' + esc(c.id) + '"' +
-              (c.id === S.teacherLb.class_id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-          }).join('')
-        : '<option>加载中…</option>')
-      + '</select>'
-      + '<span class="tw-tip">班级排行榜（选班后生效）</span>'
-      + '<button class="tw-toggle" type="button">收起 ▴</button></div>'
-      + '</div>'
-    : '';
+  /* 2.1.27：教师练习模式文字框整块删除 —— 老师用自己账号练手、不进班级榜，
+     这条常驻说明没用还占顶栏空间。班级榜是纯学生榜、可切班查看，
+     需要时老师自己点「排行榜」页签即可。 */
   var html =
     '<div class="stick-top">' +
       '<div class="top">' +
         '<span class="logo">⌨️ 打字冒险岛<small>班级工作台</small></span>' +
-        teacherBarHtml +
         '<div class="meter">' +
           '<span class="chip">⭐ ' + (S.progress.stars || 0) + ' 星</span>' +
           ptsChipHtml() +
@@ -2586,59 +2578,7 @@ function bindView() {
   if (ao) ao.onclick = openArtLib;
   bindLb();
   bindRanch();
-  bindTeacherBar();
-}
-
-/* 教师练习条的开关与班级选择（2026-11-03）：
-   记在 localStorage['wb-typing-teacher-lb']，成绩提交时按它决定是否上报。
-   2026-11-05 起整条默认折叠（localStorage['wb-typing-teacher-bar'] 记展开状态），
-   吸顶区不再常年占一大条；折叠摘要实时显示「成绩算不算」。 */
-function twBarOpen() {
-  try { return !!(JSON.parse(localStorage.getItem('wb-typing-teacher-bar') || '{}').open); }
-  catch (e) { return false; }
-}
-function twBarState() {
-  var lb = S.teacherLb || {};
-  if (!lb.on) return '成绩计入教师账号，不上班级榜';
-  var cls = (S.teacherClasses || []).filter(function (c) { return String(c.id) === String(lb.class_id); })[0];
-  return '成绩计入：' + (cls ? cls.name : '所选班级');
-}
-function twBarSave(open) {
-  try { localStorage.setItem('wb-typing-teacher-bar', JSON.stringify({ open: !!open })); } catch (e) {}
-}
-function twBarSync() {
-  var st = document.querySelector('#twBar .tw-state');
-  if (st) st.textContent = twBarState();
-}
-function bindTeacherBar() {
-  var bar = document.getElementById('twBar');
-  if (bar) {
-    bar.querySelectorAll('.tw-toggle').forEach(function (btn) {
-      btn.onclick = function () {
-        var open = !bar.classList.contains('is-open');
-        bar.classList.toggle('is-open', open);
-        twBarSave(open);
-        twBarSync();
-        fitViewScroll();        /* 吸顶区高度变了，牧场容器要跟着重算 */
-      };
-    });
-  }
-  var cb = $('#twLb'), sel = $('#twCls');
-  if (!cb && !sel) return;
-  if (cb) cb.onchange = function () {
-    S.teacherLb = S.teacherLb || { on: false, class_id: '' };
-    S.teacherLb.on = cb.checked;
-    if (sel) sel.disabled = !cb.checked;
-    try { localStorage.setItem('wb-typing-teacher-lb', JSON.stringify(S.teacherLb)); } catch (e) {}
-    twBarSync();
-    uiToast(cb.checked ? '好，下次通关会把成绩计入所选班级的排行榜' : '成绩仍计入教师账号，不再上班级榜');
-  };
-  if (sel) sel.onchange = function () {
-    S.teacherLb = S.teacherLb || { on: false, class_id: '' };
-    S.teacherLb.class_id = sel.value;
-    try { localStorage.setItem('wb-typing-teacher-lb', JSON.stringify(S.teacherLb)); } catch (e) {}
-    twBarSync();
-  };
+  /* 2.1.27：教师练习模式文字框已整块删除，twBar 相关函数与绑定一并移除 */
 }
 
 /* ---------------- 冒险地图 ---------------- */
@@ -4377,6 +4317,8 @@ function startSyncLoop() {
       var wasEnabled = !!(S.config && S.config.enabled);
       var old = S.progress || {};
       S.progress = me.progress;
+      /* 2.1.27：每轮同步都并一次本机兜底，服务端暂时读成 0 也不重置次数 */
+      if (window.StudioUI && StudioUI.syncFreeUsed) StudioUI.syncFreeUsed();
       refreshPts();                 /* 老师发/扣积分：顶栏数字立刻跟上 */
       if (!S.progress.equip) S.progress.equip = { pet: '', decos: [] };
       S.config = me.config || S.config;
@@ -4454,17 +4396,7 @@ function submitResult(payload, stars, wpm) {
         }
       }
       demoSave();
-      /* 教师练习模式：勾了「计入班级排行榜」就把这关同步给服务端
-         （星数与速度由服务端按同一套公式复核，防刷） */
-      if (S.role === 'teacher' && S.teacherLb && S.teacherLb.on && S.teacherLb.class_id) {
-        api('/api/v2/typing/teacher-record', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Object.assign({ class_id: S.teacherLb.class_id,
-            /* 老师这一行也要有宠物和背景特效，否则榜上永远是个灰爪印（2026-11-05） */
-            equip: { pet: S.ranch.pet, decos: S.ranch.decos, bg: S.ranch.bg, fx: S.ranch.fx } },
-            payload))
-        });
-      }
+      /* 2026-11-29 牛哥定版：教师成绩只记自己的账号档案，不再上报班级榜。 */
       showResult(stars, wpm, payload, { newBest: newBest, gained: gained,
         pts_gained: addPts, rewards: { egg: !!egg, decos: newDecos } });
     } else {
@@ -4604,45 +4536,29 @@ function showResult(stars, wpm, payload, res) {
 
 /* ---------------- 排行榜 ---------------- */
 function loadLb() {
-  /* 2.1.20：教师练习用真实账号数据，但排行榜仍按「教师榜」口径显示 */
-  if (S.demo || S.role === 'teacher') {
-    /* 教师练习模式且选了班级 → 拉真实班级榜（接口支持教师会话按班查询，
-       服务端会把开启上报的教师成绩一并排进去） */
-    if (S.role === 'teacher' && S.teacherLb && S.teacherLb.on && S.teacherLb.class_id) {
-      api('/api/v2/typing/leaderboard?scope=' + S.lb.scope +
-          '&class_id=' + encodeURIComponent(S.teacherLb.class_id))
-        .then(function (r) {
-          if (r && r.ok) {
-            S.lb.rows = (r.rows || []).map(function (row) {
-              return Object.assign({}, row, { me: row.student_id === '__teacher__' });
-            });
-            S.lb.class_name = r.class_name || '';
-          } else { S.lb.rows = []; S.lb.class_name = ''; }
-          paintLb();
-        }).catch(function () { paintLb(); });
+  /* 2026-11-29 牛哥定版：
+     · 教师账户 → 纯学生榜，可从班级列表选任意班查看（接口按 class_id 查）；
+     · 学生 → 只看自己班（接口按会话学生取班）；
+     · 未登录演示 → 不编造假同学，空榜。
+     教师成绩只记教师账号，不进任何班榜。两端榜单口径一致。 */
+  if (S.role === 'teacher' && !S.demo) {
+    if (!S.lb.class_id) {
+      S.lb.rows = []; S.lb.class_name = '';
+      paintLb();
       return;
     }
-    /* 2.1.20：演示 / 教师练习不再编造 8 个假同学、假成绩和默认宠物。
-       新账号没打过字 → 空榜；只有本机真的通关过，才把自己的那行放上去。
-       这样「10 多个关卡已通过」「榜上一堆默认宠物」都不会再凭空出现。 */
-    var best = S.progress.best || {};
-    var hasPlayed = Object.keys(best).some(function (k) {
-      return Number((best[k] || {}).stars || 0) > 0;
-    });
-    var rows = [];
-    if (hasPlayed) {
-      var scope = S.lb.scope;
-      rows.push({
-        name: S.me.name,
-        value: scope === 'speed' ? (S.progress.avg_wpm || 0)
-             : scope === 'week' ? (S.progress.week_stars || 0)
-             : (S.progress.stars || 0),
-        pet: shownPetId(), studio_pet: S.ranch.studio_pet || '',
-        decos: S.ranch.decos, bg: S.ranch.bg, fx: S.ranch.fx, me: true
-      });
-    }
-    S.lb.rows = rows;
-    S.lb.class_name = '';
+    api('/api/v2/typing/leaderboard?scope=' + S.lb.scope +
+        '&class_id=' + encodeURIComponent(S.lb.class_id))
+      .then(function (r) {
+        if (r && r.ok) { S.lb.rows = r.rows || []; S.lb.class_name = r.class_name || ''; }
+        else { S.lb.rows = []; S.lb.class_name = ''; }
+        paintLb();
+      }).catch(function () { paintLb(); });
+    return;
+  }
+  if (S.demo) {
+    /* 演示模式不编造假同学 / 假成绩 / 默认宠物。 */
+    S.lb.rows = []; S.lb.class_name = '';
     paintLb();
     return;
   }
@@ -4655,10 +4571,22 @@ function viewLb() {
   /* 标题里的班级名用「榜单实际所属班级」（S.lb.class_name，来自接口返回）。
      2026-11-04 牛哥反馈：教师练习模式下标题写 S.me.class_name，那是**老师
      自己的班**（三年1班），跟下拉里选的班（七1班）对不上，看着像数据错乱。 */
+  /* 2026-11-29 牛哥定版：教师账户可查看所有班级的学生榜，从班级列表选择。 */
+  var clsBar = (S.role === 'teacher' && !S.demo)
+    ? '<div class="lb-clsbar">查看班级：<select id="lbCls">' +
+      ((S.teacherClasses && S.teacherClasses.length)
+        ? S.teacherClasses.map(function (c) {
+            return '<option value="' + esc(c.id) + '"' +
+              (String(c.id) === String(S.lb.class_id) ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+          }).join('')
+        : '<option value="">（暂无班级）</option>') +
+      '</select><span class="lb-tip">只显示学生，教师成绩不计入</span></div>'
+    : '';
   return '<div class="lb-card">' +
     '<div class="lb-title" id="lbTitle">' +
       esc(S.lb.class_name || S.me.class_name || '') + ' · 打字排行榜</div>' +
     '<div class="lb-sub">每周一只清空「本周星光」这一栏；积分、宠物、装扮都永久保留，不会清零。</div>' +
+    clsBar +
     '<div class="lb-tabs">' + tabs.map(function (t) {
       return '<button class="' + (S.lb.scope === t[0] ? 'on' : '') + '" data-lbscope="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</div>' +
@@ -4720,6 +4648,14 @@ function bindLb() {
       });
     };
   });
+  /* 教师切班查看学生榜 */
+  var cs = $('#lbCls');
+  if (cs) cs.onchange = function () {
+    S.lb.class_id = cs.value;
+    var box = $('#lbRows');
+    if (box) box.innerHTML = '<div class="lb-empty">加载中…</div>';
+    loadLb();
+  };
 }
 
 /* ---------------- 宠物牧场 ---------------- */
@@ -5640,17 +5576,7 @@ function saveEquip() {
                          bg: S.ranch.bg || '', fx: S.ranch.fx || '',
                          studio_pet: sp };
     demoSave();
-    /* 教师练习模式：老师换装不上榜也要让班级排行榜那行跟着变，
-       否则榜上永远是上次练习时穿的那身（2026-11-05） */
-    if (S.role === 'teacher' && S.teacherLb && S.teacherLb.on && S.teacherLb.class_id) {
-      api('/api/v2/typing/teacher-equip', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ class_id: S.teacherLb.class_id,
-          equip: { pet: S.ranch.pet, decos: S.ranch.decos,
-                   bg: S.ranch.bg || '', fx: S.ranch.fx || '',
-                   studio_pet: sp } })
-      });
-    }
+    /* 2026-11-29：教师不再参与班级榜，换装无需再同步 teacher-equip。 */
     return;
   }
   var equip = { pet: S.ranch.pet, decos: S.ranch.decos,

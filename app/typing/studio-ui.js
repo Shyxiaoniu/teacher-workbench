@@ -84,9 +84,56 @@
   function equip() { return (window.S && S.progress && S.progress.equip) || {}; }
   function isDemo() { return !!(window.S && S.demo); }
   function pts() { return (window.S && S.progress && S.progress.pts) || 0; }
-  /* 2.0.68：免费孵化额度按账号区分（老师演示 2 次、学生 1 次），
-     已用次数在工作站里是服务端权威字段 studio_free_used；演示模式用本机进度。 */
+
+  /* 2026-11-29 牛哥定版：教师不再参与班级排行榜，原来的 syncTeacherLbEquip
+     （POST teacher-equip 同步「老师行」小像）整段移除 —— 教师成绩只记自己的账号档案。
+     2.0.68：免费孵化额度按账号区分（老师演示 2 次、学生 1 次）。
+     2.1.27：已用次数改成「服务端 + 本机」双保险，取两者较大值：
+       · 服务端权威 = S.progress.studio_free_used（typing.json 的 teacher:<账号> 档案）；
+       · 本机兜底 = localStorage 'wb-studio-free-used'，**只增不减**。
+     背景：设置页「清空本机数据」只清 wb-db-* 业务表，但重登/在线更新后一旦
+     练习页退回演示模式，演示那份本机记录可能从没写过 → 读到 0 → 又送 2 次。
+     两边互相兜底后：清了本机还有服务端，服务端暂时读不到还有本机，都不重置。 */
   var testFree = 0;   /* ?testhatch=1 测试开关：演示模式临时提高免费孵化额度 */
+
+  /* 2.1.27 牛哥定版：打字页所有本机缓存 key 必须按账号隔离。
+     同一台电脑先登 A 老师再登 B 老师，旧账号的孵化次数 / 头像标记 / 演示存档
+     绝不能串到新账号。identifier 用 S.me.id（教师 'teacher:<账号>'、学生学号、
+     演示 'demo'），账号一变 key 自然跟着换，登录后自动匹配新账号那份数据。 */
+  function accountTag() {
+    try {
+      if (window.S && S.me && S.me.id) return String(S.me.id);
+    } catch (e) {}
+    return '__none__';
+  }
+  function scopedKey(base) { return base + '::' + accountTag(); }
+  window.wbTypingScopedKey = scopedKey;
+
+  function localFreeUsed() {
+    try {
+      var n = Number(localStorage.getItem(scopedKey('wb-studio-free-used')));
+      return n > 0 ? Math.floor(n) : 0;
+    } catch (e) { return 0; }
+  }
+  /* 只增不减：任何路径拿到更大的已用次数都记下来，绝不让旧值把次数冲回去 */
+  function rememberFreeUsed(n) {
+    n = Math.floor(Number(n) || 0);
+    if (n <= 0) return;
+    try {
+      if (n > localFreeUsed()) localStorage.setItem(scopedKey('wb-studio-free-used'), String(n));
+      /* 教师演示模式老 key 同步写，兼容 2.1.20 前的本机档案（同样按账号隔离） */
+      if (window.S && S.role === 'teacher')
+        localStorage.setItem(scopedKey('wb-typing-teacher-free-used'), String(n));
+    } catch (e) {}
+  }
+  /* 把本机兜底并回服务端进度，让 S.progress 上也是准确值（避免别处直接读字段） */
+  function syncFreeUsed() {
+    /* ?testhatch=1 验收截图：本来就要清空本机记录重看动画，别并回去 */
+    if (testFree > 0) return;
+    if (!window.S || !S.progress) return;
+    var n = Math.max(Number(S.progress.studio_free_used) || 0, localFreeUsed());
+    S.progress.studio_free_used = n > 0 ? Math.floor(n) : 0;
+  }
   function freeQuota() {
     if (testFree > 0 && window.S && S.demo) return testFree;
     var f = works().free || {};
@@ -95,7 +142,8 @@
   }
   function freeUsed() {
     var n = Number(window.S && S.progress && S.progress.studio_free_used);
-    return n > 0 ? Math.floor(n) : 0;
+    n = n > 0 ? Math.floor(n) : 0;
+    return Math.max(n, localFreeUsed());
   }
   function freeLeft() { return Math.max(0, freeQuota() - freeUsed()); }
 
@@ -488,6 +536,11 @@
   function afterBuy(r, item, isEgg) {
     if (r && r.ok) {
       if (window.S && r.stu) S.progress = r.stu;
+      /* 2.1.27：服务端权威值写回本机兜底，清本机数据/退回演示模式也不重置 */
+      if (isEgg && r.freeUsed != null) rememberFreeUsed(r.freeUsed);
+      /* 服务端回传的 equip 是权威，重建 S.ranch 才能拿到刚孵出并自动出战的 studio_pet，
+         否则下面同步老师行时读到的是旧值（2026-11-29 牛哥：孵化后榜单还是默认宠物）。 */
+      if (window.S && r.stu && window.ranchFromEquip) S.ranch = ranchFromEquip(S.progress.equip);
       applySkin();
       if (window.refreshPts) refreshPts();
       if (isEgg) {
@@ -537,14 +590,9 @@
         if (!window.S || !S.progress) return;
         if (useFree) {
           S.progress.studio_free_used = freeUsed() + 1;
-          /* 2.1.20：教师练习只在本地演示，但已用免费次数要跨刷新保留；
-             不写整个进度，避免把假成绩/宠物带回来。 */
-          if (S.role === 'teacher') {
-            try {
-              localStorage.setItem('wb-typing-teacher-free-used',
-                                   String(S.progress.studio_free_used));
-            } catch (e) {}
-          }
+          /* 2.1.27：统一走 rememberFreeUsed —— 双写本机独立 key + 教师老 key，
+             只增不减；不写整个进度，避免把假成绩/宠物带回来。 */
+          rememberFreeUsed(S.progress.studio_free_used);
         }
         else S.progress.pts = Math.max(0, have - price);
         if (isEgg) {
@@ -605,15 +653,6 @@
       applySkin();
       uiToast('课堂展示：' + w.name + (on0 ? ' 已收起' : ' 已预览'), 'ok');
       if (window.render) render();
-      if (!isThemeP && S.role === 'teacher' && S.teacherLb && S.teacherLb.on && S.teacherLb.class_id && window.api) {
-        var sp = S.ranch.studio_pet || '';
-        api('/api/v2/typing/teacher-equip', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ class_id: S.teacherLb.class_id,
-            equip: { pet: S.ranch.pet || '', decos: S.ranch.decos || [],
-                     bg: S.ranch.bg || '', fx: S.ranch.fx || '', studio_pet: sp } })
-        }).catch(function () {});
-      }
       return;
     }
     if (isDemo()) {
@@ -706,6 +745,9 @@
   window.StudioUI = {
     view: view, bind: bind, applySkin: applySkin,
     setTestFree: function (n) { testFree = Math.max(0, Number(n) || 0); },
+    /* 2.1.27：档案加载后把本机兜底并回 S.progress；购买成功后写回本机兜底。 */
+    syncFreeUsed: syncFreeUsed,
+    rememberFreeUsed: rememberFreeUsed,
     ranchGridHtml: ranchGridHtml,
     petMedia: petMedia,
     onGotStudio: onGotStudio,

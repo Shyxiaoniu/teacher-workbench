@@ -33898,7 +33898,11 @@ window.openDutyPicker = openDutyPicker;
 function openDutyPosPicker(pid) {
   const p = (dbT('duty_positions') || []).find(x => x.id === pid);
   if (!p) return;
-  const rows = clsStusSorted(curSeatClass()).map(s => {
+  /* 2026-11-29 牛哥要求：班干部职务选人默认按学号排序，方便照着名单挑。
+     clsStusSorted 是座位号优先（收作业面板用），这里单独按学号排，不动别处。 */
+  const rows = clsStusSorted(curSeatClass()).slice().sort((a, b) =>
+    String(a.student_no || '').localeCompare(String(b.student_no || ''), 'zh', { numeric: true })
+  ).map(s => {
     const on = s.id === p.student_id;
     const g = hwGroupOfSid(s.id);
     return `<button type="button" class="pick-stu${on ? ' on' : ''}"

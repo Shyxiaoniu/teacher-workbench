@@ -811,7 +811,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.26"
+VERSION = "2.1.27"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -3973,6 +3973,9 @@ class Handler(LEG.Handler):
                 return self._json({"ok": True, "role": "teacher",
                                    "me": {"id": uid,
                                           "name": t.get("username") or "teacher",
+                                          # 2.1.27：教师端顶栏头像读服务端账号数据，
+                                          # 不再用本地打字档案的出战宠物小像（会串号）。
+                                          "avatar": (t or {}).get("avatar") or "",
                                           "class_id": "", "class_name": ""},
                                    "config": {"enabled": bool((CFG.get("typing") or {}).get("enabled")),
                                               "grades": (CFG.get("typing") or {}).get("grades") or []},
@@ -4044,26 +4047,11 @@ class Handler(LEG.Handler):
                              "studio_pet": d.get("studio_pet", ""),
                              "avatar": st.get("avatar", "")})
             rows.sort(key=lambda x: -x["value"])
-            # 教师练习成绩（2026-11-03）：开启「计入班级排行榜」后，以「老师」
-            # 一行参与排序。教师行沿用老口径：本周 0 星不进周榜；
-            # 2026-11-29 起「本班所有学生」0 星也要上榜，仅教师行例外。
-            tv = TYPING.teacher_lb_value(class_id, scope)
-            if tv and not (scope == "week" and tv["value"] <= 0):
-                # 教师行显示名：必须按当前会话账号从 accounts.json 取。
-                # 2026-11-25 牛哥反馈「t2 班排行榜里老师显示 Shyxiaoniu」——
-                # 原来读全局 config.json 的 teacher.username，那是 default 账号
-                # 的镜像值，改昵称也是账号级写 accounts.json，导致多账号串名。
-                # 成绩本身来自账号隔离的 typing.json，没有串；只是这一行名字错。
-                tv["name"] = self._teacher_name(s)
-                rows.append({"student_id": "__teacher__", "name": tv["name"],
-                             "student_no": "", "value": tv["value"],
-                             "stars": tv["stars"], "pet": tv.get("pet", ""),
-                             "decos": tv.get("decos") or [],
-                             "bg": tv.get("bg", ""), "fx": tv.get("fx", ""),
-                             # 2.1.9：教师出战创意宠物也要上排行榜（与学生行同口径）
-                             "studio_pet": tv.get("studio_pet", "")})
-                rows.sort(key=lambda x: -x["value"])
-            # 2026-11-29：不再截前 50 —— 大班 50 人再加老师行会漏掉末尾学生。
+            # 2026-11-29 牛哥定版：排行榜只显示学生。教师练习成绩照常记在
+            # 教师账号自己的档案里，但不再以「老师」一行混进班级榜——
+            # 教师端 / 教师练习页两端榜单口径从此一致（都是纯学生榜）。
+            # 教师账号可按 class_id 查看任意班级；学生仍只看自己班。
+            # 2026-11-29：不再截前 50 —— 大班 50 人可能漏掉末尾学生。
             # 并列同名次（竞赛式排名）：3 人并列第 25 → 下一位从第 28 开始。
             # 名次统一由服务端算好，教师端/学生端页面按 row.rank 显示，
             # 避免两端用下标当名次造成并列时数字对不上。
