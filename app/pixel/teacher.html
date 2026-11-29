@@ -51,11 +51,6 @@
     <div class="card">
       <h2>学生端权限</h2>
       <div class="sw-row">
-        <div class="t"><b>允许学生使用这个功能页</b>
-          <span>「今日」页出现入口卡，导航里出现「像素画」页签</span></div>
-        <button class="sw on" id="swAdd"></button>
-      </div>
-      <div class="sw-row">
         <div class="t"><b>允许学生提交作品</b>
           <span>关掉只能画与保存草稿，交不上来</span></div>
         <button class="sw on" id="swSubmit"></button>
@@ -249,7 +244,6 @@
   }
   function paintAll() {
     paintSwitch($('#swMain'), CFG.enabled);
-    paintSwitch($('#swAdd'), CFG.allow_add);
     paintSwitch($('#swSubmit'), CFG.allow_submit);
     paintSwitch($('#swAvatar'), CFG.allow_avatar !== false);
     $('#swTxt').textContent = CFG.enabled ? '已开启' : '已关闭';
@@ -406,7 +400,9 @@
       intro: $('#inpIntro').value,
       size: parseInt($('#inpSize').value, 10) || 32,
       max_submit: Math.max(0, Math.min(parseInt($('#inpMax').value, 10) || 0, 20)),
-      allow_add: $('#swAdd').classList.contains('on'),
+      /* 入口只认顶部总开关：旧的 allow_add 不再单独设置，始终跟随 enabled，
+         避免学生端 pixelReady = enabled && allow_add 出现「开了却进不去」。 */
+      allow_add: !!CFG.enabled,
       allow_submit: $('#swSubmit').classList.contains('on'),
       allow_avatar: $('#swAvatar').classList.contains('on')
     }, extra || {});
@@ -434,11 +430,12 @@
   function bind() {
     $('#swMain').onclick = function () {
       var next = !CFG.enabled;
-      // 一键启停：只提交 enabled，其它设置保持原样
+      // 一键启停：入口开关同时写 enabled 与 allow_add，学生端只认这一个开关
       api('/api/v2/pixel/config', { method: 'POST',
-        body: JSON.stringify({ enabled: next }) }).then(function (j) {
+        body: JSON.stringify({ enabled: next, allow_add: next }) }).then(function (j) {
         if (!j.ok) { toast(j.msg || '操作失败', 'err'); return; }
         CFG.enabled = next;
+        CFG.allow_add = next;
         paintAll();
         toast(next ? '已开启：学生端立刻能进「像素画」' : '已关闭：学生端入口已收回', 'ok');
         load();
@@ -461,9 +458,6 @@
           toast(e.message || '保存失败', 'err');
         });
     }
-    $('#swAdd').onclick = function () {
-      autoSaveCfg(this, 'allow_add', '已允许学生添加内容', '已关闭学生添加内容');
-    };
     $('#swSubmit').onclick = function () {
       autoSaveCfg(this, 'allow_submit', '已允许学生提交作品', '已关闭学生提交');
     };

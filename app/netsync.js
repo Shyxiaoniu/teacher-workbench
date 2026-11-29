@@ -423,22 +423,34 @@
            以前这里是 rememberMirror()（按本地数据全量重建），
            会把本地还没推上去的改动一起记成已同步 —— 那些改动就永远不会推了。 */
         var inc = [];
+        var changed = [];
         Object.keys(j.tables || {}).forEach(function (t) {
           inc.push({ table: t, rows: j.tables[t] });
+          changed.push(t);
         });
         updateMirror(inc);
-        renderSoon();
+        renderSoon(changed);
         if (j.has_more) setTimeout(pull, 60);
       })
       .catch(function () { NetSync._pulling = false; });
   }
 
-  function renderSoon() {
+  function renderSoon(changedTables) {
     if (NetSync.pendingRender) return;
     NetSync.pendingRender = true;
     setTimeout(function () {
       NetSync.pendingRender = false;
       try {
+        /* 2026-11-29 牛哥：学生签到只写 attendance（积分联动再写 morality_records）。
+           座位页收到这类变更时只更新座位卡考勤状态 + 统计条，不整页重绘 ——
+           整页重绘会滚动跳动、冲掉正在填的面板、闪烁，体验很差。
+           只要变更表里还有别的（学生/座位/分组等）就走整页，保证数据一致。 */
+        var onlyAtt = changedTables && changedTables.length &&
+          changedTables.every(function (t) {
+            return t === 'attendance' || t === 'morality_records';
+          });
+        if (onlyAtt && typeof window.seatAttendanceLiteRefresh === 'function' &&
+            window.seatAttendanceLiteRefresh()) return;
         if (typeof renderContent === 'function') renderContent();
         if (typeof syncClassCount === 'function') syncClassCount();
       } catch (e) { console.warn('[netsync] render failed', e); }

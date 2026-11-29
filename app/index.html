@@ -123,6 +123,7 @@
   --bg-page:#0D1112; --bg-surface:#171D1F;
   --border:rgba(255,255,255,.13); --brand-soft:rgba(159,180,188,.16);
   --text-primary:#E9EFF1; --text-secondary:#98A7AB;
+  --status-warn-text:#F5B84A;
   --shadow:0 1px 3px rgba(0,0,0,.45);
   --dk-base:#0A0E0F;
 }
@@ -130,6 +131,8 @@
 /* 状态色 · 所有主题共用，绝不随主题变 */
 :root {
   --status-ok:#1D9E75; --status-warn:#EF9F27;
+  /* 2026-11-29：#EF9F27 在白底上读不清，正文警示一律用这个加深版 */
+  --status-warn-text:#9A5A00;
   --status-error:#E24B4A; --status-muted:#B4B2A9;
   --chart-1:#1D9E75; --chart-2:#378ADD; --chart-3:#EF9F27;
   --chart-4:#D4537E; --chart-5:#7F77DD;
@@ -2176,7 +2179,9 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
   background:rgba(15,110,86,.14); border-radius:8px;
 }
 .box-bar {
-  position:sticky; bottom:10px; z-index:30;
+  /* 2026-11-29：不再 sticky 吸底——滚动时会压住座位表最后几行，看不见学生。
+     放回正常文档流（座位表下方），滚到底时座位完整展示，工具条紧随其后。 */
+  position:relative; z-index:30;
   display:flex; align-items:center; gap:9px; flex-wrap:wrap;
   background:var(--bg-surface); border:1.5px solid var(--brand-primary);
   border-radius:var(--radius); padding:10px 14px; margin-top:12px;
@@ -2184,6 +2189,14 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
   animation:pageIn var(--dur) var(--ease-out) both;
 }
 .box-hint { font-size:12px; color:var(--text-secondary); flex:1; min-width:150px; }
+/* 2026-11-29：已框选的座位（含空座位）右上角给个 ×，点一下即可取消选中 */
+.seat-box-del {
+  position:absolute; top:2px; right:2px; z-index:6;
+  width:17px; height:17px; padding:0; border:0; border-radius:50%;
+  background:var(--status-warn); color:#fff; font-size:12px; line-height:17px;
+  cursor:pointer; font-family:inherit;
+}
+.seat-box-del:hover { filter:brightness(.92); }
 .box-count { font-size:12px; color:var(--text-secondary); }
 .box-count b { color:var(--brand-primary); font-size:15px; font-weight:500; }
 
@@ -2235,11 +2248,51 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
   animation:gbIn var(--dur) var(--ease-out) both;
 }
 .box-guide b { color:var(--brand-primary); font-weight:500; }
+.bb-live-count {
+  display:inline-block; margin-left:8px; padding:2px 9px; border-radius:11px;
+  background:var(--brand-primary); color:#fff; font-size:11.5px; font-weight:500;
+}
 .bb-sel {
   padding:6px 10px; font-size:12.5px; font-family:inherit;
   border:1px solid var(--border); border-radius:var(--radius);
   background:var(--bg-surface); color:var(--text-primary);
 }
+/* 2026-11-29：底部「设为」改成自定义列表（沿用弹窗的一行一组排版 + 编辑按钮） */
+.bb-assign { position:relative; min-width:190px; }
+.bb-assign-btn {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  width:100%; padding:6px 10px; font-size:12.5px; font-family:inherit;
+  border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--bg-surface); color:var(--text-primary); cursor:pointer;
+}
+.bb-assign-btn:hover, .bb-assign-btn.on { border-color:var(--brand-primary); }
+.bb-assign-panel {
+  position:absolute; left:0; bottom:calc(100% + 5px); z-index:130;
+  min-width:280px; max-height:280px; overflow-y:auto; padding:5px;
+  background:var(--bg-surface); border:1px solid var(--border);
+  border-radius:var(--radius); box-shadow:0 10px 28px rgba(0,0,0,.18);
+  display:flex; flex-direction:column; gap:3px;
+}
+.bb-assign-panel .mo { padding:7px 10px; }
+.bb-assign-row { align-items:center; gap:4px; padding:0 5px 0 0; }
+.bb-assign-row .mo-main {
+  flex:1; min-width:0; display:flex; align-items:center; gap:8px;
+  padding:8px 10px; border:0; background:transparent; cursor:pointer;
+  font-family:inherit; color:inherit; text-align:left;
+}
+.bb-assign-row .mo-main b {
+  font-size:12.5px; font-weight:500; flex:1; min-width:0;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.bb-assign-row .mo-main > span:last-child {
+  font-size:10px; color:var(--text-secondary); white-space:nowrap;
+}
+.bb-edit {
+  flex-shrink:0; padding:5px 8px; font-size:10.5px; font-family:inherit;
+  border:1px solid var(--border); border-radius:7px; cursor:pointer;
+  background:var(--bg-page); color:var(--brand-primary);
+}
+.bb-edit:hover { border-color:var(--brand-primary); background:var(--brand-soft); }
 .bb-preview {
   font-size:11.5px; color:var(--text-secondary); flex:1; min-width:110px;
 }
@@ -2310,6 +2363,13 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
   display:flex; align-items:center; justify-content:center; padding:20px;
   animation:fadeIn .18s ease both;
 }
+/* 2026-11-29：框选分组弹窗靠上放，别把座位表底部操作/提示条盖住 */
+.modal-ov.group-modal-ov { align-items:flex-start; padding-top:6vh; }
+.group-modal-ov .modal { max-height:74vh; }
+/* 2026-11-29：小组设置弹窗可拖动——按住标题栏平移，方便看清被遮住的学生 */
+.group-modal-ov .modal-head { cursor:move; user-select:none; touch-action:none; }
+.group-modal-ov .modal-head:active { cursor:grabbing; }
+.group-modal-ov .gm-drag-tip { font-size:10.5px; color:var(--text-secondary); margin-top:3px; }
 @keyframes fadeIn { from{opacity:0} to{opacity:1} }
 @keyframes modalIn {
   from { opacity:0; transform:translate3d(0,14px,0) scale(.96); }
@@ -2335,6 +2395,16 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
   max-height:96px; overflow-y:auto;
 }
 .modal-opts { display:flex; flex-direction:column; gap:6px; }
+/* 2026-11-29：小组列表每行右侧加 ✎ 编辑（弹窗内 / 底部工具条共用同一套编辑框） */
+.mo-row { display:flex; align-items:stretch; gap:6px; }
+.mo-row > .mo { flex:1; min-width:0; }
+.mo-edit {
+  flex:0 0 auto; width:34px; border:1.5px solid var(--border);
+  border-radius:var(--radius); background:var(--bg-surface);
+  color:var(--text-secondary); font-size:14px; cursor:pointer;
+  font-family:inherit; transition:all var(--dur-fast) var(--ease-spring);
+}
+.mo-edit:hover { border-color:var(--brand-primary); color:var(--brand-primary); }
 /* 选项按钮：紧凑横向布局。
    之前用 flex-direction:column，容器一窄文字就被压成竖排，
    「最左边当组长」变成一行一个字，非常难看。
@@ -6833,6 +6903,13 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 /* 成绩导入 */
 .imp-tip { font-size:11.5px; color:var(--text-secondary); line-height:1.8; margin-bottom:10px; }
 .imp-tip b { color:var(--text-primary); }
+/* 2026-11-29：警示正文别用亮黄 #EF9F27（白底看不清），用加深色 + 淡黄底 */
+.warn-tip {
+  color:var(--status-warn-text); background:var(--warn-soft);
+  border:1px solid color-mix(in srgb, var(--status-warn) 32%, transparent);
+  border-radius:6px; padding:7px 9px; font-weight:500;
+}
+.warn-tip b { color:var(--status-warn-text); font-weight:700; }
 .imp-sum { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-secondary); }
 .imp-sum b { color:var(--brand-primary); font-size:14px; }
 .imp-sum .dn { color:var(--status-error); }
@@ -6921,6 +6998,58 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
    否则 flex 项各自占满一行 → 按钮竖着堆叠、右侧还被 overflow 裁掉（2026-10-21 牛哥截图）。 */
 .hwp-acts > .btn { width:auto; max-width:100%; flex:0 0 auto; }
 .hwp-hint { font-size:11.5px; color:var(--text-secondary); margin-left:auto; }
+
+/* 编辑小组浮窗：通用 hwp/modal 样式太紧凑（行距 11px、标签 11px、徽章挤一行），
+   这里单独放宽，让每个分区都有呼吸感（2026-11-29 牛哥反馈）。 */
+/* 和全站窗口统一：标题栏/内容区左右各 18px（对齐 .modal-head/.modal-sec），
+   宽度交给 showFloat({width}) 控制，不再自己写死。 */
+.eg-layer .float-head { padding:16px 18px 13px; }
+.eg-layer .float-body { padding:18px; }
+.eg-form { width:100%; }
+.eg-form .hwp-row { margin-bottom:18px; }
+.eg-form .hwp-lbl { font-size:12px; margin-bottom:8px; font-weight:500; }
+.eg-form .fl-inp { margin-bottom:0; padding:10px 12px; font-size:13.5px; }
+.eg-form .imp-tip {
+  margin:0 0 20px; padding:9px 11px; line-height:1.75;
+  background:var(--bg-page); border:1px solid var(--border);
+  border-radius:8px; font-size:12px;
+}
+.eg-form .modal-lb { font-size:12px; font-weight:500; margin-bottom:11px; }
+.eg-form .modal-members {
+  gap:8px; padding:11px 12px; max-height:160px; margin-bottom:20px;
+  background:var(--bg-page); border:1px solid var(--border); border-radius:10px;
+}
+.eg-form .bb-chip { padding:5px 8px 5px 12px; font-size:12px; gap:7px; }
+.eg-form .bb-x { width:16px; height:16px; font-size:13px; }
+.eg-form .hwp-acts {
+  margin-top:20px; padding-top:16px; border-top:1px solid var(--border);
+}
+.eg-form .btn { padding:8px 16px; font-size:12.5px; }
+.eg-form .eg-del {
+  color:var(--status-error); border-color:color-mix(in srgb, var(--status-error) 45%, var(--border));
+  margin-right:auto;
+}
+/* 角色设置从小组面板搬进编辑窗（2026-11-29）：快捷编号 + 逐个选组长/组员 */
+.eg-role-sec {
+  margin:0 0 20px; padding:12px; background:var(--bg-page);
+  border:1px solid var(--border); border-radius:10px;
+}
+.eg-role-quick { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:11px; }
+.eg-role-quick .btn { width:auto; padding:5px 9px; font-size:11.5px; }
+.eg-role-list {
+  display:flex; flex-direction:column; gap:7px; max-height:160px;
+  overflow-y:auto; margin-bottom:11px;
+}
+.eg-role-row { display:flex; align-items:center; gap:8px; font-size:12px; }
+.eg-role-row > span {
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.eg-role-sel {
+  width:112px; padding:5px 7px; font-size:11.5px; font-family:inherit;
+  border:1px solid var(--border); border-radius:6px;
+  background:var(--bg-surface); color:var(--text-primary);
+}
+.eg-role-tip { font-size:11px; color:var(--text-secondary); line-height:1.6; }
 
 /* ================= 跨平台兜底：不支持 color-mix() 的内核 =================
    背景：国产 Chromium 旧版 / 旧 Edge / 部分系统 WebView 不认 color-mix()，
@@ -8040,6 +8169,7 @@ const state = {
   seatColWidths: [],    // 逐列宽度（px）：空数组=全部自动均分；某列写 0=该列用默认
   seatMode: '',         // 座位上点的功能：att/morality/move/group/moveSeat
   boxSel: [],           // 框选中的座位 id 数组
+  boxSkipped: [],       // 框选时被跳过（已在别组）的学生说明，弹窗里持久提示
   boxActive: false,     // 是否处于框选模式
   boxStart: null,       // 框选起点 {row,col}
   snakeDir: 'right'     // 蛇形起始方向：left 先左后右 / right 先右后左（默认从右往左）
@@ -12134,6 +12264,7 @@ async function goToApp(returnTo) {
   dbFixGroupIntegrity();       // 再修历史遗留的跨班串组（同一 id 被两个班共用）
   dbFixGroupRoles();           // 组内角色自愈：清掉失效座位 id、保证每组只有一个组长
   dbFixGroupNames();           // 组名自愈：历史版本写出的 undefined 组名补成「第N组」
+  dbDedupeTemplates();         // 模板自愈：历史同名模板只留最早一条（排座 / 分组）
   dbFixSubjectRows();          // 科目自愈：节次脏行还原成占位科目（保留成绩），不丢分
   syncClassCount();            // 每次启动按学生表重算各班人数：
   seatCfgLoad();                // 读回当前班的排座配置（行列/排布方式/讲台方位…）
@@ -12989,6 +13120,7 @@ function renderPage() {
   if (state.route !== 'seats' && state.boxActive) {
     state.boxActive = false;
     state.boxSel = [];
+    state.boxSkipped = [];
     state.boxStart = null;
     state.seatMode = '';
     state.dragging = false;
@@ -13326,7 +13458,15 @@ function renderContent(opts = {}) {  const nav = NAV.find(n => n.id === state.ro
 
   /* 座位页：渲染完立刻按屏幕算一次行高（自动适应一屏放下），
      否则刷新后要等下一次 resize 才生效。 */
-  if (state.route === 'seats') { try { applySeatFit(); } catch (e) {} }
+  if (state.route === 'seats') {
+    try { applySeatFit(); } catch (e) {}
+    /* 签到配置异步拉：这里补一次即时拉取，避免首屏按默认「开」画出灰块。
+       checkinCfgLoad 内部会刷新座位卡（关签到时清灰）。 */
+    if (!window.__ckCfgLoaded) {
+      window.__ckCfgLoaded = true;
+      setTimeout(() => { try { checkinCfgLoad(); } catch (e) {} }, 0);
+    }
+  }
 
   /* 最后一步：把这一页的「功能说明」统一折成按钮，减少首屏占用 */
   try { autoFoldContent(); } catch (e) {}
@@ -16978,6 +17118,38 @@ window.renderLessonCard = renderLessonCard;
    成员按「学号优先、姓名兜底」匹配，跨班也能用。
    ============================================================ */
 const GROUP_TPL_KEY = 'wb-group-templates';
+/** 模板名去重（座位排座模板 / 分组模板通用）：同名只留最早一条。
+    2026-11-29 牛哥截图：连续点「存为模板」用默认名，下拉里出现两条
+    「7行8列·讲台在下」，分组模板同样会重名。这里统一按名字去重，
+    空名字的老记录按 id 各自保留，避免误删。返回新数组，不改入参。 */
+function dedupeTplByName(arr) {
+  const seen = new Set(), out = [];
+  (Array.isArray(arr) ? arr : []).forEach(t => {
+    if (!t || typeof t !== 'object') return;
+    const raw = String(t.name == null ? '' : t.name).trim();
+    const key = raw ? raw.toLocaleLowerCase() : '__id_' + String(t.id == null ? Math.random() : t.id);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(raw && raw !== t.name ? Object.assign({}, t, { name: raw }) : t);
+  });
+  return out;
+}
+/** 启动时清一遍历史重复（本地 seat_tpl 表 + 分组模板镜像），
+    服务端那份在 groupTplLoadServer() 里也会去重回写。 */
+function dbDedupeTemplates() {
+  try {
+    const raw = dbT('seat_tpl') || [], ded = dedupeTplByName(raw);
+    if (ded.length !== raw.length) dbSet('seat_tpl', ded);
+  } catch (e) {}
+  try {
+    const raw = Array.isArray(state.groupTpls) ? state.groupTpls : [];
+    const ded = dedupeTplByName(raw);
+    if (ded.length !== raw.length) {
+      state.groupTpls = ded;
+      LS.set(GROUP_TPL_KEY, JSON.stringify(ded));
+    }
+  } catch (e) {}
+}
 function groupTplList() {
   return Array.isArray(state.groupTpls) ? state.groupTpls : [];
 }
@@ -17002,8 +17174,15 @@ async function groupTplLoadServer() {
         groupTplWrite(state.groupTpls);
         return;
       }
-      state.groupTpls = j.templates;
-      LS.set(GROUP_TPL_KEY, JSON.stringify(state.groupTpls));
+      /* 服务端历史重名模板也清一遍，并回写，换设备登录不再看到两条同名（2026-11-29） */
+      const clean = dedupeTplByName(j.templates);
+      if (clean.length !== j.templates.length) {
+        state.groupTpls = clean;
+        groupTplWrite(clean);
+      } else {
+        state.groupTpls = clean;
+        LS.set(GROUP_TPL_KEY, JSON.stringify(clean));
+      }
       if (state.route === 'groups' && typeof renderContent === 'function') renderContent();
     }
   } catch (e) {}
@@ -17074,23 +17253,40 @@ function saveGroupTemplate() {
 }
 window.saveGroupTemplate = saveGroupTemplate;
 
-function doSaveGroupTemplate() {
+async function doSaveGroupTemplate() {
   const d = window.__gtPending;
   if (!d) return;
-  const name = ((document.getElementById('gtName') || {}).value || '').trim().slice(0, 20);
+  let name = ((document.getElementById('gtName') || {}).value || '').trim().slice(0, 20);
   if (!name) { toast('先给模板起个名字'); return; }
-  const arr = groupTplList();
-  const maxId = Math.max(0, ...arr.map(t => t.id || 0));
-  arr.push({
-    id: maxId + 1, name, fromClass: d.fromClass,
-    at: new Date().toISOString().slice(0, 16).replace('T', ' '),
-    groups: d.groups,
-  });
+  /* 2026-11-29：同名不再新存一条 —— 要么覆盖旧模板，要么自动改名。 */
+  const arr = dedupeTplByName(groupTplList());
+  let same = arr.find(t => String(t.name || '').trim().toLocaleLowerCase() === name.toLocaleLowerCase());
+  if (same) {
+    if (!(await uiConfirm(`已有同名分组模板「${name}」，要覆盖原来的吗？`,
+      { title: '同名模板', okText: '覆盖原模板', cancelText: '自动改名', danger: false }))) {
+      const base = name.slice(0, 16);
+      let i = 2;
+      while (arr.some(t => String(t.name || '').trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
+        name = (base + '（' + (i++) + '）').slice(0, 20);
+      }
+      toast(`已有同名模板，已自动改名为「${name}」`);
+      same = null;
+    }
+  }
+  const at = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  if (same) {
+    same.fromClass = d.fromClass;
+    same.at = at;
+    same.groups = d.groups;
+  } else {
+    const maxId = Math.max(0, ...arr.map(t => t.id || 0));
+    arr.push({ id: maxId + 1, name, fromClass: d.fromClass, at, groups: d.groups });
+  }
   groupTplWrite(arr);
   window.__gtPending = null;
   closeFloat();
   renderContent();
-  toast(`模板「${name}」已保存`);
+  toast(same ? `模板「${name}」已覆盖更新` : `模板「${name}」已保存`);
 }
 window.doSaveGroupTemplate = doSaveGroupTemplate;
 
@@ -20894,22 +21090,71 @@ function bindPlaceholder() {
       // 起点终点相同视为点击：单选该座位
       const cls = curSeatClass();
       const seats = dbT('seats').filter(x => x.class_id === cls);
-      let pickedAny = false;
+      const groups = (dbT('groups') || []).filter(g => Number(g.class_id) === Number(cls));
+      const skipped = [];
+      let pickedAny = false, removedAny = false;
+      const removedIds = [];
+      /* 2026-11-29 牛哥：已在小组里的学生不该再被框选（原来能框上，只是底部黄字提示，
+         弹窗一开就被挡住）。这里在源头跳过；要调整分组请去「分组」页先移出原组。
+         另外：点到已选座位 = 取消选中（原来再点没反应，空座位选错了删不掉）。 */
+      const addBoxSeat = x => {
+        if (!x) return;
+        if (state.boxSel.some(id => Number(id) === Number(x.id))) {
+          state.boxSel = state.boxSel.filter(id => Number(id) !== Number(x.id));
+          removedAny = true; removedIds.push(x.id);
+          return;
+        }
+        const g = groups.find(y => (y.seat_ids || []).some(raw => Number(raw) === Number(x.id)));
+        if (g) {
+          const st = x.student_id != null
+            ? dbT('students').find(s => Number(s.id) === Number(x.student_id)) : null;
+          skipped.push(st ? `${st.name}（${g.name}）` : `空座位（${g.name}）`);
+          return;
+        }
+        state.boxSel.push(x.id); pickedAny = true;
+      };
       if (a && b && (a.row !== b.row || a.col !== b.col)) {
-        seats.filter(x => seatInBox(x, a, b))
-          .forEach(x => { if (!state.boxSel.includes(x.id)) { state.boxSel.push(x.id); pickedAny = true; } });
+        seats.filter(x => seatInBox(x, a, b)).forEach(addBoxSeat);
       } else if (a) {
         const hitSeat = seats.find(x => x.row === a.row && x.col === a.col);
-        if (hitSeat && !state.boxSel.includes(hitSeat.id)) { state.boxSel.push(hitSeat.id); pickedAny = true; }
+        addBoxSeat(hitSeat);
       }
+      if (skipped.length) {
+        /* 2026-11-29 牛哥：跳过的学生要在「设置小组」弹窗里明确提示，
+           不能只靠一闪而过的 toast。累积去重，清空选择/退出框选/确认分组时归零。 */
+        state.boxSkipped = Array.from(new Set((state.boxSkipped || []).concat(skipped)));
+        toast(`已跳过 ${skipped.length} 个已有小组的座位：${skipped.slice(0, 4).join('、')}` +
+              `${skipped.length > 4 ? '…' : ''}。要调整请到「分组」页先移出原组。`);
+      }
+      if (pickedAny) state.boxAssignVal = '';   // 新一批选择，重新选分组方式
       state.dragRect = null;
+      if (removedAny && !pickedAny) {
+        /* 只是取消选中（点已选座位/空座位）→ 局部改标记，不整页重绘、不弹窗 */
+        removedIds.forEach(id => seatBoxLiteSet(id, false));
+        refreshBoxChromeLite();
+        return 'removed';
+      }
       renderContent();
       return true;   // 完成了一次真实的框选手势（是否新增选中看 pickedAny）
     };
     /* 选区变化时，如果还没弹过窗就自动弹出组别设置对话框。
        只在「真的拖完一次框选」后才弹：点「退出框选」等按钮的 pointerup
        也会冒泡到 content，以前无条件弹窗 → 已退出框选还会弹「创建新组」。 */
-    content.addEventListener('pointerup', e => { if (endDrag(e)) autoAskGroup(); });
+    /* 2026-11-29 牛哥定版：框选结束自动弹「设置小组」——不用滚到座位表
+       底部找工具条。弹窗已精简（无重复「新建」按钮）+ 靠上放不挡座位，
+       底部工具条保留作为「继续框选」后的备用入口。
+       只在真完成一次框选手势且确实选中了座位时弹；点按钮的 pointerup
+       不会触发（endDrag 返回 false），已有弹窗时不叠加。 */
+    content.addEventListener('pointerup', e => {
+      const res = endDrag(e);
+      if (!res || res === 'removed') return;   // 取消选中不再触发自动弹窗
+      if (!state.boxActive || state.route !== 'seats') return;
+      if (!state.boxSel.length || document.querySelector('.modal-ov')) return;
+      setTimeout(() => {
+        if (state.boxActive && state.route === 'seats' && state.boxSel.length &&
+            !document.querySelector('.modal-ov')) openGroupDialog();
+      }, 120);
+    });
     content.addEventListener('pointercancel', endDrag);
     content.addEventListener('mouseleave', endDrag);
   }
@@ -21123,6 +21368,7 @@ function saveGroupName(id) {
   dbSet('groups', dbT('groups') || []);
   closeFloat();
   renderContent();
+  syncGroupViews();
   toast(`已改名为「${v}」`);
 }
 window.saveGroupName = saveGroupName;
@@ -22296,9 +22542,58 @@ function ttShift(n) {
 window.ttShift = ttShift;
 
 /** 节次设置弹框：一次改名称 + 起止时间 */
+let _pdEndTouched = false;   // 本轮弹窗里老师是否手动改过结束时间
+function autoPeriodEnd() {
+  if (_pdEndTouched) return;                       // 手动填过就尊重自定义
+  const s = (document.getElementById('pdStart') || {}).value || '';
+  const e = document.getElementById('pdEnd');
+  if (!e || !/^\d{1,2}:\d{2}$/.test(s)) return;
+  e.value = toHM(toMin(s) + (Number(ttCfg.duration) || 45));
+}
+window.autoPeriodEnd = autoPeriodEnd;
+function markPeriodEndCustom() { _pdEndTouched = true; }
+window.markPeriodEndCustom = markPeriodEndCustom;
+
+/** 目标节次改时间后，后面所有节次自动顺延（保留各自时长），避免和前面撞时间。
+    只往后推、不往前拉；已排好的课间用 ttCfg.gap 兜底。返回要改的行。 */
+function periodCascadePlan(targetId, newSt, newEn) {
+  const all = dbT('periods') || [];
+  const target = all.find(x => Number(x.id) === Number(targetId));
+  if (!target || !newSt || !newEn) return [];
+  const targetSeq = Number(target.seq) || 0;
+  const gap = Math.max(0, Number(ttCfg.gap) || 0);
+  const plan = [];
+  [0, 1, 2, 3, 4, 5, 6].forEach(day => {
+    const rows = all.filter(p => Number(p.day_of_week) === day)
+      .sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
+    let prevEnd = null;
+    rows.forEach(p => {
+      const isTarget = Number(p.seq) === targetSeq;
+      let s = isTarget ? newSt : String(p.start_time || '').slice(0, 5);
+      let e = isTarget ? newEn : String(p.end_time || '').slice(0, 5);
+      if (prevEnd != null && s && e) {
+        const need = prevEnd + gap;
+        if (toMin(s) < need) {
+          const delta = need - toMin(s);
+          s = toHM(toMin(s) + delta);
+          e = toHM(toMin(e) + delta);
+          /* 只顺延目标节次「之后」的节次；前面的节次按老师原来排的不动 */
+          if (!isTarget && Number(p.seq) > targetSeq) {
+            plan.push({ id: p.id, start_time: s, end_time: e });
+          }
+        }
+      }
+      if (s && e && toMin(e) > toMin(s)) prevEnd = toMin(e);
+    });
+  });
+  return plan;
+}
+window.periodCascadePlan = periodCascadePlan;
+
 function openPeriodDialog(id) {
   const p = (dbT('periods') || []).find(x => Number(x.id) === Number(id));
   if (!p) return toast('这一节不存在');
+  _pdEndTouched = false;
   showFloat('节次设置', `
     <div style="width:100%;max-width:380px">
       <div class="hwp-row">
@@ -22309,13 +22604,14 @@ function openPeriodDialog(id) {
       <div class="hwp-row">
         <label class="hwp-lbl" for="pdStart">开始</label>
         <input id="pdStart" type="time" class="fl-inp"
-          value="${esc(p.start_time || '')}">
+          value="${esc(p.start_time || '')}" oninput="autoPeriodEnd()">
       </div>
       <div class="hwp-row">
         <label class="hwp-lbl" for="pdEnd">结束</label>
         <input id="pdEnd" type="time" class="fl-inp"
-          value="${esc(p.end_time || '')}">
+          value="${esc(p.end_time || '')}" oninput="markPeriodEndCustom()">
       </div>
+      <div class="imp-tip">改「开始」会自动按每节时长（${Number(ttCfg.duration) || 45} 分钟）填结束，也可以手动改；<b>后面的节次会自动顺延</b>，不会和前面的撞时间。</div>
       <div class="imp-tip">时间决定这节课归到「上午 / 下午 / 晚上」，改完课表的分隔带会自动重排。</div>
       <div class="hwp-acts">
         <button class="btn btn-primary" type="button"
@@ -22342,8 +22638,11 @@ async function savePeriodDialog(id) {
     toast('下课时间要晚于上课时间（现在是 ' + nSt + ' → ' + nEn + '）');
     return;
   }
-  /* ② 与前后节次的时间重叠 —— 有任何重叠先弹确认 */
-  const clashes = periodClashes(p.id, nSt, nEn, p.day_of_week);
+  /* ② 后面的节次会自动顺延，只有「撞到前面的节次」才需要老师确认；
+     自动填的结束时间 + 顺延方案在这里算好，取消时一个字段都不改。 */
+  const plan = periodCascadePlan(p.id, nSt, nEn);
+  const clashes = periodClashes(p.id, nSt, nEn, p.day_of_week)
+    .filter(c => Number(c.seq) < Number(p.seq));
   let ok = true;
   if (clashes.length) {
     /* 弹框期间让课表上相关几行闪一下，把「提示」和「哪几节撞了」对上号 */
@@ -22385,13 +22684,24 @@ async function savePeriodDialog(id) {
       x.updated_at = _ts;
     }
   });
+  /* 顺延后面的节次：只改时间，节次名/科目/排课都不动 */
+  const shifted = new Set();
+  plan.forEach(ch => {
+    const row = dbT('periods').find(x => Number(x.id) === Number(ch.id));
+    if (!row) return;
+    row.start_time = ch.start_time;
+    row.end_time = ch.end_time;
+    row.updated_at = _ts;
+    shifted.add(Number(row.seq));
+  });
   dbSet('periods', dbT('periods'));   // 落盘 + 立刻同步到服务端
   pushPeriodsToServer(dbT('periods')); // 直写服务端，签到判定不再用旧时间
   closeFloat();
   renderContent();
-  toast(clashes.length
-    ? '节次已更新。⚠ 课表上已标出 ' + clashes.length + ' 处时间重叠'
-    : '节次已更新');
+  let msg = '节次已更新';
+  if (shifted.size) msg += `，后面 ${shifted.size} 节已自动顺延`;
+  if (clashes.length) msg += `。⚠ 与前面 ${clashes.length} 节重叠，课表上已标出`;
+  toast(msg);
 }
 window.savePeriodDialog = savePeriodDialog;
 
@@ -25045,8 +25355,11 @@ function refreshSeatAttendanceUI() {
   const seq = attPeriod();
   const cks = attStatsOf(cls, d, seq);
   const cfgOn = !window.CHECKIN_CFG || window.CHECKIN_CFG.enabled !== false;
-  const ckShow = !!state.ckFilter || (cfgOn && Number(seq) > 0) ||
-    (cks.checked + cks.late + cks.sick + cks.personal + cks.absent + cks.other) > 0;
+  /* 2026-11-29：老师点「签到已关」= 这节课完全不看考勤。
+     关签到后一律不显示考勤灰块/「未」角标，连之前挂着的筛选标签也不认
+     （牛哥连着两次截图：关了还灰，就是因为「未签到」筛选没清）。 */
+  const ckShow = cfgOn && (!!state.ckFilter || Number(seq) > 0 ||
+    (cks.checked + cks.late + cks.sick + cks.personal + cks.absent + cks.other) > 0);
   grid.querySelectorAll('.seat[data-student]').forEach(function (el) {
     const sid = el.dataset.student;
     if (!sid) return;
@@ -25060,7 +25373,11 @@ function refreshSeatAttendanceUI() {
       else if (st === 'sick' || st === 'personal') el.classList.add('ck-leave');
     }
     let mk = el.querySelector('.mk-att');
-    if (!mk && ckShow) {
+    if (!ckShow) {
+      if (mk) mk.remove();   // 关签到后把残留的「未 / 到」角标一起清掉
+      return;
+    }
+    if (!mk) {
       const box = el.querySelector('.seat-marks') || el;
       mk = document.createElement('span');
       box.appendChild(mk);
@@ -25074,6 +25391,36 @@ function refreshSeatAttendanceUI() {
   });
 }
 window.refreshSeatAttendanceUI = refreshSeatAttendanceUI;
+
+/** 2026-11-29：学生签到经 SSE 推送时，座位页只做局部刷新，不整页 renderContent。
+    整页重绘会滚动跳动、冲掉正在填的面板、闪烁（牛哥反馈很影响体验）。
+    只更新：座位卡考勤状态 + 顶部考勤统计条（attBoard）。返回 true 表示已处理。 */
+function seatAttendanceLiteRefresh() {
+  if (state.route !== 'seats') return false;
+  const grid = document.querySelector('.seat-grid');
+  if (!grid) return false;                  // 座位表还没渲染出来 → 交回整页渲染
+  try {
+    refreshSeatAttendanceUI();              // 座位卡状态 / 角标（已是局部 DOM 操作）
+    /* 顶部考勤统计条：数字/「未签到名单」会随签到变化，重建它即可。
+       用 attBoardHtml 保持和整页同一口径（筛选、班级、节次都读 state）。 */
+    const cls = curSeatClass();
+    const board = document.querySelector('.ck-board');
+    if (board && typeof attBoardHtml === 'function') {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = attBoardHtml(cls, state.seatDate || state.appDate || today());
+      const fresh = wrap.firstElementChild;
+      if (fresh) {
+        /* 签到设置面板若正展开，保留展开状态，别被重建收起来 */
+        const oldCfg = board.querySelector('#seatCkCfgBox');
+        const newCfg = fresh.querySelector('#seatCkCfgBox');
+        if (oldCfg && newCfg && !oldCfg.hidden) newCfg.hidden = false;
+        board.replaceWith(fresh);
+      }
+    }
+  } catch (e) { return false; }             // 任何异常都退回整页渲染，宁可多刷不能漏刷
+  return true;
+}
+window.seatAttendanceLiteRefresh = seatAttendanceLiteRefresh;
 
 function attBoardHtml(cls, date) {
   let seq = attPeriod();
@@ -25163,6 +25510,9 @@ function toggleSeatCheckinCfg() {
 window.toggleSeatCheckinCfg = toggleSeatCheckinCfg;
 function toggleCheckinEnabled() {
   const on = !window.CHECKIN_CFG || window.CHECKIN_CFG.enabled !== false;
+  /* 关签到时一并清掉遗留的考勤筛选：否则「未签到」标签还亮着，
+     座位继续灰（2026-11-29 牛哥连着两次截图），用户以为没关掉。 */
+  if (on) state.ckFilter = '';
   checkinCfgPost({ enabled: !on });
 }
 window.toggleCheckinEnabled = toggleCheckinEnabled;
@@ -25414,12 +25764,31 @@ function closeStudentPanel() {
 }
 window.closeStudentPanel = closeStudentPanel;
 
-/** 执行排座 */
-function doAutoArrange() {
+/** 执行排座（2026-11-29：行列不够时先提示，不再静默丢弃多余学生） */
+async function doAutoArrange() {
+  const cls = curSeatClass();
+  const stuN = (dbT('students') || []).filter(s => s.class_id === cls).length;
+  /* 可用格子数 = 行数 × 列数（排座范围已固定为整表） */
+  const cap = Math.max(1, Number(state.seatRows) || 1) * Math.max(1, Number(state.seatCols) || 1);
+  if (stuN > cap) {
+    const over = stuN - cap;
+    const ok = await uiConfirm(
+      `本班有 <b>${stuN}</b> 名学生，但当前座位只有 <b>${state.seatRows} 行 × ${state.seatCols} 列 = ${cap}</b> 个位置，` +
+      `还差 <b style="color:var(--status-error)">${over}</b> 个。<br><br>` +
+      `继续排座会有 ${over} 名学生没有座位（<b>学生不会被删除</b>，只是暂不排入）。` +
+      `建议先把行数或列数加大到能容纳 ${stuN} 人。<br><br>要按当前行列继续排吗？`,
+      { title: '座位数量不够', okText: '仍要排座', cancelText: '去改行列', danger: false });
+    if (!ok) {
+      /* 取消 → 打开排座设置让用户改行列，座位一个都不动 */
+      if (typeof openSeatSetup === 'function') openSeatSetup();
+      return;
+    }
+  }
   const r = DEMO_RENDER.autoArrange();
   /* 收起设置面板：以前点完还开着，正好盖住刚排好的座位，用户以为没生效 */
   state.showSeatSetup = false;
-  toast(`已排座 ${r.placed} 人${r.empty ? `，${r.empty} 个空位` : ''}`);
+  toast(`已排座 ${r.placed} 人${r.empty ? `，${r.empty} 个空位` : ''}` +
+        (stuN > r.placed ? `，${stuN - r.placed} 人未排入（座位不够）` : ''));
   renderContent();
 }
 window.doAutoArrange = doAutoArrange;
@@ -25594,6 +25963,17 @@ function setSeatCfg(k, v) {
   if (k === 'seatCols') {
     state.seatFromCol = 1;
     state.seatToCol = Math.max(1, Number(state.seatCols) || 1);
+  }
+  /* 2026-11-29：行列数改小到装不下本班学生时，立刻提示（排座时还会再确认一次）。
+     只提醒不拦截——老师可能先调行列再补学生，或故意留空位。 */
+  if (k === 'seatRows' || k === 'seatCols') {
+    const _cls = curSeatClass();
+    const _stuN = (dbT('students') || []).filter(s => s.class_id === _cls).length;
+    const _cap = Math.max(1, Number(state.seatRows) || 1) * Math.max(1, Number(state.seatCols) || 1);
+    if (_stuN > _cap) {
+      toast(`⚠️ ${state.seatRows}行×${state.seatCols}列只有 ${_cap} 个位置，本班 ${_stuN} 人，` +
+            `还有 ${_stuN - _cap} 人没座位。排座时会再确认一次。`);
+    }
   }
   seatCfgSave();            // 改完立刻存，刷新不丢（2026-10-19 牛哥反馈：7行8列刷新后恢复默认）
   /* 排布相关配置变了，立刻按新规则重排，用户马上看到效果——
@@ -25985,7 +26365,8 @@ const SEAT_TPL_SHARED = ['seatOrder','seatStart','snakeDir','seatSortBy',
   'seatRowHeights','seatColWidths'];
 
 function seatTplList() {
-  return (dbT('seat_tpl') || []).slice().sort((a,b) =>
+  /* 2026-11-29：同名只显示一条（历史重复数据也在这里兜住） */
+  return dedupeTplByName(dbT('seat_tpl') || []).sort((a,b) =>
     (Number(a.sort_order)||0) - (Number(b.sort_order)||0));
 }
 function seatTplCapture() {
@@ -25993,28 +26374,43 @@ function seatTplCapture() {
   SEAT_CFG_KEYS.forEach(k => { o[k] = state[k]; });
   return o;
 }
-async function seatTplSave() {
+async function seatTplSave(selId) {
   const sideCn = ({top:'上',bottom:'下',left:'左',right:'右'})[state.stageSide] || '上';
   const def = `${state.seatRows}行${state.seatCols}列 · 讲台在${sideCn}`;
   const name = await uiPrompt('给这个版式起个名字（之后可一键套用）：', { title: '保存版式', value: def });
   if (name === null) return;
-  const nm = String(name).trim();
+  let nm = String(name).trim();
   if (!nm) return toast('名字不能为空');
-  const list = dbT('seat_tpl');
-  const maxId = list.reduce((m,t) => Math.max(m, Number(t.id)||0), 0);
-  list.push({
-    id: maxId + 1,
-    name: nm,
-    cfg: JSON.stringify(seatTplCapture()),
-    sort_order: list.length,
-    updated_at: new Date().toISOString(),
-  });
+  /* 2026-11-29：同名不再新增一条 —— 覆盖旧模板，或自动改成「名字（2）」。 */
+  const list = dedupeTplByName(dbT('seat_tpl') || []);
+  let same = list.find(t => String(t.name || '').trim().toLocaleLowerCase() === nm.toLocaleLowerCase());
+  if (same) {
+    if (!(await uiConfirm(`已有同名排座模板「${nm}」，要覆盖原来的吗？`,
+      { title: '同名模板', okText: '覆盖原模板', cancelText: '自动改名', danger: false }))) {
+      const base = nm;
+      let i = 2;
+      while (list.some(t => String(t.name || '').trim().toLocaleLowerCase() === nm.toLocaleLowerCase())) {
+        nm = base + '（' + (i++) + '）';
+      }
+      toast(`已有同名模板，已自动改名为「${nm}」`);
+      same = null;
+    }
+  }
+  const cfg = JSON.stringify(seatTplCapture());
+  const now = new Date().toISOString();
+  if (same) {
+    same.cfg = cfg;
+    same.updated_at = now;
+  } else {
+    const maxId = list.reduce((m,t) => Math.max(m, Number(t.id)||0), 0);
+    list.push({ id: maxId + 1, name: nm, cfg, sort_order: list.length, updated_at: now });
+  }
   dbSet('seat_tpl', list);
-  toast('模板已保存（存在本机）');
+  toast(`模板「${nm}」${same ? '已覆盖更新' : '已保存'}（含行列数/排布/讲台方位，可一键套用到新班级；随数据同步上云）`);
   renderContent();
 }
-function seatTplApply(all) {
-  const sel = document.getElementById('seatTplSel');
+function seatTplApply(all, selId) {
+  const sel = document.getElementById(selId || 'seatTplSel');
   const id = sel ? Number(sel.value) : 0;
   const t = seatTplList().find(x => Number(x.id) === id);
   if (!t) return toast('请先选择一个模板');
@@ -26053,11 +26449,18 @@ function seatTplApply(all) {
       if (cfg[k] !== undefined && cfg[k] !== null && cfg[k] !== '') state[k] = cfg[k];
     });
     seatCfgSave();
-    toast('已套用模板到当前班级');
+    /* 2026-11-29：套用模板后立刻按新规则重排，才是真正「一键排座」；
+       容量不够时 autoArrange 内部不丢学生，这里给出提示。 */
+    let placed = 0;
+    try { placed = (DEMO_RENDER.autoArrange() || {}).placed || 0; } catch (e) {}
+    const _cls = curSeatClass();
+    const _stuN = (dbT('students') || []).filter(s => s.class_id === _cls).length;
+    toast(`已套用模板并重排 ${placed} 人` +
+          (placed < _stuN ? `，${_stuN - placed} 人未排入（行列不够，请加大行列数）` : ''));
   }
   renderContent();
 }
-function seatTplApplyAll() { seatTplApply(true); }
+function seatTplApplyAll(selId) { seatTplApply(true, selId); }
 async function seatTplDel() {
   const sel = document.getElementById('seatTplSel');
   const id = sel ? Number(sel.value) : 0;
@@ -26080,7 +26483,7 @@ window.seatTplDel = seatTplDel;
    ============================================================ */
 function toggleBoxMode() {
   state.boxActive = !state.boxActive;
-  if (!state.boxActive) { state.boxSel = []; state.boxStart = null; }
+  if (!state.boxActive) { state.boxSel = []; state.boxSkipped = []; state.boxStart = null; }
   /* 框选分组与拖动排座互斥，避免两种拖法抢同一批事件 */
   if (state.boxActive) state.manualSeatMode = false;
   state.seatMode = state.boxActive ? 'box'
@@ -26094,7 +26497,7 @@ window.toggleBoxMode = toggleBoxMode;
 function startManualSeatMode() {
   const okBtn = document.querySelector('.modal-ov .ui-ok');
   if (okBtn) okBtn.click();                 /* 先关掉排座设置弹窗 */
-  if (state.boxActive) { state.boxActive = false; state.boxSel = []; state.boxStart = null; }
+  if (state.boxActive) { state.boxActive = false; state.boxSel = []; state.boxSkipped = []; state.boxStart = null; }
   state.manualSeatMode = true;
   state.seatMode = 'manual';
   renderContent();
@@ -26109,7 +26512,7 @@ window.startManualSeatMode = startManualSeatMode;
 function toggleManualSeatMode() {
   state.manualSeatMode = !state.manualSeatMode;
   if (state.manualSeatMode) {
-    if (state.boxActive) { state.boxActive = false; state.boxSel = []; state.boxStart = null; }
+    if (state.boxActive) { state.boxActive = false; state.boxSel = []; state.boxSkipped = []; state.boxStart = null; }
     state.seatMode = 'manual';
   } else state.seatMode = '';
   renderContent();
@@ -26119,6 +26522,7 @@ window.toggleManualSeatMode = toggleManualSeatMode;
 
 function clearBoxSel() {
   state.boxSel = [];
+  state.boxSkipped = [];
   renderContent();
 }
 window.clearBoxSel = clearBoxSel;
@@ -26155,7 +26559,7 @@ function finishBoxSeats(name) {
     locked: false
   });
   const n = picked.length;
-  state.boxSel = []; state.boxActive = false; state.seatMode = '';
+  state.boxSel = []; state.boxSkipped = []; state.boxActive = false; state.seatMode = '';
   toast(`已把 ${n} 个座位划为「${gname}」`);
   renderContent();
 }
@@ -26702,20 +27106,21 @@ function applyRolesToAllGroups(srcGid) {
 }
 window.applyRolesToAllGroups = applyRolesToAllGroups;
 
-/** 选好座位后自动弹出组别设置对话框。
-    每次框选都弹，不做"一轮只弹一次"的限制——
-    之前用 _askedThisRound 卡住，导致第二次框选就没反应了。 */
-function autoAskGroup() {
-  if (!state.boxActive) return;
-  if (state.route !== 'seats') return;   // 双保险：只在座位表页弹（换页时框选已强制退出）
-  if (state.boxSel.length === 0) return;
-  // 弹窗已经开着就别叠加，等用户自己关
-  if (document.querySelector('.modal-ov')) return;
-  setTimeout(() => {
-    if (!document.querySelector('.modal-ov')) openGroupDialog();
-  }, 120);
+/** 小组选择列表（弹窗内 / 局部刷新共用）：一行一个组 + ✎ 编辑按钮。
+    编辑走 editGroupFromBar —— 和底部工具条是同一个函数，改完全局同步。 */
+function groupOptionsHtml(groups) {
+  return (groups || []).map(g => `
+    <div class="mo-row">
+      <button class="mo" data-gid="${g.id}" onclick="pickMo('add',${g.id})">
+        <span class="mo-dot" style="background:var(--brand-primary)"></span>
+        <b>加入「${esc(g.name)}」</b>
+        <span>现有 ${(g.seat_ids || []).length} 人 · 再点一次取消</span>
+      </button>
+      <button class="mo-edit" type="button" title="编辑小组「${esc(g.name)}」"
+        onclick="editGroupFromBar(${g.id})">✎</button>
+    </div>`).join('');
 }
-window.autoAskGroup = autoAskGroup;
+window.groupOptionsHtml = groupOptionsHtml;
 
 /** 组别设置对话框：列出已选成员 + 选组/填组名 */
 function createEmptyGroup() {
@@ -26745,6 +27150,27 @@ window.createEmptyGroup = createEmptyGroup;
 function openGroupDialog() {
   const cls = curSeatClass();
   const seats = dbT('seats').filter(s => s.class_id === cls);
+  const groups = dbT('groups').filter(g => g.class_id === cls);
+  /* 兜底：老选择或其它入口可能带进已在小组的学生，弹窗前统一剔除并明确反馈，
+     免得底部黄字提示被弹窗挡住（2026-11-29 牛哥截图）。
+     弹窗有两个入口：座位框选结束自动弹 / 分组页「新建小组」，限于 seats 页做剔除。 */
+  if (state.route === 'seats') {
+    const kept = [], skipped = [];
+    (state.boxSel || []).forEach(sid => {
+      const seat = seats.find(s => Number(s.id) === Number(sid));
+      const g = seat && groups.find(y => (y.seat_ids || []).some(raw => Number(raw) === Number(sid)));
+      if (!g) { kept.push(sid); return; }
+      const st = seat && seat.student_id != null
+        ? dbT('students').find(x => Number(x.id) === Number(seat.student_id)) : null;
+      skipped.push(st ? `${st.name}（${g.name}）` : `空座位（${g.name}）`);
+    });
+    if (skipped.length) {
+      state.boxSel = kept;
+      toast(`已忽略 ${skipped.length} 名已在小组的学生：${skipped.slice(0, 4).join('、')}` +
+            `${skipped.length > 4 ? '…' : ''}。要调整请到「分组」页先移出原组。`);
+      if (!kept.length) { closeGroupDialog(); renderContent(); return; }
+    }
+  }
   const picked = seats.filter(s => state.boxSel.includes(s.id));
   /* 这里原来直接 `if (!picked.length) return;` —— 在分组页点「新建小组」时
      没有框选，按钮就"点了没反应"。去掉这个早退，交给下面的分支处理。 */
@@ -26771,16 +27197,15 @@ function openGroupDialog() {
       </div>`);
     return;
   }
-  const groups = dbT('groups').filter(g => g.class_id === cls);
-
   const ov = document.createElement('div');
-  ov.className = 'modal-ov';
+  ov.className = 'modal-ov group-modal-ov';
   ov.innerHTML = `
   <div class="modal">
     <div class="modal-head">
       <div>
-        <div class="modal-title">设置小组</div>
+        <div class="modal-title">⠿ 设置小组</div>
         <div class="modal-sub">已选 ${picked.length} 个座位 · ${members.length} 名学生</div>
+        <div class="gm-drag-tip">按住标题栏可拖动窗口，方便对照座位查看学生</div>
       </div>
       <button class="icon-btn" style="padding:3px 9px;font-size:12px"
         onclick="closeGroupDialog()">✕</button>
@@ -26795,53 +27220,125 @@ function openGroupDialog() {
             <i class="bb-x" title="把该学生移出所在小组" onclick="removeFromBox(${m.id})">×</i></span>`).join('')
           : '<span class="bb-tip">这些座位暂时没有学生</span>'}
       </div>
+      ${(state.boxSkipped && state.boxSkipped.length) ? `
+        <div class="imp-tip warn-tip" style="margin:8px 0 0;line-height:1.6">
+          ⚠ 本次框选跳过了 ${state.boxSkipped.length} 名<b>已在其他小组</b>的学生：<br>
+          <span style="display:inline-block;margin-top:3px">${state.boxSkipped.map(x => esc(x)).join('、')}</span><br>
+          他们没有被选进来；要调整原分组，请先到「分组」页把学生移出原组。
+        </div>` : `
+        <div class="imp-tip warn-tip" style="margin:8px 0 0">
+          已在其他小组的学生不会被框选；要调整原分组，请先到「分组」页把他移出。
+        </div>`}
     </div>
 
     <div class="modal-sec">
-      <div class="modal-lb">怎么分</div>
-      <!-- 2.1.20：新组名称输入框放在所有小组选项上面，老师一眼能看到。 -->
+      <div class="modal-lb" style="display:flex;align-items:center;gap:8px">
+        <span>新建小组</span>
+        <button id="moBack" class="btn" type="button" style="display:none;width:auto;padding:2px 8px;font-size:10.5px"
+          onclick="pickMo('new')">↩ 改回新建</button>
+      </div>
+      <!-- 2026-11-29：去掉原来「新建一个组」那一行 —— 它和下面的名字输入框是同一件事。
+           填名字后直接点右下角「确认新建」即可；选了现有组则忽略这个名字。 -->
       <div id="moNameSec" style="margin-bottom:10px">
-        <input id="moName" class="mo-input" placeholder="新组名称：如 英语角 / 第7组"
-          onkeydown="if(event.key==='Enter')confirmGroup()">
+        <input id="moName" class="mo-input" placeholder="新组名称：如 英语角 / 第7组（不填自动用第N组）"
+          oninput="syncConfirmLabel()" onkeydown="if(event.key==='Enter')confirmGroup()">
+        <div class="imp-tip" style="margin:5px 0 0">填好名字直接点右下角「确认新建」；要并入现有组，就点下面那一行。</div>
       </div>
       <div class="modal-opts">
-        <button class="mo" id="moNew" onclick="pickMo('new')">
-          ${icon('plus',16)}
-          <b>新建一个组</b>
-          <span>用上面的名字建组</span>
-        </button>
-        ${groups.map(g=>`
-          <button class="mo" onclick="pickMo('add',${g.id})">
-            <span class="mo-dot" style="background:var(--brand-primary)"></span>
-            <b>加入「${esc(g.name)}」</b>
-            <span>现有 ${(g.seat_ids||[]).length} 人</span>
-          </button>`).join('')}
+        ${groupOptionsHtml(groups)}
       </div>
     </div>
 
     <div class="modal-acts">
       <button class="btn" style="width:auto;padding:7px 16px;font-size:12.5px"
         onclick="continueBox()">继续框选</button>
-      <button class="btn btn-primary" style="width:auto;padding:7px 22px;font-size:12.5px"
-        onclick="confirmGroup()">确认分组</button>
+      <button id="moConfirm" class="btn btn-primary" style="width:auto;padding:7px 22px;font-size:12.5px"
+        onclick="confirmGroup()">确认新建</button>
     </div>
   </div>`;
   ov.onclick = e => { if (e.target === ov) closeGroupDialog(); };
   document.body.appendChild(ov);
   _modalGroup = ov;
-  document.getElementById('moName')?.focus();
+  makeGroupDialogDraggable(ov);
   state._mo = 'new';
+  state._moGid = null;
+  pickMo('new');
+  document.getElementById('moName')?.focus();
 }
 window.openGroupDialog = openGroupDialog;
 
+/** 2026-11-29：小组设置弹窗拖动 —— 按住标题栏平移整个弹窗。
+    用 position:relative + left/top 偏移，不碰 transform（弹窗入场动画占用了它）。
+    位置在连续编辑（点成员 × 会关弹窗再打开）期间保留，重开时若跑出屏幕则自动归位。 */
+let _groupModalOffset = { x: 0, y: 0 };
+function makeGroupDialogDraggable(ov) {
+  const modal = ov.querySelector('.modal');
+  const head = ov.querySelector('.modal-head');
+  if (!modal || !head) return;
+  const apply = () => {
+    modal.style.position = 'relative';
+    modal.style.left = _groupModalOffset.x + 'px';
+    modal.style.top = _groupModalOffset.y + 'px';
+  };
+  apply();
+  const r0 = modal.getBoundingClientRect();
+  if (r0.left < 8 || r0.top < 8 || r0.right > window.innerWidth - 8 ||
+      r0.bottom > window.innerHeight - 8) {
+    _groupModalOffset = { x: 0, y: 0 };
+    apply();
+  }
+  head.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;         // ✕ 按钮照常关闭
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const r = modal.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const ox = _groupModalOffset.x, oy = _groupModalOffset.y;
+    const baseLeft = r.left - ox, baseTop = r.top - oy;
+    const baseRight = r.right - ox, baseBottom = r.bottom - oy;
+    try { head.setPointerCapture(e.pointerId); } catch (_) {}
+    const onMove = ev => {
+      let dx = ox + (ev.clientX - sx);
+      let dy = oy + (ev.clientY - sy);
+      /* 限制在视口内，拖不出屏幕 */
+      dx = Math.max(8 - baseLeft, Math.min(window.innerWidth - 8 - baseRight, dx));
+      dy = Math.max(8 - baseTop, Math.min(window.innerHeight - 8 - baseBottom, dy));
+      _groupModalOffset = { x: dx, y: dy };
+      apply();
+    };
+    const onUp = ev => {
+      head.removeEventListener('pointermove', onMove);
+      head.removeEventListener('pointerup', onUp);
+      head.removeEventListener('pointercancel', onUp);
+      try { head.releasePointerCapture(ev.pointerId); } catch (_) {}
+    };
+    head.addEventListener('pointermove', onMove);
+    head.addEventListener('pointerup', onUp);
+    head.addEventListener('pointercancel', onUp);
+    e.preventDefault();
+  });
+}
+
+/** 弹窗底部按钮文案跟着模式走，避免「新建一个组」和「确认分组」两处像重复功能 */
+function syncConfirmLabel() {
+  const btn = document.getElementById('moConfirm');
+  if (!btn) return;
+  btn.textContent = (state._mo || 'new') === 'new' ? '确认新建' : '确认加入';
+}
+window.syncConfirmLabel = syncConfirmLabel;
+
 function pickMo(kind, gid) {
-  state._mo = kind; state._moGid = gid;
+  /* 再点一次已选中的组 = 取消加入，回到「新建组」模式 */
+  if (kind === 'add' && state._mo === 'add' && state._moGid === Number(gid)) kind = 'new';
+  state._mo = kind;
+  state._moGid = kind === 'add' ? Number(gid) : null;
   $$('.mo').forEach(b => b.classList.remove('on'));
-  const btn = kind === 'new' ? document.getElementById('moNew')
-                             : $$('.mo').find(b => b.onclick &&
-                                 b.onclick.toString().includes(String(gid)));
-  if (btn) btn.classList.add('on');
-  /* 名称框常驻在小组列表上方，选「新建」时只聚焦，不再隐藏/显示造成跳动 */
+  if (kind === 'add') {
+    const btn = $$('.mo').find(b => Number(b.getAttribute('data-gid')) === Number(gid));
+    if (btn) btn.classList.add('on');
+  }
+  const back = document.getElementById('moBack');
+  if (back) back.style.display = kind === 'add' ? 'inline-block' : 'none';
+  syncConfirmLabel();
   if (kind === 'new') setTimeout(() => document.getElementById('moName')?.focus(), 40);
 }
 window.pickMo = pickMo;
@@ -26866,7 +27363,7 @@ function confirmGroup() {
        以前直接放行，座位表上出现两个同名组，点名/展示都对不上。 */
     if (groupNameExists(curSeatClass(), val)) {
       if (nameI) { nameI.focus(); nameI.select(); }
-      uiAlert(`小组名称「${val || '(未命名)'}」已经存在。\n\n换个名字，或改选上方「加入『${val}』」把学生并入现有小组。`,
+      uiAlert(`小组名称「${val || '(未命名)'}」已经存在。\n\n换个名字，或改选下方「加入『${val}』」把学生并入现有小组。`,
         { title: '小组名称重复' });
       return;
     }
@@ -26902,6 +27399,113 @@ function closeGroupDialog() {
 }
 window.closeGroupDialog = closeGroupDialog;
 
+/** 2026-11-29：弹窗开着时点成员 ×，只更新弹窗内部，不关掉重建（重建会整块闪一下）。
+    返回 false 表示已没有选中座位，调用方关弹窗即可，不需要整页 renderContent()。 */
+function refreshGroupDialogInPlace() {
+  const ov = typeof _modalGroup !== 'undefined' ? _modalGroup : null;
+  if (!ov || !ov.parentNode) return false;
+  const cls = curSeatClass();
+  const seats = dbT('seats').filter(s => s.class_id === cls);
+  const picked = seats.filter(s => state.boxSel.includes(s.id));
+  if (!picked.length) return false;
+  const members = picked.map(s => dbT('students').find(x => x.id === s.student_id))
+    .filter(Boolean);
+  const groups = dbT('groups').filter(g => g.class_id === cls);
+
+  const sub = ov.querySelector('.modal-sub');
+  if (sub) sub.textContent = `已选 ${picked.length} 个座位 · ${members.length} 名学生`;
+  const box = ov.querySelector('.modal-members');
+  if (box) box.innerHTML = members.length ? members.map(m => `
+    <span class="bb-chip">${icon('user', 11)} ${esc(m.name)}
+      <b>${esc(m.student_no || '')}</b>
+      <i class="bb-x" title="把该学生移出所在小组" onclick="removeFromBox(${m.id})">×</i></span>`).join('')
+    : '<span class="bb-tip">这些座位暂时没有学生</span>';
+
+  /* 组列表的「现有 N 人」会随移出变化，重建选项按钮；
+     当前选中的组 / 确认按钮文案保持原样。 */
+  const opts = ov.querySelector('.modal-opts');
+  if (opts) {
+    opts.innerHTML = groupOptionsHtml(groups);
+    if (state._mo === 'add') {
+      const on = opts.querySelector(`[data-gid="${state._moGid}"]`);
+      if (on) on.classList.add('on');
+    }
+    syncConfirmLabel();
+  }
+  return true;
+}
+window.refreshGroupDialogInPlace = refreshGroupDialogInPlace;
+
+/** 只改一张座位卡的组标（移出小组后），不动整张座位表 */
+function seatGroupLiteRemove(seatId) {
+  const el = document.querySelector(`.seat[data-seat="${seatId}"]`);
+  if (!el) return;
+  el.classList.remove('grouped', 'is-leader');
+  el.style.removeProperty('--gc');
+  const badge = el.querySelector('.seat-gname');
+  if (badge) badge.remove();
+}
+window.seatGroupLiteRemove = seatGroupLiteRemove;
+
+/** 2026-11-29：只改一张座位卡的框选标记（点座位/× 取消选中时不重绘整页） */
+function seatBoxLiteSet(sid, on) {
+  const el = document.querySelector(`.seat[data-seat="${sid}"]`);
+  if (!el) return;
+  el.classList.toggle('boxed', on);
+  let tick = el.querySelector('.box-tick');
+  if (on && !tick) {
+    tick = document.createElement('span');
+    tick.className = 'box-tick'; tick.textContent = '✓'; el.appendChild(tick);
+  }
+  if (!on && tick) tick.remove();
+  let del = el.querySelector('.seat-box-del');
+  if (on && !del) {
+    del = document.createElement('button');
+    del.type = 'button'; del.className = 'seat-box-del';
+    del.title = '从本次框选中移除'; del.textContent = '×';
+    del.onclick = ev => { ev.stopPropagation(); unboxSeat(Number(sid)); };
+    el.appendChild(del);
+  }
+  if (!on && del) del.remove();
+  const cls = curSeatClass();
+  const grouped = (dbT('groups') || []).some(g =>
+    Number(g.class_id) === Number(cls) &&
+    (g.seat_ids || []).some(raw => Number(raw) === Number(sid)));
+  let nb = el.querySelector('.box-new');
+  if (on && !grouped && !nb) {
+    nb = document.createElement('span'); nb.className = 'box-new';
+    nb.textContent = '新'; el.appendChild(nb);
+  }
+  if ((!on || grouped) && nb) nb.remove();
+}
+window.seatBoxLiteSet = seatBoxLiteSet;
+
+/** 更新框选相关的外围 UI：底部工具条、顶部实时计数、小组弹窗成员列表 */
+function refreshBoxChromeLite() {
+  const bar = document.querySelector('.box-bar');
+  if (bar && typeof boxBar === 'function') {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = boxBar().trim();
+    if (wrap.firstElementChild) bar.replaceWith(wrap.firstElementChild);
+  }
+  const cnt = document.querySelector('.bb-live-count');
+  if (cnt) cnt.textContent = state.boxSel.length ? `已选 ${state.boxSel.length} 人 ↓` : '';
+  if (typeof _modalGroup !== 'undefined' && _modalGroup) {
+    if (!refreshGroupDialogInPlace()) closeGroupDialog();
+  }
+}
+window.refreshBoxChromeLite = refreshBoxChromeLite;
+
+/** 取消单个座位的框选（含空座位）—— 座位卡右上角 × 调用 */
+function unboxSeat(sid) {
+  if (!state.boxSel.some(x => Number(x) === Number(sid))) return;
+  state.boxSel = state.boxSel.filter(x => Number(x) !== Number(sid));
+  state.boxAssignVal = '';
+  seatBoxLiteSet(sid, false);
+  refreshBoxChromeLite();
+}
+window.unboxSeat = unboxSeat;
+
 /** 框选模式底部工具条：手动设组 + 标记成员 */
 function boxBar() {
   const n = state.boxSel.length;
@@ -26922,7 +27526,7 @@ function boxBar() {
   };
   const already = members.map(m => ({ m, g: groupOfStu(m.id) })).filter(x => x.g);
   const groupWarning = already.length ? `
-    <div class="bb-row" style="color:var(--status-warn);font-size:11.5px;line-height:1.5">
+    <div class="bb-row warn-tip" style="font-size:11.5px;line-height:1.5">
       ⚠ 已选 ${already.length} 人已在其他小组：${already.map(x =>
         esc(x.m.name) + '（' + esc(x.g) + '）').join('、')}。确认分组后他们会从原组移出，只保留在目标组。
     </div>` : '';
@@ -26967,22 +27571,34 @@ function boxBar() {
 
     <div class="bb-row bb-set">
       <span class="bb-label">设为</span>
-      <select id="boxAssign" class="bb-sel"
-        onchange="previewAssign(this.value)">
-        <option value="">— 选择分组方式 —</option>
-        <option value="new:">✨ 新建一个组</option>
-        ${groups.map((g,i)=>
-          `<option value="add:${g.id}">➕ 加入「${esc(g.name)}」</option>` +
-          `<option value="del:${g.id}">🗑 删除「${esc(g.name)}」</option>`).join('')}
-      </select>
+      <div class="bb-assign">
+        <button type="button" id="boxAssignBtn" class="bb-assign-btn" onclick="toggleBoxAssign(event)">
+          <span id="boxAssignLabel">${assignLabel(state.boxAssignVal || '')}</span><span>▾</span>
+        </button>
+        <div id="boxAssignPanel" class="bb-assign-panel" style="display:none">
+          <button class="mo" type="button" onclick="pickBoxAssign('new:')">
+            ${icon('plus',16)}<b>✨ 新建一个组</b><span>用右边的名字建组</span>
+          </button>
+          ${groups.map(g=>`
+            <div class="mo bb-assign-row">
+              <button class="mo-main" type="button" onclick="pickBoxAssign('add:${g.id}')">
+                <span class="mo-dot" style="background:var(--brand-primary)"></span>
+                <b>加入「${esc(g.name)}」</b>
+                <span>现有 ${(g.seat_ids||[]).length} 人</span>
+              </button>
+              <button class="bb-edit" type="button" title="编辑这个小组"
+                onclick="editGroupFromBar(${g.id})">✎ 编辑</button>
+            </div>`).join('')}
+        </div>
+      </div>
       <input type="text" id="boxGname" placeholder="新组名称"
         style="flex:1;min-width:120px;padding:6px 10px;font-size:12.5px;
                border:1px solid var(--border);border-radius:var(--radius);
                background:var(--bg-page);color:var(--text-primary);
-               font-family:inherit;display:none">
+               font-family:inherit;display:${(state.boxAssignVal || '').startsWith('new:') ? 'block' : 'none'}">
       <span id="boxPreview" class="bb-preview"></span>
       <button class="btn btn-primary" id="boxApply"
-        style="width:auto;padding:6px 16px;font-size:12.5px;display:none"
+        style="width:auto;padding:6px 16px;font-size:12.5px;display:${state.boxAssignVal ? 'inline-block' : 'none'}"
         onclick="applyBoxAssign()">确认</button>
     </div>
   </div>`;
@@ -27011,6 +27627,303 @@ async function confirmBoxMove() {
 }
 window.confirmBoxMove = confirmBoxMove;
 
+/** 底部「设为」自定义下拉：沿用弹窗的一行一组排版，并给每组加「✎ 编辑」 */
+function assignLabel(val) {
+  if (!val) return '— 选择分组方式 —';
+  if (val === 'new:') return '✨ 新建一个组';
+  const g = (dbT('groups') || []).find(x => Number(x.id) === Number(String(val).split(':')[1]));
+  return g ? `加入「${g.name}」` : '— 选择分组方式 —';
+}
+window.assignLabel = assignLabel;
+
+function closeBoxAssignPanel() {
+  const p = document.getElementById('boxAssignPanel');
+  if (p) p.style.display = 'none';
+  const b = document.getElementById('boxAssignBtn');
+  if (b) b.classList.remove('on');
+}
+window.closeBoxAssignPanel = closeBoxAssignPanel;
+
+function toggleBoxAssign(e) {
+  if (e) e.stopPropagation();
+  const p = document.getElementById('boxAssignPanel');
+  if (!p) return;
+  const open = p.style.display !== 'none';
+  p.style.display = open ? 'none' : 'block';
+  const b = document.getElementById('boxAssignBtn');
+  if (b) b.classList.toggle('on', !open);
+  if (!open && !document.__boxAssignBound) {
+    document.__boxAssignBound = true;
+    document.addEventListener('click', function(ev) {
+      if (ev.target.closest && ev.target.closest('.bb-assign')) return;
+      closeBoxAssignPanel();
+    });
+  }
+}
+window.toggleBoxAssign = toggleBoxAssign;
+
+function pickBoxAssign(val) {
+  state.boxAssignVal = val;
+  closeBoxAssignPanel();
+  const lb = document.getElementById('boxAssignLabel');
+  if (lb) lb.textContent = assignLabel(val);
+  previewAssign(val);
+  if (val === 'new:') setTimeout(() => document.getElementById('boxGname')?.focus(), 40);
+}
+window.pickBoxAssign = pickBoxAssign;
+
+/* ---------- 底部「✎ 编辑」：编辑已建小组（名称 + 成员） ---------- */
+function editGroupFromBar(gid, focusName) {
+  closeBoxAssignPanel();
+  const cls = curSeatClass();
+  const g = (dbT('groups') || []).find(x =>
+    Number(x.id) === Number(gid) && Number(x.class_id) === Number(cls));
+  if (!g) return toast('小组不存在或不属于当前班');
+  const seatById = new Map((dbT('seats') || [])
+    .filter(s => Number(s.class_id) === Number(cls)).map(s => [Number(s.id), s]));
+  const stuById = new Map((dbT('students') || []).map(s => [Number(s.id), s]));
+  const memberRows = (g.seat_ids || []).map(sid => {
+    const seat = seatById.get(Number(sid));
+    const stu = seat ? stuById.get(Number(seat.student_id)) : null;
+    return stu ? { sid: Number(sid), stu } : null;
+  }).filter(Boolean);
+  const inIds = new Set((g.seat_ids || []).map(Number));
+  const others = Array.from(seatById.values()).filter(s =>
+    s.student_id != null && !inIds.has(Number(s.id))).map(s => {
+      const stu = stuById.get(Number(s.student_id));
+      return stu ? { sid: Number(s.id), stu } : null;
+    }).filter(Boolean);
+  showFloat('编辑小组', `
+    <div class="eg-form">
+      <div class="hwp-row">
+        <label class="hwp-lbl" for="egName">小组名称</label>
+        <input id="egName" class="fl-inp" maxlength="12" value="${esc(g.name || '')}"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();egSaveName(${g.id});}">
+      </div>
+      <div class="imp-tip">当前 ${memberRows.length} 人；改名、加减成员都会即时保存到座位表。</div>
+      <div class="modal-lb">现有成员</div>
+      <div class="modal-members">
+        ${memberRows.length ? memberRows.map(m => `
+          <span class="bb-chip">${esc(m.stu.name)}
+            <b>${esc(m.stu.student_no || '')}</b>
+            <i class="bb-x" title="移出这个小组" onclick="egRemove(${g.id},${m.sid})">×</i></span>`).join('')
+          : '<span class="bb-tip">这个组还没有成员</span>'}
+      </div>
+      <div class="eg-role-sec">
+        <div class="modal-lb" style="margin-bottom:10px">成员角色 · 组长与组员编号</div>
+        <div class="eg-role-quick">
+          <button class="btn" type="button" onclick="egAssignOrder(${g.id},'l')">最左当组长</button>
+          <button class="btn" type="button" onclick="egAssignOrder(${g.id},'r')">最右当组长</button>
+          <button class="btn" type="button" onclick="egAssignOrder(${g.id},'row')">逐排 上→下</button>
+          <button class="btn" type="button" onclick="egAssignOrder(${g.id},'rowUp')">逐排 下→上</button>
+          <button class="btn" type="button" onclick="egAssignOrder(${g.id},'col')">逐列 上→下</button>
+          <button class="btn" type="button" onclick="egAssignOrder(${g.id},'snake')">蛇形</button>
+          <button class="btn" type="button" onclick="egBulkReset(${g.id})">全部重排</button>
+        </div>
+        <div class="eg-role-list">
+          ${memberRows.length ? memberRows.map(m => {
+            const r = roleOf(g, m.sid);
+            return `<div class="eg-role-row">
+              <span>${esc(m.stu.name)} · ${esc(m.stu.student_no || '')}</span>
+              <select class="eg-role-sel" onchange="egSetRole(${g.id},${m.sid},this.value)">
+                <option value="leader" ${r === 'leader' ? 'selected' : ''}>组长</option>
+                ${memberRows.map((_, i) => `<option value="member${i + 1}" ${
+                  r === 'member' + (i + 1) ? 'selected' : ''}>组员 ${String(i + 1).padStart(2, '0')}</option>`).join('')}
+              </select>
+            </div>`;
+          }).join('') : '<div class="eg-role-tip">还没有成员，先加入学生再设置角色。</div>'}
+        </div>
+        <div class="eg-role-tip">改角色即时保存；批量编号按座位位置算，第一位自动当组长。</div>
+        <button class="btn" type="button" style="width:auto;padding:5px 10px;font-size:11.5px;margin-top:9px"
+          onclick="egApplyRolesAll(${g.id})">应用到本班其他小组</button>
+      </div>
+      <div class="modal-lb" style="margin-top:0">加入学生（若已在别组会自动移出）</div>
+      <div class="hwp-row">
+        <select id="egAdd" class="fl-inp" style="flex:1">
+          ${others.length ? others.map(m => `<option value="${m.sid}">${esc(m.stu.name)}${
+            m.stu.student_no ? ' · ' + esc(m.stu.student_no) : ''}</option>`).join('')
+            : '<option value="">没有其他可加入的学生</option>'}
+        </select>
+        <button class="btn" type="button" style="width:auto;padding:6px 12px"
+          onclick="egAddMember(${g.id})">加入</button>
+      </div>
+      <div class="hwp-acts">
+        <button class="btn eg-del" type="button" onclick="egDeleteGroup(${g.id})">删除小组</button>
+        <button class="btn btn-primary" type="button" onclick="egSaveName(${g.id})">保存名称</button>
+        <button class="btn btn-ghost" type="button" onclick="closeFloat()">完成</button>
+      </div>
+    </div>`, { width: 460 });
+  const egLayer = document.getElementById('floatLayer');
+  if (egLayer) egLayer.classList.add('eg-layer');
+  if (focusName !== false) setTimeout(() => document.getElementById('egName')?.focus(), 40);
+}
+window.editGroupFromBar = editGroupFromBar;
+
+/** 小组改完名/成员后，若「设置小组」弹窗还开着，同步刷新它的组列表和成员区 */
+function syncGroupViews() {
+  if (typeof _modalGroup !== 'undefined' && _modalGroup) {
+    if (!refreshGroupDialogInPlace()) closeGroupDialog();
+  }
+}
+window.syncGroupViews = syncGroupViews;
+
+function egSaveName(gid) {
+  const g = (dbT('groups') || []).find(x => Number(x.id) === Number(gid));
+  if (!g) return;
+  const el = document.getElementById('egName');
+  const v = ((el && el.value) || '').trim().slice(0, 12);
+  if (!v) return toast('小组名称不能为空');
+  if (groupNameExists(g.class_id, v, g.id)) return toast(`已有小组叫「${v}」，请换一个名字`);
+  g.name = v;
+  dbSet('groups', dbT('groups'));
+  closeFloat();
+  renderContent();
+  syncGroupViews();
+  toast(`小组已改名为「${v}」`);
+}
+window.egSaveName = egSaveName;
+
+function egRemove(gid, sid) {
+  const groups = dbT('groups') || [];
+  const g = groups.find(x => Number(x.id) === Number(gid));
+  if (!g) return;
+  g.seat_ids = (g.seat_ids || []).map(Number).filter(x => x !== Number(sid));
+  if (g.roles) delete g.roles[String(sid)];
+  try { normalizeRoles(g); } catch (e) {}
+  dbSet('groups', groups);
+  closeFloat();
+  renderContent();
+  syncGroupViews();
+  toast('已把该学生移出小组');
+  setTimeout(() => editGroupFromBar(gid), 30);
+}
+window.egRemove = egRemove;
+
+function egAddMember(gid) {
+  const sel = document.getElementById('egAdd');
+  const sid = sel && sel.value ? Number(sel.value) : 0;
+  if (!sid) return toast('没有可加入的学生');
+  const groups = dbT('groups') || [];
+  const g = groups.find(x => Number(x.id) === Number(gid));
+  if (!g) return;
+  groups.forEach(x => {
+    if (x === g || !x.seat_ids) return;
+    x.seat_ids = x.seat_ids.map(Number).filter(v => v !== sid);
+    if (x.roles) delete x.roles[String(sid)];
+    try { normalizeRoles(x); } catch (e) {}
+  });
+  g.seat_ids = Array.from(new Set((g.seat_ids || []).map(Number).concat(sid)));
+  try { normalizeRoles(g); } catch (e) {}
+  dbSet('groups', groups);
+  closeFloat();
+  renderContent();
+  syncGroupViews();
+  toast('已加入该小组');
+  setTimeout(() => editGroupFromBar(gid), 30);
+}
+window.egAddMember = egAddMember;
+
+/** 在「编辑小组」浮窗里直接删除该组：座位和学生都保留，只是取消分组 */
+async function egDeleteGroup(gid) {
+  const g = (dbT('groups') || []).find(x => Number(x.id) === Number(gid));
+  if (!g) return toast('小组不存在');
+  const nm = g.name || '未命名小组';
+  const n = (g.seat_ids || []).length;
+  const ok = await uiConfirm(
+    `确定删除小组「${esc(nm)}」吗？（现有 ${n} 人）<br><br>` +
+    '· 学生名单、座位、考勤和积分都不会动<br>' +
+    '· 只是取消分组，成员会变回未分组状态',
+    { title: '删除小组', okText: '删除小组', danger: true });
+  if (!ok) return;
+  dbSet('groups', (dbT('groups') || []).filter(x => Number(x.id) !== Number(gid)));
+  if (Number(state.activeGroup) === Number(gid)) state.activeGroup = null;
+  closeFloat();
+  renderContent();
+  syncGroupViews();
+  toast(`已删除小组「${nm}」`);
+}
+window.egDeleteGroup = egDeleteGroup;
+
+/* 编辑小组浮窗内的角色设置：和「设置成员」弹窗共用底层数据函数，
+   但操作后原地重开编辑窗（不弹第二个窗），面板上不再单独放「设置成员」按钮。 */
+function egRefresh(gid, msg) {
+  dbSet('groups', dbT('groups') || []);
+  if (msg) toast(msg);
+  renderContent();
+  if (typeof syncGroupViews === 'function') syncGroupViews();
+  editGroupFromBar(gid, false);
+}
+
+function egAssignOrder(gid, dir) {
+  const g = (dbT('groups') || []).find(x => Number(x.id) === Number(gid));
+  if (!g) return;
+  assignBySeatOrder(g, dir);
+  const names = { l:'最左边', r:'最右边', row:'逐排 上→下', rowUp:'逐排 下→上',
+                  col:'逐列 上→下', colUp:'逐列 下→上', snake:'蛇形' };
+  egRefresh(gid, `已按「${names[dir] || dir}」编号，第一位为组长`);
+}
+window.egAssignOrder = egAssignOrder;
+
+function egBulkReset(gid) {
+  const g = (dbT('groups') || []).find(x => Number(x.id) === Number(gid));
+  if (!g) return;
+  const seats = (dbT('seats') || []).filter(s =>
+    Number(s.class_id) === Number(g.class_id) && (g.seat_ids || []).includes(s.id));
+  g.roles = {};
+  seats.forEach((s, i) => { g.roles[s.id] = i === 0 ? 'leader' : 'member' + i; });
+  normalizeRoles(g);
+  egRefresh(gid, '已按座位顺序重新编号');
+}
+window.egBulkReset = egBulkReset;
+
+function egSetRole(gid, seatId, val) {
+  const g = (dbT('groups') || []).find(x => Number(x.id) === Number(gid));
+  if (!g) return;
+  const sid = Number(seatId);
+  const ids = g.seat_ids || [];
+  const idx = ids.indexOf(sid);
+  if (val === 'leader') {
+    setLeader(g, sid);
+  } else {
+    const wasLeader = !!(g.roles && g.roles[String(sid)] === 'leader');
+    g.roles = g.roles || {};
+    g.roles[String(sid)] = val;
+    if (wasLeader && idx >= 0) { ids.splice(idx, 1); ids.push(sid); }
+    const leaderId = ids.find(id => g.roles[String(id)] === 'leader');
+    if (leaderId !== undefined) g.roles[String(leaderId)] = 'leader';
+    normalizeRoles(g);
+  }
+  egRefresh(gid, '成员角色已保存');
+}
+window.egSetRole = egSetRole;
+
+function egApplyRolesAll(gid) {
+  const src = (dbT('groups') || []).find(x => Number(x.id) === Number(gid));
+  if (!src) return;
+  normalizeRoles(src);
+  const cls = Number(src.class_id);
+  const others = (dbT('groups') || []).filter(g => Number(g.class_id) === cls && g.id !== src.id);
+  if (!others.length) return toast('本班没有其他小组可应用');
+  const seatMap = new Map((dbT('seats') || []).map(s => [Number(s.id), s]));
+  const bySeat = ids => (ids || []).slice().filter(id => seatMap.has(Number(id)))
+    .sort((a, b) => {
+      const sa = seatMap.get(Number(a)), sb = seatMap.get(Number(b));
+      return (Number(sa.row) - Number(sb.row)) || (Number(sa.col) - Number(sb.col));
+    });
+  const orderedSrc = bySeat(src.seat_ids);
+  const roleAt = i => src.roles[Number(orderedSrc[i])] || ('member' + (i + 1));
+  let n = 0;
+  others.forEach(g => {
+    const ordered = bySeat(g.seat_ids);
+    g.roles = g.roles || {};
+    ordered.forEach((sid, i) => { g.roles[Number(sid)] = roleAt(i); });
+    normalizeRoles(g);
+    n++;
+  });
+  egRefresh(gid, `已把「${src.name}」的角色分配应用到本班其他 ${n} 个小组`);
+}
+window.egApplyRolesAll = egApplyRolesAll;
+
 /** 切换分组方式时显示/隐藏组名输入 */
 function previewAssign(val) {
   const nameI = document.getElementById('boxGname');
@@ -27026,19 +27939,21 @@ function previewAssign(val) {
     const n = state.boxSel.length;
     if (val.startsWith('del:')) {
       pv.textContent = '将删除这个小组（学生和座位保留）';
-      if (btn) btn.textContent = '确认删除';
+      btn.textContent = '确认删除';
     } else if (isNew) {
       const nm = (nameI.value||'').trim() || `第${groups.length+1}组`;
       pv.textContent = `将新建「${nm}」，含 ${n} 人`;
-      if (btn) btn.textContent = '确认';
+      btn.textContent = '确认';
     } else {
       const g = groups.find(x=>x.id === Number(val.split(':')[1]));
       if (g) pv.textContent = `「${g.name}」将从 ${(g.seat_ids||[]).length} 人变为 ${
         (g.seat_ids||[]).length + n} 人`;
-      if (btn) btn.textContent = '确认';
+      btn.textContent = '确认';
     }
   }
   if (pv && !val) pv.textContent = '';
+  const lb = document.getElementById('boxAssignLabel');
+  if (lb) lb.textContent = assignLabel(val || '');
 }
 window.previewAssign = previewAssign;
 
@@ -27095,14 +28010,13 @@ function removeFromBox(stuId) {
   else if (inBox)            toast(`「${nm}」还没有小组，已从本次框选移除`);
   else { toast(`「${nm}」不在任何小组里，也不在本次框选里`); return; }
 
-  const dlgOpen = typeof _modalGroup !== 'undefined' && _modalGroup;
-  if (dlgOpen) {
-    closeGroupDialog();
-    const still = dbT('seats').filter(s =>
-      s.class_id === cls && state.boxSel.includes(s.id) && s.student_id != null);
-    if (still.length) openGroupDialog();   // 重开弹窗刷新成员列表
-    else renderContent();                  // 全移光了，回到底部工具条
-    return;
+  /* 2026-11-29：点 × 只做局部刷新 —— 座位卡去掉组标 + 弹窗成员列表原地更新。
+     旧版 close+openGroupDialog（整块闪）或 renderContent()（整页重绘）都去掉了。
+     只有弹窗没开、或选择已清空时才回退到整页渲染，保证状态一致。 */
+  if (groupChanged) seatGroupLiteRemove(seat.id);
+  if (typeof _modalGroup !== 'undefined' && _modalGroup) {
+    if (!refreshGroupDialogInPlace()) closeGroupDialog();
+    return;                                // 无论弹窗是否还开着，都不整页重绘
   }
   renderContent();
 }
@@ -27110,8 +28024,7 @@ window.removeFromBox = removeFromBox;
 
 /** 执行分组：新建组 或 加入已有组 */
 function applyBoxAssign() {
-  const val = document.getElementById('boxAssign');
-  const mode = val ? val.value : '';
+  const mode = state.boxAssignVal || '';
   if (!mode) return toast('请先选择分组方式');
   if (mode.startsWith('del:')) {
     const gid = Number(mode.split(':')[1]);
@@ -27139,6 +28052,8 @@ function applyBoxAssign() {
     } catch (e) { toast('加入小组失败：' + (e && e.message || e)); }
   }
   state.boxSel = [];
+  state.boxSkipped = [];
+  state.boxAssignVal = '';
   renderContent();
 }
 window.applyBoxAssign = applyBoxAssign;
@@ -27185,6 +28100,7 @@ async function applyNewGroup(name) {
   dbSet('groups', dbT('groups'));
 
   state.boxSel = [];
+  state.boxSkipped = [];
   toast(`已新建「${nm}」，共 ${picked.length} 人`);
   renderContent();
 }
@@ -27230,6 +28146,7 @@ async function applyAddGroup(gid) {
   dbSet('groups', dbT('groups'));
 
   state.boxSel = [];
+  state.boxSkipped = [];
   toast(added > 0
     ? `已把 ${added} 人加入「${target.name}」，该组现有 ${target.seat_ids.length} 人`
     : `已归入「${target.name}」`);
@@ -27323,6 +28240,28 @@ async function openSeatSetup() {
         onclick="seatSeqFreeze()" title="把当前的座位序号固定下来，之后再改排座方向也不会变">固定序号</button>
       <button type="button" class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:12.5px"
         onclick="seatSeqUnfreeze()" title="取消固定，序号重新跟随排座规则">取消固定</button>
+    </div>
+    <div class="sf-row" style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px">
+      <div class="sf-item" style="flex:1;min-width:260px">
+        <label>排座模板（一键套用到新班级）</label>
+        <div class="sf-tpl">
+          <select id="seatTplSel2">
+            <option value="">选择已存模板…</option>
+            ${seatTplList().map(t =>
+              `<option value="${t.id}">${esc(t.name)}</option>`).join('')}
+          </select>
+          <button class="btn btn-primary" type="button"
+            onclick="seatTplApply(false,'seatTplSel2')">套用到本班</button>
+          <button class="btn" type="button"
+            onclick="seatTplApplyAll('seatTplSel2')"
+            title="把版式同步到全部班级（各班行列数保留）">套用到全部班级</button>
+        </div>
+        <span class="sf-hint">把当前行列数 / 排布 / 讲台方位存成模板，新班级打开这里一键套用；模板存云端，换设备也在</span>
+      </div>
+      <div class="sf-item" style="align-self:flex-end">
+        <button class="btn btn-ghost" type="button"
+          onclick="seatTplSave('seatTplSel2')">💾 存为模板</button>
+      </div>
     </div>`;
   await uiDialog({ title: '排座设置 · 行列与排序', html, okText: '完成', danger: false, escClose: true });
 }
@@ -36554,7 +37493,7 @@ const DEMO_RENDER = {
               onclick="moveGroup(${g.id}, 1)" ${gi === gs.length - 1 ? 'disabled' : ''}>↓</button>
           </span>
           <button class="btn btn-sm" style="width:auto;padding:4px 10px;font-size:12px"
-            onclick="openRoleDialog(${g.id})">成员角色</button>
+            onclick="editGroupFromBar(${g.id})">✎ 编辑（含成员角色）</button>
           <button class="btn btn-sm" style="width:auto;padding:4px 10px;font-size:12px;
             border-color:${gcLine};color:${gc}"
             onclick="addGroupMorality(${g.id}, 1, '小组表现好')">整组 +1</button>
@@ -36592,7 +37531,7 @@ const DEMO_RENDER = {
     }).join('');
     return `
     <div class="notice">
-      点组名弹框改名；「成员角色」设置组长/组员；整组 +1 一次给全组记积分加分（座位表同步显示）。
+      点「✎ 编辑（含成员角色）」改组名、加减成员、设置组长/组员编号；整组 +1 一次给全组记积分加分（座位表同步显示）。
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <button class="btn btn-primary" style="width:auto;padding:8px 16px;font-size:13px"
@@ -37682,9 +38621,10 @@ const DEMO_RENDER = {
     /* 这节课已经有人在记考勤（或正在筛选）→ 每张卡都显示状态色块，
        否则整节课一条记录都没有时，全班挂满「未」反而是噪音。 */
     const ckOn = !window.CHECKIN_CFG || window.CHECKIN_CFG.enabled !== false;
-    const ckShow = !!CKF || (ckOn && Number(attPeriod()) > 0) ||
+    /* 签到已关 → 一律不显示考勤灰块/「未」角标（连挂着的筛选也不认） */
+    const ckShow = ckOn && (!!CKF || Number(attPeriod()) > 0 ||
                    (cks.checked + cks.late + cks.sick + cks.personal +
-                    cks.absent + cks.other) > 0;
+                    cks.absent + cks.other) > 0);
     const grid = [];
     for (let r = 1; r <= rows; r++)
       for (let c = 1; c <= cols; c++) {
@@ -37736,7 +38676,7 @@ const sel = state.seatSelStudent && st && st.id === state.seatSelStudent;
           const posName = dutyPosNameOf(st.id);
           if (posName) marks.push(`<span class="mk mk-pos" title="班干部职务：${esc(posName)}">${esc(posName)}</span>`);
         }
-        if (rec || (st && ckShow))
+        if (ckShow && (rec || st))
           marks.push(`<span class="mk mk-att mk-${ckSt}" title="${
             esc(labelOf('attendance_status', ckSt))}${rec&&rec.force?'（教师强制，签到不改写）':''}">${
             esc(ATT_SHORT[ckSt] || '?')}${rec&&rec.force?'🔒':''}</span>`);
@@ -37773,6 +38713,8 @@ const sid = st ? st.id : '';
             onclick="event.stopPropagation();delStudent(${st.id})">✕</button>` : ''}
           ${boxed?`<span class="box-tick">✓</span>`:''}
           ${(boxed && !g)?`<span class="box-new">新</span>`:''}
+          ${boxed?`<button type="button" class="seat-box-del" title="从本次框选中移除"
+            onclick="event.stopPropagation();unboxSeat(${seat.id})">×</button>`:''}
         </div>`);
       }
 
@@ -37824,8 +38766,8 @@ const sid = st ? st.id : '';
             <span>${(members[0] && roleLabel(g, members[0].seatId)) ||
               (members.length ? '组长 ' + members[0].st.name : '无成员')}</span>
             <button class="icon-btn grp-set"
-              onclick="event.stopPropagation();openRoleDialog(${g.id})"
-              title="设置组长和组员">${icon('gear',12)} 设置成员</button>
+              onclick="event.stopPropagation();editGroupFromBar(${g.id})"
+              title="编辑组名和成员">✎ 编辑</button>
             <button class="icon-btn grp-del"
               onclick="event.stopPropagation();deleteGroup(${g.id})"
               title="删除这个小组（座位和学生不受影响）">${icon('trash',12)} 删除</button>
@@ -37883,7 +38825,8 @@ const sid = st ? st.id : '';
         ${attBoardHtml(cls, ATT_DATE)}
         ${state.boxActive ? `<div class="box-guide">
           <b>框选模式已开启</b> · 第 1 步：在座位表上<b>按住鼠标拖拽</b>框出要分一组的学生，松手即选中<br>
-          第 2 步：在下方出现的成员列表里，指定「新建一个组」或「加入已有组」
+          第 2 步：松手后<b>自动弹出设置窗口</b>，填组名点「确认新建」或选已有组加入；已在小组的学生不会被框选
+          <span class="bb-live-count">${state.boxSel.length ? `已选 ${state.boxSel.length} 人` : ''}</span>
         </div>` : ''}
         ${state.manualSeatMode ? `<div class="box-guide">
           <b>拖动排座模式已开启</b> · 把座位表下方「没排座」里的学生名字<b>拖到空座位</b>即可；拖到已有学生上会互换。<br>
@@ -38143,6 +39086,13 @@ async function checkinCfgLoad() {
     btn.classList.toggle('on', enabled);
     btn.classList.toggle('off', !enabled);
   }
+  /* 2026-11-29 根因：首屏渲染时 CHECKIN_CFG 还没异步加载完（null 默认按「开」画了
+     灰块+「未」角标），加载完发现是「关」却从没重绘座位 → 牛哥连截三次都还灰。
+     这里加载完立刻刷新座位卡；顺带清掉遗留筛选。 */
+  if (state.route === 'seats') {
+    if (CHECKIN_CFG && CHECKIN_CFG.enabled === false && state.ckFilter) state.ckFilter = '';
+    refreshSeatAttendanceUI();
+  }
 }
 window.checkinCfgLoad = checkinCfgLoad;
 
@@ -38156,7 +39106,13 @@ async function checkinCfgPost(body) {
     CHECKIN_CFG = j; window.CHECKIN_CFG = j;
     toast('签到设置已保存');
     checkinCfgLoad();
-    if (state.route === 'seats') refreshSeatAttendanceUI();
+    if (state.route === 'seats') {
+      if (j.enabled === false && state.ckFilter) {
+        /* 关签到 + 之前挂着筛选 → 整页重绘，让「全部」标签恢复高亮、座位去灰 */
+        state.ckFilter = '';
+        renderContent();
+      } else refreshSeatAttendanceUI();
+    }
   } catch (e) { toast('保存失败：' + String(e.message || e)); }
 }
 function checkinCfgSave() {

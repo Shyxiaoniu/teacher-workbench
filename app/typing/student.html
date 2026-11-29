@@ -1821,7 +1821,12 @@ function esc(s) {
   });
 }
 function api(url, opts) {
-  return fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}))
+  /* 2026-11-29：学生打字页在 iframe 内，请求带 X-WB-Role: student，
+     让服务端读写独立 wb_ssid cookie，避免和教师端 wb_sid 互相覆盖。
+     merge headers，保留调用方自带头。 */
+  var _o = Object.assign({ credentials: 'same-origin' }, opts || {});
+  _o.headers = Object.assign({}, _o.headers || {}, { 'X-WB-Role': 'student' });
+  return fetch(url, _o)
     .then(function (r) { return r.json().catch(function () { return {}; }); });
 }
 /* 星星渲染。max = 这一关的满星数（1/2/3，见 TD.STAR_RULE.starCap）。
@@ -4667,13 +4672,18 @@ function paintLb() {
   var tt = $('#lbTitle');
   if (tt) tt.textContent = (S.lb.class_name || S.me.class_name || '') + ' · 打字排行榜';
   if (!S.lb.rows.length) {
-    box.innerHTML = '<div class="lb-empty">这周还没有人上榜，第一个通关的人就是你！</div>';
+    box.innerHTML = '<div class="lb-empty">本班还没有学生</div>';
     return;
   }
   var unit = S.lb.scope === 'speed' ? 'KPM' : '星';
+  /* 2026-11-29：全员上榜（0 星也占一行）+ 并列同名次。
+     服务端已按「竞赛式排名」算好 row.rank；本机演示/教师自榜按 value 并列。 */
+  var lastVal = null, lastRank = 0;
   box.innerHTML = S.lb.rows.map(function (r, i) {
-    var rankCls = i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : '';
-    var medal = i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1);
+    if (i === 0 || r.value !== lastVal) { lastRank = r.rank || (i + 1); lastVal = r.value; }
+    var rank = lastRank;
+    var rankCls = rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : '';
+    var medal = rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : rank;
     /* 榜上每一行的小像都带背景与特效 —— 和牧场里看到的是同一副样子（2026-11-05）
        2.0.65：作品宠物出战的那一行也走作品小像，否则榜上清一色 🐾 爪印。 */
     var sw = r.studio_pet && String(r.studio_pet).indexOf('sd_') === 0

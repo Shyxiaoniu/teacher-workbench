@@ -74,10 +74,15 @@
     });
   }
   function api(url, opt) {
-    return fetch(url, Object.assign({
+    /* 2026-11-29：学生端所有请求带 X-WB-Role: student —— 服务端据此读写
+       独立的 wb_ssid cookie，不再和教师端 wb_sid 互相覆盖（同机打开学生页
+       再回教师端曾随机掉登录）。 merge 用户自定义 headers，避免覆盖。 */
+    var _opt = Object.assign({
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' }
-    }, opt || {})).then(function (r) {
+    }, opt || {});
+    _opt.headers = Object.assign({}, _opt.headers || {}, { 'X-WB-Role': 'student' });
+    return fetch(url, _opt).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         j._status = r.status;
         return j;
@@ -224,7 +229,8 @@
 
   function watch() {
     try {
-      S.es = new EventSource('/api/v2/events?since=' + S.rev);
+      /* EventSource 无法自定义请求头，用 query role=student 让服务端认端别 */
+      S.es = new EventSource('/api/v2/events?since=' + S.rev + '&role=student');
       S.es.addEventListener('rev', function (e) {
         var r = parseInt(e.data, 10) || 0;
         if (r > S.rev) pull(S.rev, false).then(render);

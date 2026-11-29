@@ -591,7 +591,9 @@
     var w = findWork(id);
     if (!w) return;
     if (isUnlocked()) {
-      // 教师课堂展示：只改本地预览状态，绝不 POST 装备接口
+      // 教师课堂展示：成绩不写学生档案，但作品宠物出战要同步「老师」这一行的
+      // 排行榜小像（和 saveEquip() 换系统宠物/装扮同口径）——否则牧场显示
+      // 「出战中」、榜单却还是默认宠物（2026-11-29 牛哥反馈）。
       var isThemeP = w.kind === 'theme';
       var eq0 = equip();
       var on0 = isThemeP ? (eq0.studio_theme === id) : (eq0.studio_pet === id);
@@ -603,6 +605,15 @@
       applySkin();
       uiToast('课堂展示：' + w.name + (on0 ? ' 已收起' : ' 已预览'), 'ok');
       if (window.render) render();
+      if (!isThemeP && S.role === 'teacher' && S.teacherLb && S.teacherLb.on && S.teacherLb.class_id && window.api) {
+        var sp = S.ranch.studio_pet || '';
+        api('/api/v2/typing/teacher-equip', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ class_id: S.teacherLb.class_id,
+            equip: { pet: S.ranch.pet || '', decos: S.ranch.decos || [],
+                     bg: S.ranch.bg || '', fx: S.ranch.fx || '', studio_pet: sp } })
+        }).catch(function () {});
+      }
       return;
     }
     if (isDemo()) {

@@ -65,10 +65,14 @@
     toastTimer = setTimeout(function () { t.className = 'ds-toast'; }, 2600);
   }
   function api(url, opt) {
-    return fetch(url, Object.assign({
+    /* 2026-11-29：学生网页设计页在 iframe 内，请求带 X-WB-Role: student，
+       服务端据此读写独立 wb_ssid cookie，不与教师端 wb_sid 互相覆盖。 */
+    var _opt = Object.assign({
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' }
-    }, opt || {})).then(function (r) {
+    }, opt || {});
+    _opt.headers = Object.assign({}, _opt.headers || {}, { 'X-WB-Role': 'student' });
+    return fetch(url, _opt).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         j._status = r.status;
         return j;

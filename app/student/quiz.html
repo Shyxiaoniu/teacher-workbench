@@ -78,8 +78,10 @@ html[data-mode="dark"] .qzx-err{background:rgba(240,121,111,.16);border-color:rg
   var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function api(url,opt){return fetch(url,Object.assign({credentials:'same-origin',
-      headers:{'Content-Type':'application/json'}},opt||{})).then(function(r){
+  function api(url,opt){var _o=Object.assign({credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}},opt||{});
+      _o.headers=Object.assign({},_o.headers||{},{'X-WB-Role':'student'});  /* 2026-11-29 会话 cookie 分离 */
+      return fetch(url,_o).then(function(r){
       return r.json().catch(function(){return {};}).then(function(j){j._status=r.status;return j;});});}
   function qs(k){var m=new RegExp('[?&]'+k+'=([^&]*)').exec(location.search);
     return m?decodeURIComponent(m[1]):'';}

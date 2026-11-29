@@ -811,7 +811,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.25"
+VERSION = "2.1.26"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1496,7 +1496,37 @@ class Handler(LEG.Handler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def _set_cookie(self, token, hours):
+    # 2026-11-29：教师端 / 学生端会话 cookie 分离。
+    # 以前两端共用 wb_sid（Path=/、同域名），同一台电脑「打开学生页再回教师端」
+    # 时，学生登录把 wb_sid 写成学生令牌，教师端 30 秒心跳又写回教师令牌，
+    # 两边互相覆盖 → 随机跳登录页（教师端、学生端都中招）。
+    # 现在：教师/管理员仍用 wb_sid；学生用 wb_ssid。服务端按请求头 X-WB-Role
+    # 判断当前是哪一端，读写对应 cookie；两端心跳各写各的，永不再互相顶掉。
+    # 旧客户端 / 没带头的请求仍读 wb_sid 兜底，平滑过渡。
+    def _cookie_name(self):
+        """本次请求该用哪个会话 cookie：学生端 wb_ssid，其余 wb_sid。
+
+        学生端普通请求带 X-WB-Role: student 头；EventSource 无法自定义头，
+        改用 query 里的 role=student（见 student/app.js 的 SSE）。"""
+        role = (self.headers.get("X-WB-Role") or "").strip().lower()
+        if role != "student":
+            try:
+                _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                role = (_q.get("role") or [""])[0].strip().lower()
+            except Exception:
+                pass
+        return "wb_ssid" if role == "student" else "wb_sid"
+
+    def _cookie_token(self):
+        """按请求端别取会话令牌；学生端缺 wb_ssid 时回退读旧 wb_sid（兼容未更新的页面）。"""
+        jar = self.headers.get("Cookie") or ""
+        name = self._cookie_name()
+        tok = A.parse_cookie(jar, name)
+        if not tok and name == "wb_ssid":
+            tok = A.parse_cookie(jar, "wb_sid")
+        return tok
+
+    def _set_cookie(self, token, hours, name=None):
         # hours 是小时数（不是秒）：Max-Age 必须是 hours*3600。
         # 之前调用方传的是 12*3600，等于把 cookie 续了 4.9 年，
         # 服务端会话早就过期了、浏览器还留着，学生端就会“莫名跳登录页”。
@@ -1506,11 +1536,12 @@ class Handler(LEG.Handler):
         proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
         if proto == "https":
             secure = "; Secure"
-        return ("wb_sid=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s"
-                % (token, int(float(hours) * 3600), secure))
+        name = name or self._cookie_name()
+        return ("%s=%%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s"
+                % (name, int(float(hours) * 3600), secure)) % token
 
     def _session(self):
-        return SESS.get(A.parse_cookie(self.headers.get("Cookie")))
+        return SESS.get(self._cookie_token())
 
     def _teacher_name(self, s=None):
         """当前会话教师的显示名（账号级，昵称优先，其次账号名）。
@@ -3240,7 +3271,7 @@ class Handler(LEG.Handler):
                                "port": _port(), "version": VERSION,
                                "activity_tasks": len(ACT.tasks())})
         if path == "/api/v2/auth/session":
-            _tok = A.parse_cookie(self.headers.get("Cookie"))
+            _tok = self._cookie_token()
             s = self._session()
             if not s:
                 return self._json({"ok": False, "role": None}, 401)
@@ -3258,7 +3289,10 @@ class Handler(LEG.Handler):
             # 像素画（2.0.47）：字段与 design 一一对应，学生端同一套判断
             _pg = CFG.get("pixel") or {}
             out["pixel"] = {"enabled": bool(_pg.get("enabled")),
-                            "add": bool(_pg.get("allow_add", True)),
+                            # 2026-11-29：入口只认顶部总开关。旧版 allow_add 是第二个
+                            # 开关，关掉后即使 enabled 开着学生也进不去；这里直接跟随
+                            # enabled，历史遗留的 allow_add=false 也不会再挡住入口。
+                            "add": bool(_pg.get("enabled")),
                             "submit": bool(_pg.get("allow_submit", True)),
                             "window": str(_pg.get("window") or ""),
                             "size": int(_pg.get("size") or 32)}
@@ -3287,8 +3321,11 @@ class Handler(LEG.Handler):
                 out["must_change"] = bool(cred and cred.get("must_change"))
             # 2.1.20：教师端30秒心跳顺手把 cookie 的 Max-Age 也续上，
             # 避免老师连续上课超过12小时后「服务端会话effective、浏览器cookie却到期」。
+            # 2026-11-29：按会话角色写回对应 cookie —— 两端心跳各续各的，
+            # 不再把对方的 cookie 覆盖掉（这是随机掉登录的根因）。
             _hours = float(s.get("hours") or (8 if s.get("role") == "student" else 12))
-            return self._json(out, cookie=self._set_cookie(_tok, _hours))
+            _ck_name = "wb_ssid" if s.get("role") == "student" else "wb_sid"
+            return self._json(out, cookie=self._set_cookie(_tok, _hours, name=_ck_name))
         if path == "/api/v2/public/classes":
             return self._public_classes(qs)
         if path == "/api/v2/public/students":
@@ -3985,22 +4022,22 @@ class Handler(LEG.Handler):
                 me_id = str(r.get("id"))
             if class_id in (None, "", "None"):
                 return self._json({"ok": True, "rows": [], "scope": scope})
-            data = TYPING.leaderboard_data(scope)
+            # 2026-11-29：只认在册学生 id，防止删除学生/班级后 typing.json
+            # 残留档案被新班复用的 id 串到榜单上（牛哥：新班排行榜出现个别学生记录）。
+            _roster = [r for r in STORE.table_rows("students") if not r.get("deleted")]
+            _valid_ids = set(str(r.get("id")) for r in _roster)
+            data = TYPING.leaderboard_data(scope, valid_ids=_valid_ids)
             rows = []
-            for st in STORE.table_rows("students"):
-                if st.get("deleted"):
-                    continue
+            for st in _roster:
                 if str(st.get("class_id")) != str(class_id):
                     continue
                 uid = str(st.get("id"))
-                d = data.get(uid)
-                if not d:
-                    continue
-                if scope == "week" and d["value"] <= 0:
-                    continue
+                # 2026-11-29 牛哥定版：本班全部学生都上榜，0 星也要有一行。
+                # 没练过 / 没打字档案的学生按 0 星、0 KPM 展示（不写库）。
+                d = data.get(uid) or {}
                 rows.append({"student_id": uid, "name": st.get("name", ""),
                              "student_no": st.get("student_no", ""),
-                             "value": d["value"], "stars": d["stars"],
+                             "value": d.get("value", 0), "stars": d.get("stars", 0),
                              "pet": d.get("pet", ""), "decos": d.get("decos") or [],
                              "bg": d.get("bg", ""), "fx": d.get("fx", ""),
                              # 2.1.7：头像上排行榜——创意宠物头像 + 像素画头像（students.avatar）
@@ -4008,7 +4045,8 @@ class Handler(LEG.Handler):
                              "avatar": st.get("avatar", "")})
             rows.sort(key=lambda x: -x["value"])
             # 教师练习成绩（2026-11-03）：开启「计入班级排行榜」后，以「老师」
-            # 一行参与排序；本周星为 0 时不进周榜（与学生口径一致）。
+            # 一行参与排序。教师行沿用老口径：本周 0 星不进周榜；
+            # 2026-11-29 起「本班所有学生」0 星也要上榜，仅教师行例外。
             tv = TYPING.teacher_lb_value(class_id, scope)
             if tv and not (scope == "week" and tv["value"] <= 0):
                 # 教师行显示名：必须按当前会话账号从 accounts.json 取。
@@ -4025,12 +4063,22 @@ class Handler(LEG.Handler):
                              # 2.1.9：教师出战创意宠物也要上排行榜（与学生行同口径）
                              "studio_pet": tv.get("studio_pet", "")})
                 rows.sort(key=lambda x: -x["value"])
-            rows = rows[:50]
+            # 2026-11-29：不再截前 50 —— 大班 50 人再加老师行会漏掉末尾学生。
+            # 并列同名次（竞赛式排名）：3 人并列第 25 → 下一位从第 28 开始。
+            # 名次统一由服务端算好，教师端/学生端页面按 row.rank 显示，
+            # 避免两端用下标当名次造成并列时数字对不上。
+            prev_value = None
+            rank = 0
+            for i, row in enumerate(rows, 1):
+                if prev_value is None or row["value"] != prev_value:
+                    rank = i
+                    prev_value = row["value"]
+                row["rank"] = rank
             if me_id:
-                for i, row in enumerate(rows):
+                for row in rows:
                     if row["student_id"] == me_id:
                         row["me"] = True
-                        row["rank"] = i + 1
+                        break
             return self._json({"ok": True, "scope": scope,
                                "class_name": self._class_name(class_id), "rows": rows})
         if path == "/api/v2/typing/overview":
@@ -4120,7 +4168,7 @@ class Handler(LEG.Handler):
                          "seats": STORE.table_rows("seats")}
         tables = PJ.project(scope, ctx, tables, CFG, stats_scores=stat_rows,
                             group_src=group_src)
-        SESS.touch(A.parse_cookie(self.headers.get("Cookie")))
+        SESS.touch(self._cookie_token())
         return self._json({
             "ok": True, "rev": rev, "since": since, "has_more": has_more,
             "tables": tables,
@@ -4191,7 +4239,7 @@ class Handler(LEG.Handler):
                     last_ping = time.time()
                 # 会话过期 / 被踢就断开（2026-11-17：被踢要先告一声原因，
                 # 学生端收到 kick 立刻弹提示并回到登录页，而不是白屏或停在旧数据上）
-                _tok = A.parse_cookie(self.headers.get("Cookie"))
+                _tok = self._cookie_token()
                 if not SESS.get(_tok):
                     _why = SESS.kick_reason(_tok) or ""
                     if _why:
@@ -5619,14 +5667,21 @@ class Handler(LEG.Handler):
             # 只是提醒，学生可点「稍后」先进去。
             _init_pwd = str(CFG["student"].get("initial_password") or "123456")
             _suggest = bool(not STORE.get_cred(hit.get("id")) and pwd == _init_pwd)
+            # 2026-11-29：学生登录固定写 wb_ssid，与教师 wb_sid 彻底分开。
+            # 这个请求带 X-WB-Role: student 头，_cookie_name 已返回 wb_ssid，
+            # 这里再显式指定一层，防止老页面没带头时写错 cookie。
             return self._set_session_headers(tok, extra={
                 "must_change": bool(must), "name": hit.get("name"),
                 "suggest_pwd": _suggest, "checkin": auto_ck or None},
-                hours=CFG["student"].get("session_hours", 8))
+                hours=CFG["student"].get("session_hours", 8), cookie_name="wb_ssid")
         if path == "/api/v2/auth/logout":
-            tok = A.parse_cookie(self.headers.get("Cookie"))
+            tok = self._cookie_token()
             SESS.drop(tok)
-            return self._set_session_headers("", expire=True)
+            # 2026-11-29：退出时把两端 cookie 都清掉，防止同机另一端残留旧令牌。
+            _other = "wb_sid" if self._cookie_name() == "wb_ssid" else "wb_ssid"
+            return self._set_session_headers(
+                "", expire=True,
+                extra_cookie="%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % _other)
 
         # ---------------- 密保问题：忘记密码时自助改密（按账号定位） ----------------
         if path == "/api/v2/auth/qa/question":
@@ -6812,12 +6867,16 @@ class Handler(LEG.Handler):
             return self._import_preauth(body)
         return self._json({"ok": False, "msg": "未知接口"}, 404)
 
-    def _set_session_headers(self, token, expire=False, extra=None, hours=12):
+    def _set_session_headers(self, token, expire=False, extra=None, hours=12,
+                             extra_cookie=None, cookie_name=None):
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        cookie = ("wb_sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" if expire else
-                  self._set_cookie(token, hours))
+        ck = cookie_name or self._cookie_name()
+        cookie = ("%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % ck if expire
+                  else self._set_cookie(token, hours, name=ck))
         self.send_header("Set-Cookie", cookie)
+        if extra_cookie:                      # 退出登录时同时清掉两端 cookie
+            self.send_header("Set-Cookie", extra_cookie)
         payload = {"ok": True}
         if extra:
             payload.update(extra)

@@ -690,13 +690,19 @@ function loadLb() {
   var paint = function (rows, name) {
     if (!rows.length) {
       box.innerHTML = '<div style="color:var(--ink3);font-size:13px;padding:16px 0;text-align:center">' +
-        (name ? esc(name) + ' 还没有练习记录' : '还没有练习记录') + '</div>';
+        (name ? esc(name) + ' 还没有学生' : '本班还没有学生') + '</div>';
       return;
     }
     var unit = S.scope === 'speed' ? 'KPM' : '星';
+    /* 2026-11-29：全员上榜（0 星也占一行）+ 并列同名次。
+       服务端已按「竞赛式排名」算好 row.rank；演示榜没服务端名次时，
+       本地按 value 相同并列（3 人并列第 1 → 下一位第 4）。 */
+    var lastVal = null, lastRank = 0;
     box.innerHTML = rows.map(function (r, i) {
-      var rankCls = i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : '';
-      var medal = i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1);
+      if (i === 0 || r.value !== lastVal) { lastRank = r.rank || (i + 1); lastVal = r.value; }
+      var rank = lastRank;
+      var rankCls = rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : '';
+      var medal = rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : rank;
       /* 2.1.8：排行榜小像优先级与学生端一致——像素画头像 > 出战创意宠物 > 系统宠物。
          以前这里只读 avatar/pet，忽略了服务端返回的 studio_pet，
          导致学生在创意宠物里选了出战，榜上却还是默认系统宠物。 */

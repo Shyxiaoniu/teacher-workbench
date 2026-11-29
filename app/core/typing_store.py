@@ -1141,17 +1141,26 @@ class TypingStore:
             return {"ok": True, "equip": eq}
 
     # ---------------- 排行榜 ----------------
-    def leaderboard_data(self, scope):
-        """scope: week / total / speed；返回 {uid: {value, extra}}"""
+    def leaderboard_data(self, scope, valid_ids=None):
+        """scope: week / total / speed；返回 {uid: {value, extra}}
+
+        2026-11-29：valid_ids 是「当前在册学生 id」集合。删除学生/班级时
+        打字档案原本不跟着删（残留），新班导入若复用 id 就会串到旧成绩。
+        这里只认在册 id，残留档案不上榜 —— 不改存储、零副作用。
+        valid_ids=None 时不过滤（兼容其它调用方）。
+
+        2026-11-29 牛哥定版：本班**所有**学生都上榜，0 星也占一行；
+        没有打字档案的学生按 0 星/0 KPM 处理，不写库、不改存储。
+        """
         wk = week_key()
         out = {}
+        if valid_ids is not None:
+            ids = [str(x) for x in valid_ids]
+        else:
+            ids = list(self.data.get("students", {}).keys())
         with self.lock:
-            for uid, stu in self.data["students"].items():
-                # 2026-11-05：教师给全班发积分也会把没练过的学生档案建出来
-                #（否则他们第一次打开牧场看不到余额）。这些 0 星档案
-                # 不能进排行榜 —— 保持「练过才上榜」的原有口径。
-                if not stu.get("best") and not stu.get("stars"):
-                    continue
+            for uid in ids:
+                stu = self.data.get("students", {}).get(uid) or {}
                 if scope == "week":
                     v = stu["week"]["stars"] if stu.get("week", {}).get("k") == wk else 0
                 elif scope == "speed":
