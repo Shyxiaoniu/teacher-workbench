@@ -39142,16 +39142,26 @@ window.goCheckinCfg = goCheckinCfg;
 
 /** 更新说明：逐条短句排版。每条最多 160 字（2026-11-24 放宽：牛哥要求 16 项
     改动在更新里看得见；原先 46 字会把一长串要点截成「…等16项」，看不到明细）。
-    前面挂一枚序号徽标，小窗里可限制条数并提示「去设置看全部」。 */
-function updNotesHtml(notes, limit) {
+    2026-11-29：标题已显示「新版本 vX.Y.Z」，逐条不再重复版本前缀；notes 里
+    混入的上一版条目也过滤掉，只显示当前版本的正文。前面挂一枚序号徽标，
+    小窗里可限制条数并提示「去设置看全部」。 */
+function updNotesHtml(notes, limit, latestVer) {
   const list = (notes || []).map(n => String(n == null ? '' : n).trim()).filter(Boolean);
   if (!list.length) return '';
-  const shown = limit ? list.slice(0, limit) : list;
+  // 拆出每条的版本号与正文；无前缀的条目按当前版本处理。
+  const parsed = list.map(n => {
+    const m = n.match(/^v?(\d+\.\d+\.\d+)\s*[：:]\s*(.*)$/);
+    return m ? { ver: m[1], body: m[2] } : { ver: '', body: n };
+  });
+  const want = latestVer ? String(latestVer).replace(/^v/, '') : '';
+  let items = want ? parsed.filter(x => !x.ver || x.ver === want) : parsed;
+  if (!items.length) items = parsed;   // 兜底：新版本一条都没写时别留空白
+  const shown = limit ? items.slice(0, limit) : items;
   const cut = s => s.length > 160 ? s.slice(0, 160) + '…' : s;
   return `<div style="margin-top:8px"><div style="font-size:13px;font-weight:600">更新说明</div>` +
-    `<ol class="upd-notes">${shown.map(n => `<li><span>${esc(cut(n))}</span></li>`).join('')}</ol>` +
-    (limit && list.length > limit
-      ? `<div class="upd-more">还有 ${list.length - limit} 条，去「系统设置 → 软件更新」看全部</div>` : '') +
+    `<ol class="upd-notes">${shown.map(x => `<li><span>${esc(cut(x.body))}</span></li>`).join('')}</ol>` +
+    (limit && items.length > limit
+      ? `<div class="upd-more">还有 ${items.length - limit} 条，去「系统设置 → 软件更新」看全部</div>` : '') +
     `</div>`;
 }
 
@@ -39292,7 +39302,7 @@ function updRender() {
         <button class="btn btn-primary btn-sm" type="button" style="width:auto"
           onclick="updApply()">下载并安装</button>
       </div>
-      ${updNotesHtml(s.notes)}
+      ${updNotesHtml(s.notes, 0, s.latest)}
     </div>`;
   }
   /* 装好了，等重启 */
