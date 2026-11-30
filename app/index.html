@@ -42430,9 +42430,7 @@ window.cwClipHintSync = cwClipHintSync;
    子文件夹 = 该文件夹整个子树），全选 / 批量操作不会碰别的文件夹 */
 function cwSelectable() {
   const sub = cwState.sub || '';
-  return (cwState.files || []).filter(f => !f.archived && (sub
-    ? ((f.rel_dir || '') === sub || String(f.rel_dir || '').startsWith(sub + '/'))
-    : ((f.rel_dir || '') === '')));
+  return (cwState.files || []).filter(f => !f.archived && (f.rel_dir || '') === sub);
 }
 function cwSelClear() {
   cwState.sel.clear(); cwState.selLast = -1;
@@ -42795,9 +42793,9 @@ function cwPaintFiles(files) {
   /* 子文件夹视图（2026-11-04 新建文件夹）：当前层 + 更深层都算「在这个文件夹里」；
      课程根目录只列根一级的文件，子文件夹里的从左侧树点进去看 */
   const sub = cwState.sub || '';
-  const shown = (files || []).filter(f => sub
-    ? ((f.rel_dir || '') === sub || String(f.rel_dir || '').startsWith(sub + '/'))
-    : ((f.rel_dir || '') === ''));
+  /* 2026-11-30 牛哥定版：右侧只显示「当前这一层」的文件；
+     子文件夹用上面的文件夹卡片进入，不再把子目录里的文件递归摊在这里。 */
+  const shown = (files || []).filter(f => (f.rel_dir || '') === sub);
   /* 2026-11-29：Windows 列头排序，名称/类型/大小/时间 + 升降序，三视图统一口径 */
   shown.sort(cwCompareFiles);
   cwState.shownFiles = shown.slice();
