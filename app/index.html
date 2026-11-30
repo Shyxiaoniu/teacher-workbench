@@ -41017,6 +41017,8 @@ window.cwReq = cwReq;
 const cwState = { cfg: null, courses: [], files: [], course: '', pendingCourse: '', filesBy: {}, err: '', busy: false, editing: false, loadedLib: false,
   /* 2026-11-03 新增：浏览视图（grid/list/compact）与多选集合 */
   view: 'grid', sel: new Set(), selLast: -1,
+  /* 2.1.34：.url 文件的真实地址预取缓存，点击时同步 window.open，避免弹窗拦截 */
+  urlTargets: {},
   /* 2026-11-04：当前课程被「设为学习单」的网页文件 id（/api/cw/list 随列表带出） */
   sheet: '',
   /* 2026-11-04 新建文件夹：当前浏览的课程内子文件夹（'' = 课程根目录）
@@ -42723,6 +42725,23 @@ function cwPaintFiles(files) {
   area.innerHTML = h;
   cwHlApply();
   cwToolbarSync();
+  cwPrefetchUrlTargets(shown);
+}
+
+/* 2.1.34：列表渲染时先把当前文件夹里的 .url 地址取回来。
+   点击处理必须同步调用 window.open；fetch 后再开会被浏览器判成弹窗拦截
+   （地址栏变成 about:blank#blocked）。 */
+function cwPrefetchUrlTargets(files) {
+  (files || []).forEach(function (f) {
+    const id = String(f && f.id || '');
+    const name = String(f && f.name || '');
+    if (!id || !/\.(url|website)$/i.test(name) || cwState.urlTargets[id] != null) return;
+    cwState.urlTargets[id] = '';   // 标记已请求，避免重复
+    fetch(CW_API + 'url-target?id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        cwState.urlTargets[id] = (j && j.ok && j.url) ? String(j.url) : '';
+      }).catch(function () { cwState.urlTargets[id] = ''; });
+  });
 }
 
 /* 把左侧树点中的文件在右侧列表里高亮（资源管理器式左右联动） */
@@ -42738,19 +42757,14 @@ function cwPreviewLocal(el) {
   const id = el.dataset.id;
   const nameEl = el.querySelector('.fn');
   const name = nameEl ? nameEl.textContent : '';
-  /* 2.1.32：.url / .website 是外部网页快捷方式，不是可直接 iframe 的资料。
-     先用空窗口占住「用户点击」这次手势，再取 URL 跳过去，避免被弹窗拦截。 */
+  /* 2.1.34：.url / .website 是外部网页快捷方式。地址在列表渲染时已预取，
+     这里同步 window.open，避免异步 fetch 后开新窗被浏览器拦成 about:blank#blocked。 */
   if (/\.(url|website)$/i.test(name)) {
-    const w = window.open('', '_blank', 'noopener');
-    fetch(CW_API + 'url-target?id=' + encodeURIComponent(id), { credentials: 'same-origin' })
-      .then(function (r) { return r.json(); }).then(function (j) {
-        if (!j || !j.ok || !j.url) throw new Error((j && j.msg) || '这个快捷方式里没有网址');
-        if (w && w.location) w.location.href = j.url;
-        else window.open(j.url, '_blank', 'noopener');
-      }).catch(function (e) {
-        if (w) { try { w.close(); } catch (_) {} }
-        toast(e.message || String(e), 'err');
-      });
+    const cached = cwState.urlTargets[id];
+    if (cached) { window.open(cached, '_blank', 'noopener'); return; }
+    /* 还没预取到（例如刚上传）：同步开中转页，让浏览器认这是用户点击触发的。 */
+    window.open(CW_API + 'preview?id=' + encodeURIComponent(id) + cwDarkQs(), '_blank', 'noopener');
+    cwPrefetchUrlTargets([{ id: id, name: name }]);
     return;
   }
   cwPreviewFilesIn(cwState.files, id, cwState.course);

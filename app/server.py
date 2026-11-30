@@ -947,7 +947,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.33"
+VERSION = "2.1.34"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1434,7 +1434,7 @@ _OFFICE_LOCK = threading.Lock()  # 同一份文档只让一个线程渲染（有
 
 def _url_shortcut_target(full):
     """读 Windows .url / .website 快捷方式里的 URL= 行。
-    2.1.33：文件可能已静态加密（WBF1），必须先解密再按文本读；否则学生端
+    2.1.34：文件可能已静态加密（WBF1），必须先解密再按文本读；否则学生端
     和老师端都会把密文当文本，表现为「链接文件打不开」。"""
     try:
         with open(full, "rb") as f:
@@ -7037,7 +7037,7 @@ class Handler(LEG.Handler):
                         if k in b:
                             r[k] = b[k]
             n = 0
-            # 2.1.33：教师端每次启动都会直写一次作息表。以前这里无条件 upsert
+            # 2.1.34：教师端每次启动都会直写一次作息表。以前这里无条件 upsert
             # 50 行 + 每次 notify，等于每开一次页面就把全库 rev 推高 50、
             # 所有在线设备跟着重拉 4~5MB 数据 —— 表现为积分操作卡顿、教师端
             # 和学生端首屏加载很慢。内容没变就一行都不写、不 notify。

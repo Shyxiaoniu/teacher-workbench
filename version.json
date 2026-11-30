@@ -1,10 +1,9 @@
 {
-  "version": "2.1.33",
+  "version": "2.1.34",
   "date": "2026-11-30",
   "notes": [
-    "恢复11-30事故中被清空的座位分配：297个座位的学生对应已从旧备份找回，26108班50个座位全部恢复",
-    "座位表值日角标不再依赖先去值日页逐班点击：启动后自动给所有已排座班级补默认值日安排，已有值日数据不动"
+    "修复教师端资料页点击 .url 网页快捷方式被浏览器拦截成 about:blank#blocked：当前文件夹列表渲染时预取真实地址，点击直接同步新窗口打开；学生端打开链路保持不变"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.33/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.33-261130.zip",
-  "sha256": "0f48e8ad058d102683a3ff56779594eb7a6097de0e29d4fe6094cfb009df24f7"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.34/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.34-261130.zip",
+  "sha256": "039a6b3e380267dc7261bbf52fe22a962f3b3a0af200df8e886b0ef30ac32f20"
 }
