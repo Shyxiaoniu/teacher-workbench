@@ -3723,8 +3723,13 @@ class Handler(LEG.Handler):
             except Exception:
                 return self._json({"ok": False, "msg": "没有本地更新镜像"}, 404)
         if path == "/api/v2/update/package":
-            p = os.path.join(DATA_DIR, "update_mirror", "班级工作台2.1.20-261126.zip")
-            if not os.path.isfile(p):
+            # 永远发镜像目录里最新的一个安装包，避免升级后旧文件名写死导致
+            # version.json 指向新版本、实际下载的还是上一版。
+            mdir = os.path.join(DATA_DIR, "update_mirror")
+            cands = [os.path.join(mdir, n) for n in os.listdir(mdir)
+                     if n.startswith("班级工作台") and n.lower().endswith(".zip")]
+            p = max(cands, key=os.path.getmtime) if cands else ""
+            if not p or not os.path.isfile(p):
                 return self._json({"ok": False, "msg": "没有本地更新包"}, 404)
             try:
                 with open(p, "rb") as f:

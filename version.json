@@ -9,5 +9,5 @@
     "修复 URL 网页快捷方式：教师端资料页点击直接在新窗口打开，学生端推送后也能跳转；兼容静态加密的 .url 文件"
   ],
   "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.32/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.32-261130.zip",
-  "sha256": "4c18e9861d9738ba5812e4084e38331abc00ea2259849ea3be526f74da575365"
+  "sha256": "0e3d2e97782c8d19923e42eb4d889fa4a452b3ad1d31277cd5807d8c157a5ffe"
 }
