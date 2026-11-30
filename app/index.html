@@ -41803,7 +41803,7 @@ function cwPaintTree() {
          展开、让文件直接可见；有子目录的仍默认收起（树不会太乱）。
          归档目录（_活动数据/_活动作品）即使只含归档文件也算有内容，别收起。 */
       const hasKids = dirs.some(x => x.indexOf(d + '/') === 0 && x.indexOf('/', d.length + 1) < 0);
-      fold[k] = hasKids;                 // 有子目录→true 收起；叶子→false 展开
+      fold[k] = true;                    // 2026-11-30 牛哥定版：左边所有文件夹默认折叠
     }
   });
   /* 用 SVG 实心三角替换 ▸/▾ 字符：字符在不同字体下渲染得很小，老师看不清。 */
@@ -42676,6 +42676,28 @@ function cwListRow(f, idx) {
     + '<span class="op">' + ops + '</span></div>';
 }
 
+/* 列表视图里的文件夹行：Windows 11 资源管理器是「文件夹和文件同一个列表」，
+   文件夹排在前面，类型列写「文件夹」，不再单独画一排卡片。 */
+function cwDirListRows(sub) {
+  const dirs = cwChildDirs(sub);
+  if (!dirs.length) return '';
+  return dirs.map(function (d) {
+    const nm = String(d).split('/').pop();
+    const n = (cwState.files || []).filter(f => {
+      const r = String(f.rel_dir || '');
+      return r === d || r.indexOf(d + '/') === 0;
+    }).length;
+    const arg = JSON.stringify(String(d)).replace(/"/g, '&quot;');
+    return '<div class="cw-lrow cw-dir-row" onclick="cwPickSub(' + arg + ')"'
+      + ' title="打开文件夹「' + esc(d) + '」">'
+      + '<span class="cw-pick"></span><span class="ic">📁</span>'
+      + '<span style="min-width:0"><span class="fn">' + esc(nm) + '</span>'
+      + '<span class="sub">文件夹 · ' + n + ' 个文件</span></span>'
+      + '<span class="tp">文件夹</span><span class="sz">—</span><span class="mt">—</span>'
+      + '<span class="op"></span></div>';
+  }).join('');
+}
+
 /* —— 视图 3：紧凑（双列小条目，一屏扫几十个） —— */
 function cwCmpRow(f, idx) {
   const kind = f.kind || cwKindOf(f.name);
@@ -42740,9 +42762,13 @@ function cwMaybeNormalize() {
   }).catch(() => {});
 }
 
-function cwFilesBox(list) {
-  if (!list || !list.length) return '';
-  if (cwState.view === 'list') return '<div class="cw-list">' + cwListHead() + list.map((f, i) => cwListRow(f, i)).join('') + '</div>';
+function cwFilesBox(list, withDirs) {
+  if ((!list || !list.length) && !withDirs) return '';
+  if (cwState.view === 'list') {
+    return '<div class="cw-list">' + cwListHead()
+      + (withDirs ? cwDirListRows(cwState.sub) : '')
+      + (list || []).map((f, i) => cwListRow(f, i)).join('') + '</div>';
+  }
   if (cwState.view === 'compact') return cwSelAllBox() + '<div class="cw-cmp-grid">' + list.map((f, i) => cwCmpRow(f, i)).join('') + '</div>';
   return cwSelAllBox() + '<div class="cw-files">' + list.map((f, i) => cwFileCard(f, i)).join('') + '</div>';
 }
@@ -42799,7 +42825,8 @@ function cwPaintFiles(files) {
   /* 2026-11-29：Windows 列头排序，名称/类型/大小/时间 + 升降序，三视图统一口径 */
   shown.sort(cwCompareFiles);
   cwState.shownFiles = shown.slice();
-  if (!shown.length) {
+  const dirsHere = cwChildDirs(sub);
+  if (!shown.length && !dirsHere.length) {
     /* 2.0.41 修复「点开文件夹内容不可见」：
        课程根目录本身常常没有文件（文件都在子文件夹 / 归档班级里），
        以前这里只有一句「子文件夹里的文件请从左侧目录点进去看」，
@@ -42839,10 +42866,14 @@ function cwPaintFiles(files) {
     + '</span>'
     + '<button type="button" class="btn btn-ghost" onclick="cwNormalizeArchive()">🧹 整理归档</button>'
     + '</div>';
-  h += cwSubFolderCards(sub);
+  if (cwState.view !== 'list') h += cwSubFolderCards(sub);
   cwMaybeNormalize();
-  if (own.length) {
-    h += '<div class="cw-sec-t">' + (sub ? esc(sub) : '资料') + '（' + own.length + '）</div>' + cwFilesBox(own);
+  /* 列表视图：文件夹和文件同一个表，文件夹行排前面（Windows 11 口径） */
+  const withDirs = cwState.view === 'list' && dirsHere.length > 0;
+  if (own.length || withDirs) {
+    const total = own.length + (withDirs ? dirsHere.length : 0);
+    h += '<div class="cw-sec-t">' + (sub ? esc(sub) : '资料') + '（' + total + '）</div>'
+      + cwFilesBox(own, withDirs);
   }
   if (arc.length) {
     const byAct = {};
