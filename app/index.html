@@ -41767,12 +41767,17 @@ function cwFileIcon(name) {
 function cwTreeFileCmp(a, b) { return cwCompareFiles(a, b); }
 /* 点左侧树里的文件：右侧切到它所在目录并高亮定位 */
 function cwPickFile(sub, id) {
+  const sid = String(id || '');
   cwState.sub = String(sub || '');
-  cwState.hl = String(id || '');
+  cwState.hl = sid;
   cwPickSub(cwState.sub);
-  /* 渲染后把对应卡片滚到视野里并高亮 */
+  /* 2.1.36：左边树点文件时，右边要真的打开这份文件，而不是只在长列表里
+     悄悄滚一下（老师看着像"没反应 / 跳错地方"）。胶片仍只用当前文件夹。 */
+  const list = (cwState.shownFiles && cwState.shownFiles.length) ? cwState.shownFiles : cwState.files;
+  if (list.some(f => String(f.id) === sid)) cwPreviewFilesIn(list, sid, cwState.course);
+  /* 关掉预览后也能在列表里看到高亮位置 */
   setTimeout(function () {
-    const el = document.querySelector('#cwFileArea [data-id="' + String(id).replace(/"/g, '\\"') + '"]');
+    const el = document.querySelector('#cwFileArea [data-id="' + sid.replace(/"/g, '\\"') + '"]');
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
   }, 60);
 }
