@@ -7365,6 +7365,9 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-item:hover{background:var(--brand-soft)}
 .cw-tree-item.on{background:var(--brand-soft);border-color:var(--brand-primary);
   color:var(--brand-primary);font-weight:700}
+.cw-tree-item[draggable="true"]{cursor:grab}
+.cw-tree-item.drag-over{border-color:var(--brand-primary);background:var(--brand-soft);
+  box-shadow:inset 0 0 0 1px var(--brand-primary)}
 .cw-tree-item .ti-ic{flex:none;font-size:14px}
 .cw-tree-item .ti-nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cw-tree-item .ti-n{flex:none;font-size:10.5px;color:var(--text-secondary);
@@ -41890,7 +41893,10 @@ function cwPaintTree() {
           + '</span>';
       return '<div class="cw-tree-item' + (c.name === cwState.course && !cwState.sub ? ' on' : '') + '"'
         + ' data-course="' + esc(c.name) + '" data-sub="" onclick="cwPickCourseRoot(this.dataset.course)"'
-        + ' title="' + esc(c.name + '（' + c.count + ' 个文件）') + '">'
+        + (loose ? '' : ' draggable="true" ondragstart="cwDragCourse(event,this.dataset.course)"'
+            + ' ondragover="cwDragOverCourse(event,this)" ondragleave="this.classList.remove(\'drag-over\')"'
+            + ' ondrop="cwDropCourse(event,this.dataset.course)"')
+        + ' title="' + esc(c.name + '（' + c.count + ' 个文件）· 可拖到另一个课程文件夹里') + '">'
         + tw(c.name, !!fold[c.name])
         + '<span class="ti-ic">' + (loose ? '📥' : '📁') + '</span>'
         + '<span class="ti-nm">' + esc(c.name) + '</span>'
@@ -41899,6 +41905,43 @@ function cwPaintTree() {
     }).join('');
 }
 window.cwPaintTree = cwPaintTree;
+
+/* 2026-11-30：课程文件夹拖拽移动（把顶层课程拖到另一个课程里当子文件夹） */
+function cwDragCourse(ev, name) {
+  const n = String(name || '');
+  if (!n || n === '未分课程') { ev.preventDefault(); return; }
+  window.__cwDraggedCourse = n;
+  try { ev.dataTransfer.setData('text/plain', n); } catch (e) {}
+  ev.dataTransfer.effectAllowed = 'move';
+}
+function cwDragOverCourse(ev, el) {
+  const src = window.__cwDraggedCourse || '';
+  const dst = String(el && el.dataset.course || '');
+  if (!src || !dst || src === dst || dst === '未分课程') return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'move';
+  el.classList.add('drag-over');
+}
+async function cwDropCourse(ev, target) {
+  ev.preventDefault(); ev.stopPropagation();
+  const el = ev.currentTarget;
+  try { el.classList.remove('drag-over'); } catch (e) {}
+  const src = window.__cwDraggedCourse || '';
+  window.__cwDraggedCourse = '';
+  const dst = String(target || '');
+  if (!src || !dst || src === dst) return;
+  if (!(await uiConfirm('把课程文件夹「' + src + '」移动到「' + dst + '」里面？\n\n里面的文件和子文件夹会一起搬过去。',
+    { title: '移动课程文件夹', okText: '移动' }))) return;
+  try {
+    const r = await cwReq('move_course', { old: src, target: dst });
+    if (!r || !r.ok) throw new Error((r && r.msg) || '移动失败');
+    toast(r.msg || '已移动');
+    await cwReload();
+  } catch (e) { toast(e.message || String(e), 'err'); }
+}
+window.cwDragCourse = cwDragCourse;
+window.cwDragOverCourse = cwDragOverCourse;
+window.cwDropCourse = cwDropCourse;
 
 /* 删除整个课程文件夹（2026-11-04）：确认后递归删除，推送记录一并撤回 */
 async function cwDeleteCourse(name) {

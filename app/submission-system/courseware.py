@@ -1749,6 +1749,52 @@ def rename_course(old, new):
         return {"ok": False, "msg": "改名失败：%s" % e}
 
 
+def move_course(old, target):
+    """把顶层课程文件夹移动到另一个课程文件夹里（拖拽建层级用）。"""
+    old = str(old or "").strip()
+    target = str(target or "").strip()
+    if not old or not target:
+        return {"ok": False, "msg": "请指定要移动的课程和目标课程"}
+    if old == "未分课程" or target == "未分课程":
+        return {"ok": False, "msg": "「未分课程」是散文件默认归属，不能移动"}
+    oldc, targetc = safe_course(old), safe_course(target)
+    if oldc == targetc:
+        return {"ok": False, "msg": "不能把课程移动到自己里面"}
+    src = abs_of(oldc, must_exist=True)
+    dst_parent = abs_of(targetc, must_exist=True)
+    if not src or not os.path.isdir(src):
+        return {"ok": False, "msg": "课程「%s」不存在" % oldc}
+    if not dst_parent or not os.path.isdir(dst_parent):
+        return {"ok": False, "msg": "目标课程「%s」不存在" % targetc}
+    dst = os.path.normpath(os.path.join(dst_parent, oldc))
+    if os.path.exists(dst):
+        return {"ok": False, "msg": "目标课程里已经有同名文件夹了"}
+    try:
+        shutil.move(src, dst)
+        # 学习单标记里的路径前缀跟着走
+        try:
+            cfg = load_cfg()
+            sheets = cfg.get("sheets") if isinstance(cfg.get("sheets"), dict) else {}
+            changed = False
+            for k in list(sheets):
+                v = str(sheets[k] or "")
+                if k == oldc or v == oldc or v.startswith(oldc + "/"):
+                    rest = v[len(oldc) + 1:] if v.startswith(oldc + "/") else ""
+                    sheets.pop(k, None)
+                    newkey = targetc + "/" + oldc if k == oldc else k
+                    sheets[newkey] = targetc + "/" + oldc + ("/" + rest if rest else "")
+                    changed = True
+            if changed:
+                cfg["sheets"] = sheets
+                save_cfg(cfg)
+        except Exception:
+            pass
+        rel = targetc + "/" + oldc
+        return {"ok": True, "msg": "已移动到「%s」" % rel, "id": rel}
+    except Exception as e:
+        return {"ok": False, "msg": "移动失败：%s" % e}
+
+
 def safe_sub(course, sub):
     """课程内子目录相对路径（2026-11-29：支持 a/b/c 多级），锁在课程根内。
 
