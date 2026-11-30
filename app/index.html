@@ -12591,6 +12591,8 @@ async function goToApp(returnTo) {
   /* 2.1.7（#14）：跨到新教学周就清空上周课表。放首屏渲染前并 await ——
      要等服务端确认删除（flush）后再往下渲染，否则首屏拿到的是没清干净的旧课表。 */
   try { await checkWeeklyLessonReset(); } catch (e) { console.warn('[app] week reset skipped', e); }
+  /* 2.1.33：所有班级预生成默认值日，座位表角标不再依赖先去值日页点一遍 */
+  try { ensureDutyAllClasses(); } catch (e) { console.warn('[app] duty init skipped', e); }
   state.__booting = false;
   renderPage();
   quoteInit();   // 好句：按来源/频率拉取并挂定时器
@@ -33201,6 +33203,23 @@ function ensureDuty() {
     if (rows) dbSet('dutys', mergeDuty(cls, rows));
   }
 }
+
+/** 2.1.33：座位表值日角标以前必须先去值日页逐个班点一遍才有数据。
+    启动后给所有「有学生排座但还没值日安排」的班补一份默认排班，
+    老师不用再挨个班 visiting 一遍。已有排班一律不动。 */
+function ensureDutyAllClasses() {
+  const keep = state.currentClass;
+  (dbT('classes') || []).forEach(c => {
+    const cid = Number(c.id);
+    if (!cid) return;
+    if ((dbT('dutys') || []).some(d => Number(d.class_id) === cid)) return;
+    if (!(dbT('seats') || []).some(s => Number(s.class_id) === cid && s.student_id)) return;
+    state.currentClass = cid;
+    try { ensureDuty(); } catch (e) { console.warn('[duty] init skipped', cid, e); }
+  });
+  state.currentClass = keep;
+}
+window.ensureDutyAllClasses = ensureDutyAllClasses;
 
 /** 改包干区名称：同步 duty_areas 和本周 dutys 里的 area 字符串 */
 function openDutyAreaRename(oldName) {
