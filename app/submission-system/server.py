@@ -23,6 +23,7 @@ import uuid
 import base64
 import shutil
 import threading
+from html import escape as html_escape
 import datetime
 import urllib.parse
 # 注意：_custom_html 里有个同名局部变量 html（页面 HTML 字符串），
@@ -501,6 +502,31 @@ _PREVIEW_PROBE = (
     'rep("Promise 未处理："+((e&&e.reason&&e.reason.message)||e.reason||"未知"));});'
     '})();</script>'
 ).encode("utf-8")
+
+
+def _url_shortcut_target(full):
+    """读 .url / .website 的 URL= 行；兼容静态加密 WBF1 文件。"""
+    try:
+        with open(full, "rb") as f:
+            head = f.read(4)
+            f.seek(0)
+            if head == b"WBF1":
+                import enc_ctx as _ENC
+                data = b"".join(_ENC.dec_file_stream(f, 0, 64 * 1024))
+            else:
+                data = f.read(64 * 1024)
+        text = data.decode("utf-8-sig", "replace")
+        for line in text.splitlines():
+            line = line.strip()
+            if line.upper().startswith("URL="):
+                target = line[4:].strip()
+                if target.startswith("//"):
+                    target = "https:" + target
+                if target.startswith(("http://", "https://")):
+                    return target
+    except Exception:
+        pass
+    return ""
 
 
 def _preview_probe(data):
@@ -1216,11 +1242,32 @@ class Handler(BaseHTTPRequestHandler):
             if not full or not os.path.isfile(full):
                 return self._send_text("文件不存在或已被移动", code=404)
             return self._serve_abs(full, download=(arg("dl") == "1"))
+        if path == "/api/cw/url-target":
+            full = CW.abs_of(arg("id"), must_exist=True)
+            if not full or not os.path.isfile(full):
+                return self._send_json({"ok": False, "msg": "文件不存在"}, 404)
+            target = _url_shortcut_target(full)
+            return self._send_json({"ok": True, "url": target})
         if path == "/api/cw/preview":
             full = CW.abs_of(arg("id"), must_exist=True)
             if not full or not os.path.isfile(full):
                 return self._send_text("文件不存在或已被移动", code=404)
             ext = (os.path.splitext(full)[1].lstrip(".") or "").lower()
+            if ext in ("url", "website"):
+                target = _url_shortcut_target(full)
+                if not target:
+                    return self._send_text("这个快捷方式里没有网址", code=400)
+                # 预览器是 iframe，直接 302 到外站会被 X-Frame-Options 挡住。
+                # 给一页带大按钮的中转页，由老师点击在新标签打开。
+                html = ('<!doctype html><meta charset="utf-8"><body style="font:15px system-ui;'
+                        'padding:28px;background:#fffdf8;color:#1f1b16">'
+                        '<h3>网页快捷方式</h3><p>这份资料指向外部网页，点下面按钮在新窗口打开：</p>'
+                        '<a href="' + html_escape(target) + '" target="_blank" rel="noopener" '
+                        'style="display:inline-block;padding:10px 16px;background:#C63C2C;color:#fff;'
+                        'border-radius:8px;text-decoration:none">打开网页</a>'
+                        '<p style="margin-top:14px;color:#777;font-size:12px;word-break:break-all">'
+                        + html_escape(target) + '</p></body>')
+                return self._send_text(html, "text/html; charset=utf-8")
             if ext in ("html", "htm"):
                 # 网页文件（2.0.41）：原样吐出去，让浏览器真实渲染、真实执行脚本。
                 # 以前走 preview_html → 转义成 <pre> 源码，老师看到的是代码不是效果。

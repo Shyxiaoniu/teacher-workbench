@@ -7707,6 +7707,11 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
   color:var(--brand-primary)}
 .agm .agm-no{font-style:normal;font-size:9.5px;opacity:.62;font-variant-numeric:tabular-nums;
   margin-left:1px;padding-left:4px;border-left:1px solid var(--border)}
+.agm .agm-att{font-style:normal;font-size:9.5px;font-weight:700;padding:0 4px;border-radius:4px;
+  background:color-mix(in srgb, var(--text-secondary) 13%, transparent);opacity:.9}
+.agm.att-leave .agm-att{background:color-mix(in srgb, var(--brand-primary) 18%, transparent);color:var(--brand-primary)}
+.agm.att-late .agm-att{background:color-mix(in srgb, var(--status-warn,#EF9F27) 20%, transparent);color:var(--status-warn,#EF9F27)}
+.agm.att-abs .agm-att{background:color-mix(in srgb, var(--status-error,#E24B4A) 16%, transparent);color:var(--status-error,#E24B4A)}
 /* ===== 活动数据大屏 · 学生作品查看 ===== */
 .act-works{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .act-work{border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--bg-surface);
@@ -20569,6 +20574,10 @@ function actGroupSubmitStatus(clsStus, matched) {
     if (!groups.length) return { groups: [], done: 0, total: 0 };
     const students = dbT('students') || [];
     const seats = dbT('seats') || [];
+    /* 2.1.32：组员同时带本节考勤。用座位表同一套 attOfP + attPeriod 口径，
+       老师登记的病假/事假和「强制设置」都能在大屏小组提交状态里直接看到。 */
+    const attDate = state.seatDate || state.appDate || today();
+    const attSeq = (typeof attPeriod === 'function') ? attPeriod() : 1;
     // 已提交的学生 id 集合：学号 / 姓名双口径
     const subNo = new Set(), subNm = new Set();
     (matched || []).forEach(function (s) {
@@ -20594,11 +20603,18 @@ function actGroupSubmitStatus(clsStus, matched) {
         const roleKey = (typeof roleOf === 'function') ? roleOf(g, sid) : 'member';
         const role = (typeof roleLabel === 'function') ? roleLabel(g, sid) : '组员';
         const isLead = roleKey === 'leader';
+        const attRec = (typeof attOfP === 'function') ? attOfP(stu.id, attDate, attSeq) : null;
+        const attSt = attRec ? String(attRec.status || 'unchecked') : 'unchecked';
         members.push({
           name: stu.name || '—', no: String(stu.student_no || '').trim(),
           role: role, isLead: isLead,
           roleSort: (typeof roleNum === 'function') ? roleNum(roleKey) : 99,
-          ok: isSubmitted(stu)
+          ok: isSubmitted(stu),
+          att: attSt,
+          attLabel: (typeof labelOf === 'function')
+            ? (labelOf('attendance_status', attSt) || attSt) : attSt,
+          attShort: (typeof ATT_SHORT !== 'undefined' && ATT_SHORT[attSt]) || '·',
+          attForce: !!(attRec && attRec.force)
         });
       });
       /* 按分组设置的角色排序：组长在前，组员 01/02… 依次，与分组页一致 */
@@ -20638,12 +20654,18 @@ function actGroupSubmitHtml(clsStus, matched) {
     /* 2026-11-29 牛哥：组员逐个显示——角色(组长/组员0X) + 姓名 + 学号 + 提交状态。
        已提交点亮(绿✓)、未提交灰显(○)，对齐座位表签到；组卡未交齐灰显、交齐才点亮。 */
     const members = g.members.map(function (m) {
-      return '<span class="agm' + (m.ok ? ' ok' : '') + (m.isLead ? ' lead' : '') + '"'
-        + ' title="' + esc(m.role + ' · ' + (m.no || '无学号') + ' · ' + (m.ok ? '已提交' : '未提交')) + '">'
+      const attTone = (m.att === 'sick' || m.att === 'personal') ? ' att-leave'
+        : (m.att === 'late' || m.att === 'early_leave') ? ' att-late'
+        : (m.att === 'absent' || m.att === 'unchecked') ? ' att-abs' : '';
+      return '<span class="agm' + (m.ok ? ' ok' : '') + (m.isLead ? ' lead' : '') + attTone + '"'
+        + ' title="' + esc(m.role + ' · ' + (m.no || '无学号') + ' · '
+            + (m.ok ? '已提交' : '未提交') + ' · 考勤：' + (m.attLabel || '未签到')
+            + (m.attForce ? '（教师强制）' : '')) + '">'
         + '<b class="agm-dot">' + (m.ok ? '✓' : '○') + '</b>'
         + '<i class="agm-role">' + (m.isLead ? '★' : '') + esc(m.role) + '</i>'
         + esc(m.name)
-        + (m.no ? '<i class="agm-no">' + esc(m.no) + '</i>' : '') + '</span>';
+        + (m.no ? '<i class="agm-no">' + esc(m.no) + '</i>' : '')
+        + '<i class="agm-att">' + esc(m.attShort || '·') + (m.attForce ? '🔒' : '') + '</i></span>';
     }).join('');
     return '<div class="agc' + (g.full ? ' full' : ' dim') + '" style="--gc:' + esc(g.color || '#888') + '">'
       + '<div class="agc-h"><span class="agc-dot"></span><b>' + esc(g.name) + '</b>'
@@ -22647,6 +22669,10 @@ async function doClearLessons(wk) {
   return { n, synced };
 }
 async function checkWeeklyLessonReset(manual) {
+  /* 2.1.32：课表是长期配置，不再按教学周自动清空。
+     牛哥反馈：办公室排好的课表，周一在教室打开教师端就被自动清掉。
+     现在只在老师点「清空课表」时清，启动流程调用此函数直接返回。 */
+  if (!manual) return;
   if (typeof DEMO !== 'undefined' && DEMO.on && !manual) return;   // 演示模式只在手动点时清
   const wk = termWeekNo(today());
   if (wk < 1) return;                        // 学期外不算新教学周
@@ -37560,7 +37586,7 @@ const DEMO_RENDER = {
           onclick="ttShift(0)">本周</button>
         <button class="btn" style="width:auto;padding:6px 11px;font-size:12px"
           onclick="ttShift(1)">下一周 →</button>
-        <!-- 2.1.7（#14）：每周结束自动清空；这里也留一个手动清空入口，随时重排本周课 -->
+        <!-- 2.1.32：课表长期保留，不再每周自动清空；这里只保留手动清空入口 -->
         <button class="btn" style="width:auto;padding:6px 11px;font-size:12px;color:var(--error)"
           title="清空当前课表全部安排，重新排本周的课（课程/班级/成绩/签到不受影响）"
           onclick="clearLessonsManual()">🗑 清空课表</button>
@@ -42691,7 +42717,23 @@ function cwHlApply() {
 /* 预览一个课件库文件（点击卡片） */
 function cwPreviewLocal(el) {
   const id = el.dataset.id;
-  const name = el.querySelector('.fn').textContent;
+  const nameEl = el.querySelector('.fn');
+  const name = nameEl ? nameEl.textContent : '';
+  /* 2.1.32：.url / .website 是外部网页快捷方式，不是可直接 iframe 的资料。
+     先用空窗口占住「用户点击」这次手势，再取 URL 跳过去，避免被弹窗拦截。 */
+  if (/\.(url|website)$/i.test(name)) {
+    const w = window.open('', '_blank', 'noopener');
+    fetch(CW_API + 'url-target?id=' + encodeURIComponent(id), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok || !j.url) throw new Error((j && j.msg) || '这个快捷方式里没有网址');
+        if (w && w.location) w.location.href = j.url;
+        else window.open(j.url, '_blank', 'noopener');
+      }).catch(function (e) {
+        if (w) { try { w.close(); } catch (_) {} }
+        toast(e.message || String(e), 'err');
+      });
+    return;
+  }
   cwPreviewFilesIn(cwState.files, id, cwState.course);
 }
 function cwPreviewFilesIn(list, id, title) {

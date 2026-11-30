@@ -476,8 +476,7 @@ class Store(object):
             return 0, False, False
         if _is_tombstone(row):
             # 墓碑走删除路径：绝不能把 deleted 当普通字段写回 0
-            rev, changed = self.tombstone(tbl, row, actor)
-            return rev, changed, False
+            return self.tombstone(tbl, row, actor)
         if tbl in self.STUDENT_REF_TABLES and not force:
             sid = row.get("student_id")
             if sid not in (None, ""):
@@ -679,26 +678,32 @@ class Store(object):
         self.audit(actor, "cascade-delete", detail)
 
     def tombstone(self, tbl, row, actor="teacher"):
-        """按客户端推来的墓碑行写删除标记。返回 (rev, changed)。
+        """按客户端推来的墓碑行写删除标记。返回 (rev, changed, conflict)。
 
         与 delete() 的区别：行在本机还不存在（别的设备建的）时也补一条墓碑，
         否则“A 设备删、B 设备从没同步过这一行”就会出现删除丢失。
+        2.1.32：旧页面里还留着「已删除」的内存状态，恢复数据后它上线又把
+        墓碑推回来。这里按时间戳拒绝过期墓碑，避免刚恢复的数据二次被删。
         """
         rid = row_id(tbl, row)
         if rid is None:
-            return 0, False
+            return 0, False, False
         data = _clean(row)
         data.pop("_rev", None)
         data.pop("deleted", None)
         if "updated_at" in data:
             data["updated_at"] = norm_ts(data.get("updated_at"))
+        incoming_ts = ts_key(data.get("updated_at"))
         payload = self._enc_payload(data)
         fp = _fingerprint({"__deleted__": True, "id": rid})
         cascade = {}
         changed = False
         with self.lock:
             cur = self.conn.execute(
-                "SELECT deleted FROM rows WHERE tbl=? AND rid=?", (tbl, rid)).fetchone()
+                "SELECT deleted, updated_at FROM rows WHERE tbl=? AND rid=?", (tbl, rid)).fetchone()
+            if cur and not cur["deleted"] and incoming_ts and \
+                    ts_key(cur["updated_at"]) > incoming_ts + 2:
+                return self._rev_of(tbl, rid), False, True
             if cur and cur["deleted"]:
                 # 已经删过：不刷 rev，但仍补一次级联（幂等），
                 # 兜住老版本留在库里的孤儿行
@@ -719,7 +724,7 @@ class Store(object):
                 self.conn.commit()
                 changed = True
         self._audit_cascade(tbl, rid, cascade, actor)
-        return rev, changed
+        return rev, changed, False
 
     def apply_changes(self, changes, base_rev=0, actor="teacher"):
         """批量应用客户端变更。changes = [{table, rows:[...]}, ...]

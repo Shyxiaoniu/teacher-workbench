@@ -947,7 +947,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.31"
+VERSION = "2.1.32"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1430,6 +1430,32 @@ _OOXML_EXTS = ("pptx", "docx", "xlsx")
 _LEGACY_EXTS = ("doc", "ppt", "xls")
 _OFFICE_EXTS = _OOXML_EXTS + _LEGACY_EXTS
 _OFFICE_LOCK = threading.Lock()  # 同一份文档只让一个线程渲染（有缓存，之后都是秒回）
+
+
+def _url_shortcut_target(full):
+    """读 Windows .url / .website 快捷方式里的 URL= 行。
+    2.1.32：文件可能已静态加密（WBF1），必须先解密再按文本读；否则学生端
+    和老师端都会把密文当文本，表现为「链接文件打不开」。"""
+    try:
+        with open(full, "rb") as f:
+            head = f.read(4)
+            f.seek(0)
+            if head == b"WBF1":
+                data = b"".join(ENC.dec_file_stream(f, 0, 64 * 1024))
+            else:
+                data = f.read(64 * 1024)
+        text = data.decode("utf-8-sig", "replace")
+        for line in text.splitlines():
+            line = line.strip()
+            if line.upper().startswith("URL="):
+                target = line[4:].strip()
+                if target.startswith("//"):
+                    target = "https:" + target
+                if target.startswith(("http://", "https://")):
+                    return target
+    except Exception:
+        pass
+    return ""
 
 
 def _ext_of(name):
@@ -3347,19 +3373,8 @@ class Handler(LEG.Handler):
 
         ext = _ext_of(full)
         if ext in ("url", "website"):
-            target = ""
-            try:
-                with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
-                    for line in fh:
-                        line = line.strip()
-                        if line.upper().startswith("URL="):
-                            target = line[4:].strip()
-                            break
-            except Exception:
-                target = ""
-            if target.startswith("//"):
-                target = "https:" + target
-            if target.startswith("http://") or target.startswith("https://"):
+            target = _url_shortcut_target(full)
+            if target:
                 return self._redirect(target)
             return self._html(_tip_page("这个快捷方式里没有网址",
                 "它是 Windows 的网页快捷方式，但里面没写地址。请让老师换一份资料。"), 400)
@@ -7017,15 +7032,31 @@ class Handler(LEG.Handler):
                         if k in b:
                             r[k] = b[k]
             n = 0
+            # 2.1.32：教师端每次启动都会直写一次作息表。以前这里无条件 upsert
+            # 50 行 + 每次 notify，等于每开一次页面就把全库 rev 推高 50、
+            # 所有在线设备跟着重拉 4~5MB 数据 —— 表现为积分操作卡顿、教师端
+            # 和学生端首屏加载很慢。内容没变就一行都不写、不 notify。
+            old_rows = {}
+            for old in STORE.table_rows("periods"):
+                old_rows[str(old.get("id"))] = old
             for r in rows:
                 if not isinstance(r, dict):
                     continue
                 row = dict(r)
                 row.pop("_rev", None)
+                old = old_rows.get(str(row.get("id")))
+                if old:
+                    a = dict(old); b = dict(row)
+                    for d in (a, b):
+                        d.pop("_rev", None); d.pop("updated_at", None)
+                    if json.dumps(a, sort_keys=True, ensure_ascii=False) == \
+                       json.dumps(b, sort_keys=True, ensure_ascii=False):
+                        continue
                 row["updated_at"] = now_str()
                 STORE.upsert("periods", row, "teacher")
                 n += 1
-            notify()
+            if n:
+                notify()
             return self._json({"ok": True, "applied": n, "rev": STORE.rev()})
         if path == "/api/v2/sync":
             if not self._is_teacher():
