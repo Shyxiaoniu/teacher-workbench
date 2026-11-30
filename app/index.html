@@ -41026,6 +41026,8 @@ const cwState = { cfg: null, courses: [], files: [], course: '', pendingCourse: 
   view: 'grid', sel: new Set(), selLast: -1,
   /* 2.1.34：.url 文件的真实地址预取缓存，点击时同步 window.open，避免弹窗拦截 */
   urlTargets: {},
+  /* 2.1.36：当前文件夹里实际显示的文件，预览器底部胶片只跟它走 */
+  shownFiles: [],
   /* 2026-11-04：当前课程被「设为学习单」的网页文件 id（/api/cw/list 随列表带出） */
   sheet: '',
   /* 2026-11-04 新建文件夹：当前浏览的课程内子文件夹（'' = 课程根目录）
@@ -42750,6 +42752,7 @@ function cwFilesBox(list) {
 function cwPaintFiles(files) {
   const area = document.getElementById('cwFileArea');
   if (!area) return;
+  cwState.shownFiles = [];
   /* 选中的文件必须还在当前文件夹里，否则切换文件夹后"已选 3 个"却找不到是哪个 */
   const alive = new Set((files || []).map(f => String(f.id)));
   Array.from(cwState.sel).forEach(id => { if (!alive.has(String(id))) cwState.sel.delete(id); });
@@ -42772,6 +42775,7 @@ function cwPaintFiles(files) {
     : ((f.rel_dir || '') === ''));
   /* 2026-11-29：Windows 列头排序，名称/类型/大小/时间 + 升降序，三视图统一口径 */
   shown.sort(cwCompareFiles);
+  cwState.shownFiles = shown.slice();
   if (!shown.length) {
     /* 2.0.41 修复「点开文件夹内容不可见」：
        课程根目录本身常常没有文件（文件都在子文件夹 / 归档班级里），
@@ -42879,7 +42883,9 @@ function cwPreviewLocal(el) {
     if (!cached) cwPrefetchUrlTargets([{ id: id, name: name }]);
     return;
   }
-  cwPreviewFilesIn(cwState.files, id, cwState.course);
+  /* 预览胶片只列当前文件夹实际显示的文件，不把整个课程/资料库都塞进来 */
+  cwPreviewFilesIn(cwState.shownFiles && cwState.shownFiles.length ? cwState.shownFiles : cwState.files,
+    id, cwState.course);
 }
 function cwPreviewFilesIn(list, id, title) {
   const items = (list || []).map(f => ({
