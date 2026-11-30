@@ -7359,8 +7359,9 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-split:hover::before,.cw-split.drag::before{color:var(--brand-primary)}
 .cw-tree-h{font-size:11.5px;font-weight:700;color:var(--text-secondary);
   padding:2px 6px 6px;display:flex;align-items:center;gap:5px}
-.cw-tree-item{display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:9px;
-  cursor:pointer;font-size:13px;color:var(--text-primary);border:1px solid transparent;
+.cw-tree-item{display:flex;align-items:center;gap:7px;padding:9px 10px;border-radius:9px;
+  cursor:pointer;font-size:13px;line-height:1.35;min-height:34px;
+  color:var(--text-primary);border:1px solid transparent;
   transition:.13s;min-width:0}
 .cw-tree-item:hover{background:var(--brand-soft)}
 .cw-tree-item.on{background:var(--brand-soft);border-color:var(--brand-primary);
@@ -7385,7 +7386,7 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-item .ti-ops button:hover{color:var(--brand-primary);background:var(--bg-surface)}
 .cw-tree-item .ti-ops button.ti-del:hover{color:var(--status-error,#E24B4A);background:var(--error-soft)}
 /* 课程下的子文件夹（2026-11-04 新建文件夹）：缩进一档 + 字号略小 */
-.cw-tree-item.cw-tree-sub{margin-left:18px;padding:5px 8px;font-size:12.5px}
+.cw-tree-item.cw-tree-sub{margin-left:18px;padding:7px 9px;font-size:12.5px;min-height:31px}
 .cw-tree-item.cw-tree-sub .ti-ic{font-size:12.5px}
 .cw-tree-item.cw-tree-sub .ti-ops{display:none}
 .cw-tree-item.cw-tree-sub:hover .ti-ops,
@@ -7460,8 +7461,8 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-sub2.on .ti-nm{color:var(--brand-primary);font-weight:700}
 /* 2026-11-29：目录里列出的直属文件——比所在目录再缩进一档，浅色小字 */
 .cw-tree-file{display:flex;align-items:center;gap:6px;margin-left:18px;
-  padding:4px 8px;border-radius:7px;font-size:11.5px;color:var(--text-secondary);cursor:pointer;
-  overflow:hidden;white-space:nowrap}
+  padding:6px 8px;border-radius:7px;font-size:12px;line-height:1.35;min-height:28px;
+  color:var(--text-secondary);cursor:pointer;overflow:hidden;white-space:nowrap}
 /* 缩进由 cwPaintTree()->fileRows() 按目录深度写入 style，保证同一目录下
    所有文件行对齐（别再用相邻兄弟选择器，那样只有第一个文件会缩进）。 */
 .cw-tree-file:hover{background:var(--brand-soft);color:var(--text-primary)}
@@ -41618,7 +41619,7 @@ window.cwReload = cwReload;
    课程文件夹名一长就被截断：树面板与列表之间放一根分隔条，拖动即调宽。
    宽度记 localStorage（wb-cw-tree-w），下次进来还是上次拖的；双击复位默认。
    窄屏（<900px）上下堆叠布局下分隔条已 display:none，这里也直接跳过。 */
-const CW_TREE_DEF = 218, CW_TREE_MIN = 140, CW_TREE_MAX = 480;
+const CW_TREE_DEF = 280, CW_TREE_MIN = 180, CW_TREE_MAX = 520;
 function cwTreeWApply(px) {
   const v = Math.max(CW_TREE_MIN, Math.min(CW_TREE_MAX, px | 0));
   const ex = document.getElementById('cwExplorer');
@@ -41632,7 +41633,8 @@ function cwInitSplit() {
      dataset.bound 防的是同一次渲染里 cwReload 被连续调多次重复绑定。 */
   try {
     const saved = parseInt(localStorage.getItem('wb-cw-tree-w'), 10);
-    if (saved >= CW_TREE_MIN && saved <= CW_TREE_MAX) cwTreeWApply(saved);
+    /* 2026-11-30：旧默认 218px 太窄，长文件名挤成一团；小于 260 的旧值不再沿用 */
+    if (saved >= 260 && saved <= CW_TREE_MAX) cwTreeWApply(saved);
   } catch (e) {}
   if (sp.dataset.bound) return;
   sp.dataset.bound = '1';
