@@ -42761,10 +42761,16 @@ function cwPreviewLocal(el) {
      这里同步 window.open，避免异步 fetch 后开新窗被浏览器拦成 about:blank#blocked。 */
   if (/\.(url|website)$/i.test(name)) {
     const cached = cwState.urlTargets[id];
-    if (cached) { window.open(cached, '_blank', 'noopener'); return; }
-    /* 还没预取到（例如刚上传）：同步开中转页，让浏览器认这是用户点击触发的。 */
-    window.open(CW_API + 'preview?id=' + encodeURIComponent(id) + cwDarkQs(), '_blank', 'noopener');
-    cwPrefetchUrlTargets([{ id: id, name: name }]);
+    const href = cached || (CW_API + 'preview?id=' + encodeURIComponent(id) + cwDarkQs());
+    /* 用真实 <a target="_blank"> 的模拟点击，不再用 window.open。
+       浏览器对点击锚点几乎不会弹拦截；window.open 在部分 Edge/Chrome 组合里
+       仍会留下 about:blank#blocked。 */
+    const a = document.createElement('a');
+    a.href = href; a.target = '_blank'; a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { try { a.remove(); } catch (e) {} }, 0);
+    if (!cached) cwPrefetchUrlTargets([{ id: id, name: name }]);
     return;
   }
   cwPreviewFilesIn(cwState.files, id, cwState.course);
