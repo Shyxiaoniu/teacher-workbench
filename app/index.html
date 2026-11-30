@@ -41063,9 +41063,10 @@ function cwLibPanelHtml() {
         <div class="cw-split" id="cwSplit" title="拖动调整左侧目录宽度 · 双击恢复默认"></div>
         <div class="cw-main">
           <div class="cw-toolbar" id="cwToolbar" hidden>
-            <!-- 2026-11-29 牛哥定版：上传按钮移到「新建文件夹」左边、点开弹窗上传（支持文件/文件夹）；
-                 「新建课程文件夹」按钮取消，统一用「新建文件夹」——在根目录建=课程文件夹，在课程里建=普通文件夹 -->
+            <!-- 2026-11-30 牛哥反馈：选着课程时「新建文件夹」只能建子文件夹，没法直接建课程。
+                 这里恢复独立「新建课程」按钮；想建课程根目录点它，想建课程内子文件夹点旁边的。 -->
             <button class="btn btn-primary btn-sm" id="cwUpBtn" onclick="cwOpenUploadDialog()" title="上传文件 / 文件夹到当前目录（弹窗里拖拽或选择）">⬆ 上传</button>
+            <button class="btn btn-sm" id="cwNewCourseBtn" onclick="cwNewCourse()" title="新建一个课程文件夹（课程根目录，和左边的课程并列）">＋ 新建课程</button>
             <button class="btn btn-sm" id="cwNewFolderBtn" onclick="cwNewFolder()" title="根目录里建=课程文件夹；课程里建=普通文件夹，可继续往下建">＋ 新建文件夹</button>
             <!-- 2026-11-29 资源管理器式操作按钮：选中文件后重命名/复制/删除，进到目标文件夹粘贴 -->
             <span class="cw-fsops">

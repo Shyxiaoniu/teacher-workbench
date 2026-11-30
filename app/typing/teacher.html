@@ -724,7 +724,7 @@ function loadLb() {
         '<span class="lb-rank ' + rankCls + '">' + medal + '</span>' +
         tile +
         '<span class="lb-name">' + esc(r.name) +
-          (r.student_no ? '<small style="font-weight:400;color:var(--ink3)"> ' + esc(r.student_no) + ' 号</small>' : '') + '</span>' +
+          (r.student_no ? '<small style="font-weight:400;color:var(--ink3)"> ' + esc(r.student_no) + '</small>' : '') + '</span>' +
         '<span class="lb-val">' + (Math.round(r.value * 10) / 10) + '<small>' + unit + '</small></span>' +
         '</div>';
     }).join('');
