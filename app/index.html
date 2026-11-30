@@ -7365,9 +7365,13 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-item:hover{background:var(--brand-soft)}
 .cw-tree-item.on{background:var(--brand-soft);border-color:var(--brand-primary);
   color:var(--brand-primary);font-weight:700}
-.cw-tree-item[draggable="true"]{cursor:grab}
+.cw-tree-item[data-sub=""]{user-select:none;-webkit-user-select:none}
 .cw-tree-item.drag-over{border-color:var(--brand-primary);background:var(--brand-soft);
   box-shadow:inset 0 0 0 1px var(--brand-primary)}
+.cw-drag-ghost{position:fixed;z-index:99999;pointer-events:none;padding:7px 12px;
+  border-radius:9px;border:1px solid var(--brand-primary);background:var(--bg-surface);
+  box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:13px;color:var(--brand-primary);
+  font-weight:700;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cw-tree-item .ti-ic{flex:none;font-size:14px}
 .cw-tree-item .ti-nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cw-tree-item .ti-n{flex:none;font-size:10.5px;color:var(--text-secondary);
@@ -41893,9 +41897,7 @@ function cwPaintTree() {
           + '</span>';
       return '<div class="cw-tree-item' + (c.name === cwState.course && !cwState.sub ? ' on' : '') + '"'
         + ' data-course="' + esc(c.name) + '" data-sub="" onclick="cwPickCourseRoot(this.dataset.course)"'
-        + (loose ? '' : ' draggable="true" ondragstart="cwDragCourse(event,this.dataset.course)"'
-            + ' ondragover="cwDragOverCourse(event,this)" ondragleave="this.classList.remove(\'drag-over\')"'
-            + ' ondrop="cwDropCourse(event,this.dataset.course)"')
+        + (loose ? '' : ' onmousedown="cwDragStartMouse(event,this.dataset.course,this)"')
         + ' title="' + esc(c.name + '（' + c.count + ' 个文件）· 可拖到另一个课程文件夹里') + '">'
         + tw(c.name, !!fold[c.name])
         + '<span class="ti-ic">' + (loose ? '📥' : '📁') + '</span>'
@@ -41942,6 +41944,65 @@ async function cwDropCourse(ev, target) {
 window.cwDragCourse = cwDragCourse;
 window.cwDragOverCourse = cwDragOverCourse;
 window.cwDropCourse = cwDropCourse;
+
+/* 2026-11-30 牛哥定版：改用鼠标按下→拖动→松开的资源管理器口径。
+   HTML5 draggable 在这些小节点上经常拉不动，这里用 mousedown/mousemove 自己接管。 */
+let cwMouseDrag = null;
+function cwDragTargetAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  return el ? el.closest('.cw-tree-item[data-course][data-sub=""]') : null;
+}
+function cwDragStartMouse(ev, name, el) {
+  if (ev.button !== 0) return;
+  const n = String(name || '');
+  if (!n || n === '未分课程') return;
+  cwMouseDrag = { src: n, el: el, x: ev.clientX, y: ev.clientY, on: false, ghost: null, target: null };
+}
+function cwDragMoveMouse(ev) {
+  const d = cwMouseDrag;
+  if (!d) return;
+  const dist = Math.abs(ev.clientX - d.x) + Math.abs(ev.clientY - d.y);
+  if (!d.on && dist < 6) return;
+  if (!d.on) {
+    d.on = true;
+    d.ghost = document.createElement('div');
+    d.ghost.className = 'cw-drag-ghost';
+    d.ghost.textContent = '📁 ' + d.src;
+    document.body.appendChild(d.ghost);
+    try { ev.preventDefault(); } catch (e) {}
+  }
+  if (d.ghost) {
+    d.ghost.style.left = (ev.clientX + 14) + 'px';
+    d.ghost.style.top = (ev.clientY + 12) + 'px';
+  }
+  document.querySelectorAll('.cw-tree-item.drag-over').forEach(x => x.classList.remove('drag-over'));
+  const t = cwDragTargetAt(ev.clientX, ev.clientY);
+  d.target = (t && t.dataset.course !== d.src) ? t.dataset.course : '';
+  if (t && d.target) t.classList.add('drag-over');
+}
+async function cwDragEndMouse(ev) {
+  const d = cwMouseDrag;
+  cwMouseDrag = null;
+  if (!d) return;
+  if (d.ghost) { try { d.ghost.remove(); } catch (e) {} }
+  document.querySelectorAll('.cw-tree-item.drag-over').forEach(x => x.classList.remove('drag-over'));
+  if (!d.on) return;                 // 没拖动：让普通点击照常执行
+  window.__cwDragJustDragged = true;
+  setTimeout(function () { window.__cwDragJustDragged = false; }, 250);
+  if (!d.target) return;
+  const src = d.src, dst = d.target;
+  if (!(await uiConfirm('把课程文件夹「' + src + '」移动到「' + dst + '」里面？\n\n里面的文件和子文件夹会一起搬过去。',
+    { title: '移动课程文件夹', okText: '移动' }))) return;
+  try {
+    const r = await cwReq('move_course', { old: src, target: dst });
+    if (!r || !r.ok) throw new Error((r && r.msg) || '移动失败');
+    toast(r.msg || '已移动');
+    await cwReload();
+  } catch (e) { toast(e.message || String(e), 'err'); }
+}
+document.addEventListener('mousemove', cwDragMoveMouse, true);
+document.addEventListener('mouseup', cwDragEndMouse, true);
+window.cwDragStartMouse = cwDragStartMouse;
 
 /* 删除整个课程文件夹（2026-11-04）：确认后递归删除，推送记录一并撤回 */
 async function cwDeleteCourse(name) {
@@ -42006,6 +42067,7 @@ window.cwPickCourse = cwPickCourse;
 /** 点课程名 = 明确要回这门课的根目录（cwPickCourse 在「同一课程刷新」时会保留
     当前子文件夹，所以这里先把 sub 清掉再进去，2026-11-05） */
 async function cwPickCourseRoot(name) {
+  if (window.__cwDragJustDragged) return;   // 拖拽移动结束后的那一下 click 不当作选中
   cwState.fold = cwState.fold || {};
   if (name) cwState.fold[name] = false;   // 点课程名 = 展开这门课
   cwState.sub = '';
