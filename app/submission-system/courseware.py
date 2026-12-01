@@ -730,17 +730,36 @@ def preview_html(full, name, dark=False, cover=False):
             full = tmp_plain
     except Exception:
         pass
-    if kind == "office":
+    if kind == "office" or e in ("ppt", "odp"):
+        # 点开大图的 PPTX：用 core/ooxml_preview.py 纯 Python 还原整份幻灯片
+        # （图片 + 文字 + 位置 + 版式，都从 OOXML 里还原）。服务端没有 LibreOffice /
+        # WPS COM / python-pptx，这条是唯一可行的原样预览；失败再回退到简版文字预览。
+        # 它自带完整 HTML 文档（doctype/CSS/body），所以直接返回、不走下方统一包装。
+        if e == "pptx" and not cover:
+            try:
+                try:
+                    from core import ooxml_preview as _OOX
+                except ImportError:
+                    import ooxml_preview as _OOX
+                page = _OOX._pptx_html(full)   # full 已被上方解密为明文 .pptx
+                if tmp_plain:                  # early return 会跳过末尾 finally，这里先清
+                    try:
+                        os.remove(tmp_plain)
+                    except OSError:
+                        pass
+                    tmp_plain = None
+                return page
+            except Exception:
+                pass                          # 静默回退到下面的简版
         try:
-            # 新版 WPS（wps/et/dps）本质就是 OOXML，换扩展名按同类解析
             if e in ("docx", "wps"):
                 body = _docx_html(full, cover=cover)
-            elif e in ("xlsx", "et"):
-                body = _xlsx_html(full, cover=cover)
-            else:
+            elif e in ("pptx", "ppt", "dps", "odp"):
                 body = _pptx_html(full, cover=cover)
+            else:
+                body = _xlsx_html(full, cover=cover)
             if not cover:
-                note = "这是<b>内容预览</b>：文字、表格、幻灯片内容都能看，复杂排版（分栏、艺术字、动画）会简化。要看原样请点右上角「下载原件」。"
+                note = "这是<b>内容预览</b>：文字与图片都从文件里还原，动画、切换和母版装饰不会显示。要看原样请点右上角「下载原件」。"
         except Exception as ex:
             body = "<p>解析失败：%s</p>" % html.escape(str(ex))
             note = "这个文件可能已损坏，或不是标准的 Office 文件。"
