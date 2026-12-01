@@ -443,6 +443,35 @@ class Updater:
         if self._cancel_evt.is_set():
             raise self.Cancelled()
 
+    # 换装时除了 app/data，app/submission-system/data 也是真实数据（学生提交
+    # 作品/名册）。它藏在代码目录里，整体搬走会随新包覆盖而丢失。换装前先把
+    # 它挪进 app/data 保护区，装完/回滚后挪回 —— 这样三条路径都丢不了数据。
+    def _shelter_submission_data(self):
+        src = os.path.join(self.code_root, "submission-system", "data")
+        dst = os.path.join(self.code_root, "data", "_shelter_submission_data")
+        if not os.path.isdir(src) or os.path.exists(dst):
+            return False
+        try:
+            shutil.move(src, dst)
+            return True
+        except Exception:
+            return False
+
+    def _restore_submission_data(self):
+        src = os.path.join(self.code_root, "data", "_shelter_submission_data")
+        dst = os.path.join(self.code_root, "submission-system", "data")
+        if not os.path.isdir(src):
+            return False
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            # 新包可能自带空的 data 占位，先挪开再还原
+            if os.path.isdir(dst):
+                shutil.rmtree(dst, ignore_errors=True)
+            shutil.move(src, dst)
+            return True
+        except Exception:
+            return False
+
     def _finish_cancel(self, dl=""):
         """取消后的统一收尾：清临时文件、状态回 idle，不影响现有版本。"""
         self._cancel_evt.clear()
@@ -743,7 +772,9 @@ class Updater:
         # 最后一个安全取消点：下一步就要把旧代码移走，之后不可取消
         self._check_cancel()
 
-        # ---- 3. 备份当前代码（app/data 保留原地，绝不搬动）----
+        # ---- 3. 备份当前代码（app/data 保护区内的数据绝不搬动）----
+        # 先把 submission-system/data（学生提交作品）挪进保护区，避免随代码换装丢失
+        sheltered = self._shelter_submission_data()
         self._set_prog("install", 60, "备份当前版本…")
         bdir = os.path.join(self.dir, "backup-v%s-%d" % (self.version, int(time.time())))
         os.makedirs(bdir, exist_ok=True)
@@ -784,7 +815,14 @@ class Updater:
                 self._set_prog("install", 0, "已回滚到原版本")
             except Exception:
                 self._set_prog("install", 0, "自动回滚也失败了，请用手动回滚按钮或重新解压原安装包")
+            finally:
+                if sheltered:
+                    self._restore_submission_data()
             raise UpdateError("安装失败已回滚：%s" % e)
+
+        # 新代码写好后，把暂存的学生提交数据放回 submission-system/data
+        if sheltered:
+            self._restore_submission_data()
 
         # ---- 4. 写重启标记，等 server 重启加载新代码 ----
         with self.lock:
@@ -857,6 +895,7 @@ class Updater:
             if not b or not os.path.isdir(b.get("dir", "")):
                 return {"ok": False, "msg": "没有可用的备份，无法回滚。"}
             keep = {"data", "__pycache__"}
+            sheltered = self._shelter_submission_data()   # 学生提交数据先挪进保护区
             try:
                 # 当前（新版）代码退位
                 for name in os.listdir(self.code_root):
@@ -876,7 +915,11 @@ class Updater:
                                 os.path.join(self.code_root, name))
                 os.rmdir(b["dir"])
             except Exception as e:
+                if sheltered:
+                    self._restore_submission_data()
                 return {"ok": False, "msg": "回滚失败：%s（备份还在 %s）" % (e, b["dir"])}
+            if sheltered:
+                self._restore_submission_data()
             # 重启标记一并撤掉：否则下次重启会被误记成"已装新版"
             try:
                 p = os.path.join(self.dir, "pending.json")
