@@ -1,9 +1,11 @@
 {
-  "version": "2.1.35",
-  "date": "2026-11-30",
+  "version": "2.1.36",
+  "date": "2026-12-01",
   "notes": [
-    "教师端资料页打开 .url 网页快捷方式改为真实链接点击，彻底绕开 Edge/Chrome 的 about:blank#blocked 弹窗拦截；学生端打开链路保持不变"
+    "PPT/Word/Excel 预览改用 LibreOffice 转 PDF 保真显示,完整还原文字/图片/背景/SmartArt/排版,不再丢内容",
+    "修复 PPT 预览图片丢失、纵向坐标错位、全角空格折行裁字、背景不显示等问题",
+    "教师端与学生端预览通道统一接入 PDF 保真预览,学生端去掉两处冗余提示框"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.35/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.35-261130.zip",
-  "sha256": "4d4c01d1abc87c49f778eee5c43df550cff31779d64f6f08c3255cf11902e566"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.36/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.36-261201.zip",
+  "sha256": "8b9c6012ac5cdf7f7a2ae6661ecd9d4e9c86ac141629f1522e6d17ed3a87a4cd"
 }
