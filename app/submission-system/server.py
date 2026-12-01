@@ -1300,6 +1300,23 @@ class Handler(BaseHTTPRequestHandler):
             if kind in ("image", "video", "audio", "pdf"):
                 # 这几种浏览器能直接显示，不必再包一层 HTML
                 return self._serve_abs(full)
+            # 2026-12-01：Office 文档走 LibreOffice 转 PDF 保真预览。
+            # 纯 Python 解析 HTML 会丢 SmartArt/图表/艺术字等，PDF 原样显示。
+            # cover=1 的卡片缩略图仍用原 HTML（PDF 不适合当小缩略图）。
+            if ext in ("pptx", "docx", "xlsx") and arg("cover") != "1":
+                try:
+                    try:
+                        import office_pdf as OPDF
+                    except ImportError:
+                        _core = os.path.join(os.path.dirname(ROOT), "core")
+                        if _core not in sys.path:
+                            sys.path.insert(0, _core)
+                        import office_pdf as OPDF
+                    pdf = OPDF.ensure_pdf(full, ext)
+                    if pdf:
+                        return self._serve_abs(pdf, ctype="application/pdf")
+                except Exception:
+                    pass  # 转换不可用 → 回退到原 HTML 解析预览
             try:
                 page = CW.preview_html(full, os.path.basename(full), dark=(arg("dark") == "1"),
                                        cover=(arg("cover") == "1"))
