@@ -60,6 +60,7 @@ from design_store import DesignStore   # noqa: E402  H5 网页设计草稿（2.0
 from pixel_store import PixelStore     # noqa: E402  像素画草稿（2.0.47）
 from updater import Updater            # noqa: E402  在线更新（检查/下载/安装/回滚）
 import ooxml_preview as OOX            # noqa: E402  课件在线预览（纯 Python 解析 OOXML）
+import office_pdf as OOPDF             # noqa: E402  Office 保真预览（LibreOffice 转 PDF）
 import enc_ctx as ENC                  # noqa: E402  静态加密上下文（P1+）
 import migrate_enc as MIG              # noqa: E402  存量数据后台迁移（P4）
 from entry_token import EntryToken     # noqa: E402  学生专属入口签名令牌（账号隔离）
@@ -3004,14 +3005,22 @@ class Handler(LEG.Handler):
     def _courseware_preview_gate(self, path):
         """课件在线预览闸门（2026-11-02）：与 /cw/ 同权限，但会按类型选择
         浏览器能直接看的形式返回 —— 图片/音视频/PDF/文本原样内联；.pptx/.docx/
-        .xlsx 由服务端渲染成 HTML 内联（纯 Python 解析，不依赖外部程序）；
-        渲染不出来时回退「下载原文件」提示页。"""
+        .xlsx 用 LibreOffice 转成 PDF 原样显示（2026-12-01，保真、不丢 SmartArt
+        /图表/排版）；转换不可用时回退到纯 Python 解析 HTML，再不行才给下载提示。"""
         fid = path[len("/cwpv/"):].strip("/") if path.startswith("/cwpv/") else ""
         full, err = self._courseware_resolve(fid)
         if err:
             return err
         ext = _ext_of(full)
         if ext in _OFFICE_EXTS:
+            # 保真预览：转 PDF，浏览器原生显示。账号/FEK 已由 _bind_account 注入，
+            # office_pdf 里的缓存目录也按账号隔离，不会跨教师串味。
+            try:
+                pdf = OOPDF.ensure_pdf(full, ext)
+                if pdf:
+                    return self._serve_abs(pdf, ctype="application/pdf")
+            except Exception:
+                pass
             page, e = _office_to_html(full)
             if page:
                 return self._html(page, 200)
