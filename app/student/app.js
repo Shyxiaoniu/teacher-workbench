@@ -1474,8 +1474,7 @@
     } else if (kind === 'video') {
       body = '<video class="mat-media" src="' + esc(pv) + '" controls preload="metadata" playsinline></video>';
     } else if (kind === 'doc') {
-      body = '<div class="note" style="margin:10px 0 0">在线还原的版面（动画、母版装饰不显示；要原样效果可下载原文件）</div>' +
-        '<iframe class="mat-frame" src="' + esc(pv) + '" title="' + esc(m.title || '资源') + '"></iframe>';
+      body = '<iframe class="mat-frame" src="' + esc(pv) + '" title="' + esc(m.title || '资源') + '"></iframe>';
     } else if (kind === 'pdf' || kind === 'text') {
       body = '<iframe class="mat-frame" src="' + esc(pv) + '" title="' + esc(m.title || '资源') + '"></iframe>';
     } else {
@@ -1493,8 +1492,6 @@
       + '>' + (isOther || isDoc ? '下载原文件' : '在新窗口打开') + '</a>';
     showSheet('<div class="sh"><b>' + esc(m.title || '资源预览') + '</b>' +
       '<button class="x" id="shClose">×</button></div>' +
-      '<div class="note">' + (m.lesson || m.subject ? esc(m.lesson || m.subject) + ' · ' : '') +
-      (m.date ? esc(m.date) + ' 推送 · ' : '') + (isOther ? '需要下载到本机打开' : '在线查看，不用下载') + '</div>' +
       body + mainBtn,
       isOther ? null : 'preview');
     var cl = $('#shClose'); if (cl) cl.onclick = hideSheet;
