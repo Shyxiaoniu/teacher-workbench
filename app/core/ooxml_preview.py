@@ -107,6 +107,198 @@ def _data_uri(z, part):
 
 
 # ---------------------------------------------------------------------------
+# 主题色 / 背景（PPTX 与 DOCX/XLSX 共用）
+# ---------------------------------------------------------------------------
+def _theme_colors(z):
+    """把所有 theme 的 clrScheme 读成 {scheme名: 6位hex}。
+
+    OOXML 里 schemeClr val 可能是 bg1/bg2/tx1/dk1/lt1/accent1..，
+    它们都指向 clrScheme 里的具体色；sysClr 取 lastClr。
+    """
+    colors = {}
+    for n in z.namelist():
+        if not re.match(r"ppt/theme/theme\d+\.xml$", n) and not re.match(
+                r"word/theme/theme\d+\.xml$", n):
+            continue
+        try:
+            root = ET.fromstring(z.read(n))
+        except Exception:
+            continue
+        for el in root.iter():
+            if _local(el.tag) != "clrScheme":
+                continue
+            for c in el:
+                name = _local(c.tag)
+                if not name:
+                    continue
+                for leaf in c:
+                    ln = _local(leaf.tag)
+                    if ln == "srgbClr":
+                        colors[name] = (leaf.get("val") or "").strip()
+                    elif ln == "sysClr":
+                        colors[name] = (leaf.get("lastClr") or "").strip()
+                    if colors.get(name):
+                        break
+            # bg1/bg2 是 tx1/tx2 之外的常用别名，补上映射
+            if "lt1" in colors:
+                colors.setdefault("bg1", colors["lt1"])
+            if "dk1" in colors:
+                colors.setdefault("tx1", colors["dk1"])
+            if "lt2" in colors:
+                colors.setdefault("bg2", colors["lt2"])
+            if "dk2" in colors:
+                colors.setdefault("tx2", colors["dk2"])
+    return colors
+
+
+def _hex_to_rgb(h):
+    h = (h or "").strip().lstrip("#")
+    if len(h) == 8:            # AARRGGBB
+        h = h[2:]
+    if len(h) != 6 or not re.fullmatch(r"[0-9a-fA-F]{6}", h):
+        return None
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _lum_transform(rgb, el):
+    """对颜色应用 lumMod/lumOff 亮度变换，返回 #RRGGBB。"""
+    if rgb is None:
+        return ""
+    r, g, b = rgb
+    mod = off = None
+    for q in el.iter():
+        n = _local(q.tag)
+        if n == "lumMod":
+            mod = _i(_a(q, "val"), 100000) / 100000.0
+        elif n == "lumOff":
+            off = _i(_a(q, "val"), 0) / 100000.0
+    if mod is not None:
+        r, g, b = (r * mod, g * mod, b * mod)
+    if off is not None:
+        r, g, b = (r + 255 * off, g + 255 * off, b + 255 * off)
+    return "#%02X%02X%02X" % tuple(max(0, min(255, int(round(x)))) for x in (r, g, b))
+
+
+def _color_from_fill(fill, colors):
+    """从一个 fill 元素（solidFill 的子节点）解析出 CSS 颜色。"""
+    if fill is None:
+        return ""
+    n = _local(fill.tag)
+    hexv = ""
+    if n == "srgbClr":
+        hexv = fill.get("val") or ""
+    elif n == "sysClr":
+        hexv = fill.get("lastClr") or ""
+    elif n == "schemeClr":
+        hexv = colors.get((fill.get("val") or "").strip(), "")
+    rgb = _hex_to_rgb(hexv)
+    if rgb is None:
+        return ""
+    # 亮度变换写在颜色节点本身
+    return _lum_transform(rgb, fill)
+
+
+def _fill_to_css(fill_el, colors, z, rels):
+    """把 p:bgPr / p:spPr 下的 fill 元素转成 CSS background 值。"""
+    if fill_el is None:
+        return ""
+    n = _local(fill_el.tag)
+    if n == "noFill":
+        return "transparent"
+    if n == "solidFill":
+        for c in fill_el:
+            col = _color_from_fill(c, colors)
+            if col:
+                return col
+        return ""
+    if n == "gradFill":
+        stops = []
+        for gs in fill_el.iter():
+            if _local(gs.tag) != "gs":
+                continue
+            pos = _i(_a(gs, "pos"), 0) / 1000.0
+            for c in gs:
+                col = _color_from_fill(c, colors)
+                if col:
+                    stops.append("%s %.1f%%" % (col, pos))
+                    break
+        if len(stops) >= 2:
+            # OOXML 默认线性渐变角度：ang 单位是 1/60000 度，0=左→右
+            ang = 0
+            for q in fill_el.iter():
+                if _local(q.tag) == "lin":
+                    ang = _i(_a(q, "ang"), 0) / 60000.0
+                    break
+            return "linear-gradient(%ddeg,%s)" % ((90 - ang) % 360, ",".join(stops))
+        return stops[0] if stops else ""
+    if n == "blipFill":
+        rid = ""
+        for b in fill_el.iter():
+            if _local(b.tag) == "blip":
+                rid = b.get(_R_EMBED) or b.get(_R_LINK) or ""
+                break
+        uri = _data_uri(z, rels.get(rid, "")) if rid else ""
+        return 'url("%s") center/cover no-repeat' % uri if uri else ""
+    return ""
+
+
+def _slide_bg_css(z, part, colors):
+    """求一页的背景 CSS：slide → layout → master 继承。"""
+    def find_bg(x):
+        if not x:
+            return None
+        try:
+            root = ET.fromstring(z.read(x))
+        except Exception:
+            return None
+        for el in root.iter():
+            if _local(el.tag) == "bg":
+                return el
+        return None
+
+    def parent(part_name, kind):
+        rels = _rels(z, part_name)
+        d, b = posixpath.split(part_name)
+        for rid, tgt in rels.items():
+            if kind == "slideLayout" and "/slideLayout" in tgt:
+                return tgt
+            if kind == "slideMaster" and "/slideMaster" in tgt:
+                return tgt
+        return None
+
+    bg = find_bg(part)
+    owner = part
+    if bg is None:
+        lay = parent(part, "slideLayout")
+        if lay:
+            bg = find_bg(lay)
+            owner = lay
+    if bg is None:
+        mast = parent(owner, "slideMaster") or parent(part, "slideMaster")
+        if mast:
+            bg = find_bg(mast)
+            owner = mast
+    if bg is None:
+        return ""
+    rels = _rels(z, owner)
+    for child in bg:
+        tag = _local(child.tag)
+        if tag == "bgPr":
+            for f in child:
+                if _local(f.tag).endswith("Fill"):
+                    css = _fill_to_css(f, colors, z, rels)
+                    if css:
+                        return css
+        elif tag == "bgRef":
+            # 背景引用：优先 schemeClr 直接当纯色；idx 指 theme fillStyleLst 时交给下面兜底
+            for c in child:
+                col = _color_from_fill(c, colors)
+                if col:
+                    return col
+    return ""
+
+
+# ---------------------------------------------------------------------------
 # PPTX：按形状的绝对位置还原版面
 # ---------------------------------------------------------------------------
 def _shape_xfrm(el):
@@ -185,7 +377,8 @@ def _text_width_pt(text, fsz):
         if ch == " ":
             w += 0.4
         elif o > 0x2E80:            # CJK / 全角标点
-            w += 1.0
+            # 留 6% 余量：浏览器的中文字体实际字宽略大于字号，估窄了会溢出框被裁字
+            w += 1.12
         else:
             w += 0.55
     return w * fsz
@@ -424,6 +617,7 @@ def _pptx_html(path):
 
         ratio = cy * 100.0 / cx
         cq_per_pt = 12700.0 * 100.0 / cx   # 1pt 对应多少 cqw（随幻灯片宽度变化）
+        colors = _theme_colors(z)
         parts = []
         for idx, part in enumerate(order, 1):
             if part not in names:
@@ -448,11 +642,15 @@ def _pptx_html(path):
                 out.append("<div class=\"pt\" style=\"left:0;top:0;width:100%;height:100%;"
                            "justify-content:center;align-items:center\">"
                            "<p style=\"font-size:1.6cqw;color:#9aa3ad\">（这一页没有可提取的文字或图片）</p></div>")
+            bg_css = _slide_bg_css(z, part, colors)
+            cv_style = "padding-bottom:%.4f%%" % ratio
+            if bg_css:
+                cv_style += ";background:" + bg_css
             parts.append(
                 "<div class=\"pno\">第 %d 页 / 共 %d 页</div>"
-                "<div class=\"slide\"><div class=\"cv\" style=\"padding-bottom:%.4f%%\">"
+                "<div class=\"slide\"><div class=\"cv\" style=\"%s\">"
                 "<div class=\"in\">%s</div></div></div>"
-                % (idx, len(order), ratio, "".join(out)))
+                % (idx, len(order), cv_style, "".join(out)))
         if not parts:
             raise ValueError("幻灯片为空")
         note = ("<div class=\"pno\" style=\"text-align:center;margin:4px 0 14px\">"
