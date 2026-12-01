@@ -26,6 +26,8 @@ import html as _h
 import xml.etree.ElementTree as ET
 
 _R_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+_R_EMBED = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+_R_LINK = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}link"
 
 # 只有这几种图片格式浏览器能直接显示（emf/wmf/tif 跳过）
 _MIME = {
@@ -175,7 +177,21 @@ def _ppt_paras(el):
     return out
 
 
-def _ppt_block(sz_pt, color, bold, text, box_h_pt, cq_per_pt):
+def _text_width_pt(text, fsz):
+    """估算一行文字占多少 pt 宽：中日韩全角字符≈1×字号，ASCII≈0.55×，空格≈0.4×。"""
+    w = 0.0
+    for ch in text:
+        o = ord(ch)
+        if ch == " ":
+            w += 0.4
+        elif o > 0x2E80:            # CJK / 全角标点
+            w += 1.0
+        else:
+            w += 0.55
+    return w * fsz
+
+
+def _ppt_block(sz_pt, color, bold, text, box_h_pt, cq_per_pt, box_w_pt=0):
     """一段文字 → HTML。行距按字号给，避免多行文字溢出框。
 
     cq_per_pt = 12700(EMU/pt) * 100 / 幻灯片宽度(EMU)，即「1pt 等于多少 cqw」，
@@ -186,6 +202,12 @@ def _ppt_block(sz_pt, color, bold, text, box_h_pt, cq_per_pt):
     fsz = sz_pt
     if box_h_pt > 0 and n * fsz * 1.32 > box_h_pt:
         fsz = max(6.0, box_h_pt / (n * 1.32))
+    # 按框宽压缩：一行放不下时缩小字号，避免超宽被 overflow:hidden 裁掉
+    # （大号标题最容易中招：54pt 标题在窄框里只剩后半截可见）。
+    if box_w_pt > 0:
+        widest = max((_text_width_pt(l, fsz) for l in lines), default=0)
+        if widest > box_w_pt:
+            fsz = max(6.0, fsz * box_w_pt / widest)
     style = "font-size:%.4fcqw;line-height:1.32" % (fsz * cq_per_pt)
     if color:
         style += ";color:#" + _esc(color)
@@ -286,6 +308,7 @@ def _ppt_walk(node, psx, psy, ptx, pty, ctx, out):
     「版式里同名占位符的位置」→「按占位符类型的默认版面」，避免标题/正文整块丢失。"""
     rels = ctx["rels"]
     slide_cx = ctx["cx"]
+    slide_cy = ctx["cy"]
     for el in list(node):
         n = _local(el.tag)
         if n == "grpSp":
@@ -311,15 +334,18 @@ def _ppt_walk(node, psx, psy, ptx, pty, ctx, out):
         y = pty + off[1] * psy
         w = ext[0] * psx
         h = ext[1] * psy
+        # 横向按幻灯片宽度、纵向按高度换算百分比。原来 top/height 也除以 cx，
+        # 16:9 下纵向被压到 56.25%，文本框变矮 → 大字溢出被裁成半截、字距看着被拆散。
         pos = "left:%.4f%%;top:%.4f%%;width:%.4f%%;height:%.4f%%" % (
-            x * 100.0 / slide_cx, y * 100.0 / slide_cx,
-            w * 100.0 / slide_cx, h * 100.0 / slide_cx)
+            x * 100.0 / slide_cx, y * 100.0 / slide_cy,
+            w * 100.0 / slide_cx, h * 100.0 / slide_cy)
 
         if n == "pic":
             rid = ""
             for b in el.iter():
                 if _local(b.tag) == "blip":
-                    rid = b.get(_R_ID) or ""
+                    # 图片引用在 r:embed（内嵌），不是 r:id；少数外链图用 r:link。
+                    rid = b.get(_R_EMBED) or b.get(_R_LINK) or b.get(_R_ID) or ""
                     break
             uri = _data_uri(ctx["zip"], rels.get(rid, "")) if rid else ""
             if uri:
@@ -329,9 +355,12 @@ def _ppt_walk(node, psx, psy, ptx, pty, ctx, out):
         paras = _ppt_paras(el)
         if not paras:
             continue
-        # 框高换算成 pt（1pt = 12700 EMU），用于行数溢出保护
+        # 框高/框宽换算成 pt（1pt = 12700 EMU），用于溢出保护。
+        # 文字宽于文本框时按框宽压缩字号：配合 .pt p 的 white-space:pre（不折行），
+        # 大标题就能完整单行显示在自己的框里，不会溢出幻灯片被裁掉。
         box_h_pt = h / 12700.0 if h else 0
-        blocks = "".join(_ppt_block(s, c, b, t, box_h_pt, ctx["cq"])
+        box_w_pt = w / 12700.0 if w else 0
+        blocks = "".join(_ppt_block(s, c, b, t, box_h_pt, ctx["cq"], box_w_pt)
                          for s, c, b, t in paras)
         # 垂直对齐：bodyPr/@anchor
         anchor = "t"
@@ -347,6 +376,8 @@ def _ppt_walk(node, psx, psy, ptx, pty, ctx, out):
                    % (pos, just, blocks))
 
 
+# .pt p 用 white-space:pre 而非 pre-wrap：全角空格（　）是 pre-wrap 的折行点，
+# 会把「第2课　互联网应用新特征」断成两行，固定框高 + overflow:hidden 只露后半截。
 _PPT_CSS = (
     "body{background:#eef1f4;padding:14px}"
     ".slide{max-width:1100px;margin:0 auto 16px;background:#fff;border-radius:10px;"
@@ -355,7 +386,7 @@ _PPT_CSS = (
     ".in{position:absolute;left:0;top:0;right:0;bottom:0}"
     ".pt{position:absolute;display:flex;flex-direction:column;overflow:hidden;"
     "padding:.6cqw 1cqw}"
-    ".pt p{margin:0;white-space:pre-wrap;word-break:break-word}"
+    ".pt p{margin:0;white-space:pre;word-break:normal}"
     ".pp{position:absolute;object-fit:contain}"
     ".pno{max-width:1100px;margin:0 auto 6px;font-size:12px;color:#8a94a0;"
     "font-family:system-ui,'Microsoft YaHei',sans-serif;padding-left:2px}"
