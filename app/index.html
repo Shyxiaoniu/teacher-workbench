@@ -2674,6 +2674,14 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
   padding:1px 5px; border-radius:6px;
   background:var(--brand-primary); color:#fff;
 }
+/* 全班记分按钮：与整组按钮并排同款，角标用强调色区分 */
+.mor-btn.cls { position:relative; padding-right:40px; }
+.mor-btn.cls > i {
+  position:absolute; right:7px; top:50%; transform:translateY(-50%);
+  font-style:normal; font-size:9px; font-weight:600;
+  padding:1px 5px; border-radius:6px;
+  background:var(--brand-primary); color:#fff;
+}
 .gm-acts { display:flex; gap:7px; margin-top:11px; flex-wrap:wrap; }
 
 /* ---------- 自定义课程 ---------- */
@@ -7177,7 +7185,7 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-file .acts button:active{transform:scale(.94)}
 /* 危险操作（删除）：悬停转红色，与全项目「清除/撤回」类按钮同语义 */
 .cw-file .acts button.cw-del:hover{background:var(--error-soft);border-color:var(--status-error);color:var(--status-error)}
-/* 「⬇ 推送」比其他图标按钮宽，未推送时即带品牌色底提示可点；已推送显示对勾并常亮 */
+/* 「📤 推送」比其他图标按钮宽，未推送时即带品牌色底提示可点；已推送显示对勾并常亮 */
 .cw-file .acts button.cw-send{width:auto;padding:0 5px;font-size:10.5px;font-weight:600;gap:2px;
   background:var(--brand-soft);border-color:var(--brand-primary);color:var(--brand-primary)}
 .cw-file .acts button.cw-send:hover{background:var(--brand-primary);color:#fff}
@@ -19089,7 +19097,7 @@ window.actDeploySheet = actDeploySheet;
  *  背景（牛哥反馈的缺陷）：学习单有两条下发路径 ——
  *    ① 大屏「📤 下发」→ actDeploySheet 把网页注入运行时，写进
  *       custom_templates[task]，学生端 /submit/custom.html?task=… 拿到的是它；
- *    ② 资料页「⬇ 推送」→ 只在 materials 表里加一条记录，**从不部署**。
+ *    ② 资料页「📤 推送」→ 只在 materials 表里加一条记录，**从不部署**。
  *  于是从资料进去的学生，服务端按 task 取到的还是上一次部署的东西
  *  （多半是更早一次大屏下发时的默认模板），永远不是老师做的那份网页。
  *  这里把部署动作补到资料侧：找/建同名任务 → 走同一条 actDeploySheet。
@@ -29061,6 +29069,16 @@ function oneMorPanel(stu, mor) {
           <span>${esc(it.name)}</span>
         </button>`).join('')}
     </div>
+    <div class="sp-mor-sep">全班记分（每人各记一次）</div>
+    <div class="sp-mor-items">
+      ${items.map(it=>`
+        <button class="mor-btn cls" onclick="addClassMorality(${it.score},
+          '${esc(it.name).replace(/'/g,"")}')">
+          <b class="${it.score>0?'up':'dn'}">${it.score>0?'+':''}${it.score}</b>
+          <span>${esc(it.name)}</span>
+          <i>全班</i>
+        </button>`).join('')}
+    </div>
     <div class="sp-mor-log">
       <div class="sp-mor-log-t">
         <span>加减分流水（最近 ${recs.length} 条）<span class="sp-mor-log-note">删除自动同步全班</span></span>
@@ -29132,6 +29150,16 @@ function groupMorPanel(stu, date) {
           <b class="${it.score>0?'up':'dn'}">${it.score>0?'+':''}${it.score}</b>
           <span>${esc(it.name)}</span>
           <i>全组</i>
+        </button>`).join('')}
+    </div>
+    <div class="sp-mor-sep">全班记分（每人各记一次）</div>
+    <div class="sp-mor-items">
+      ${items.map(it=>`
+        <button class="mor-btn cls" onclick="addClassMorality(${it.score},
+          '${esc(it.name).replace(/'/g,"")}')">
+          <b class="${it.score>0?'up':'dn'}">${it.score>0?'+':''}${it.score}</b>
+          <span>${esc(it.name)}</span>
+          <i>全班</i>
         </button>`).join('')}
     </div>
     <div class="gm-acts">
@@ -30546,6 +30574,15 @@ function renderStuMorBody(stuId) {
             <b class="${it.score>0?'up':'dn'}">${it.score>0?'+':''}${it.score}</b>
             <span>${esc(it.name)}</span>
           </button>`).join('') || '<div class="grp-empty">还没有加减分标签，点下面「编辑标签」添加</div>'}
+      </div>
+      <div class="sd-sec-t" style="margin-top:10px">全班快捷加减分 <span style="font-size:11px;color:var(--text-secondary);font-weight:400">（每人各记一次）</span></div>
+      <div class="sp-mor-items" style="margin-top:8px">
+        ${(dbT('morality_items') || []).filter(it => it.enabled !== false).map(it => `
+          <button class="mor-btn cls" onclick="addClassMorality(${it.score}, '${esc(it.name).replace(/'/g, '')}')">
+            <b class="${it.score>0?'up':'dn'}">${it.score>0?'+':''}${it.score}</b>
+            <span>${esc(it.name)}</span>
+            <i>全班</i>
+          </button>`).join('')}
       </div>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
@@ -41183,7 +41220,7 @@ window.cwConfigCached = cwConfigCached;
 function cwLibPanelHtml() {
   return `
   <div class="notice" style="display:flex;align-items:center;gap:2px">
-    资料统一存在服务器上，按课程文件夹分类；勾选文件可批量删除 / 移动 / 下发。${hq('cw', '目录怎么用 · 学生端看到什么')}
+    资料统一存在服务器上，按课程文件夹分类；勾选文件可批量删除 / 移动 / 推送。${hq('cw', '目录怎么用 · 学生端看到什么')}
   </div>
   <div class="cw-wrap">
 
@@ -41214,7 +41251,6 @@ function cwLibPanelHtml() {
               <button class="btn btn-sm cw-sel-del" onclick="cwDeleteSelected()" title="删除选中的文件">🗑 删除</button>
               <span class="cw-clip" id="cwClipHint"></span>
             </span>
-            <button class="btn btn-sm" onclick="cwPublishCourseDialog()" title="把当前课程下发给班级：学生端「今日」出现这门课，点开就是老师设计的学习单">📤 下发本课程到班级</button>
             <div class="cw-seg" role="group" aria-label="浏览视图">
               <button type="button" data-view="grid" onclick="cwSetView('grid')">▦ 缩略图</button>
               <button type="button" data-view="list" onclick="cwSetView('list')">☰ 列表</button>
@@ -41226,7 +41262,7 @@ function cwLibPanelHtml() {
             <span>已选 <b id="cwSelCount">0</b> 个文件</span>
             <span class="cw-muted" id="cwSelNames"></span>
             <span class="sp"></span>
-            <button class="btn btn-sm" data-batch="1" onclick="cwPushDialog(this)">⬇ 一键下发给班级</button>
+            <button class="btn btn-sm" data-batch="1" onclick="cwPushDialog(this)">📤 一键推送给班级</button>
             <button class="btn btn-sm" onclick="cwMoveSelected()">📁 移入…</button>
             <button class="btn btn-sm cw-sel-del" id="cwSelDelBtn" onclick="cwDeleteSelected()">🗑 删除所选项</button>
             <button class="btn btn-ghost btn-sm" onclick="cwSelClear()">清除选择</button>
@@ -41320,7 +41356,7 @@ window.cwTaskForCourse = cwTaskForCourse;
 
 async function cwPublishCourseDialog(course) {
   course = String(course || cwState.course || '').trim();
-  if (!course) { toast('先在左侧选一门课程，再点下发'); return; }
+  if (!course) { toast('先在左侧选一门课程，再点推送'); return; }
   const classes = classList();
   if (!classes.length) { toast('还没有班级数据，先到「班级」页建班'); return; }
   const defCls = String(curSeatClass() || (classes[0] && classes[0].id) || '');
@@ -41351,7 +41387,7 @@ async function cwPublishCourseDialog(course) {
 }
 window.cwPublishCourseDialog = cwPublishCourseDialog;
 
-/** 下发：单个（卡片上的「⬇ 推送」）或批量（勾选后「一键下发」）
+/** 下发：单个（卡片上的「📤 推送」）或批量（勾选后「一键推送」）
     —— 同一个弹窗：默认已选好当前班与当前课节，直接点「下发」就是一键完成；
     班级可多选，一次写多份 materials 记录，学生端照旧在「今日 · 课件库」看到。 */
 async function cwPushDialog(btn, forceIds = null) {
@@ -41377,8 +41413,8 @@ async function cwPushDialog(btn, forceIds = null) {
   }
   if (!ids.length) {
     toast(cwState.course
-      ? '这门课还没有可下发的文件：先上传，或点文件上的「⬇ 推送」单个发'
-      : '先在左侧选一门课，再点「下发本课程到班级」');
+      ? '这门课还没有可推送的文件：先上传，或点文件上的「📤 推送」单个发'
+      : '先在左侧选一门课，再勾选文件点「📤 一键推送给班级」');
     return;
   }
   const byId = {};
@@ -41398,11 +41434,11 @@ async function cwPushDialog(btn, forceIds = null) {
       ? '<div class="cw-muted" style="margin:0 0 7px;color:var(--brand-primary);font-weight:600">'
         + '没有勾选文件 → 已自动选中' + (cwState.sub ? ('「' + esc(cwState.sub) + '」里的') : '这门课的')
         + '全部 ' + picked.length + ' 个文件。</div>' : '')
-    + '<div class="cw-muted" style="margin-bottom:9px">把 <b>' + picked.length + '</b> 个文件下发给学生端：'
+    + '<div class="cw-muted" style="margin-bottom:9px">把 <b>' + picked.length + '</b> 个文件推送给学生端：'
     + '学生登录后在「资料」页和「今日」页直接看到、点一下就能打开；随时可在「推送记录」里撤回。</div>'
     + '<div class="cw-push-sum">' + fileLines
     + (picked.length > 6 ? '<div style="margin-top:4px">…共 ' + picked.length + ' 个文件</div>' : '') + '</div>'
-    + '<label class="fl-lbl" style="margin-top:12px">下发给哪些班（可多选）</label>'
+    + '<label class="fl-lbl" style="margin-top:12px">推送给哪些班（可多选）</label>'
     + '<div class="cw-push-cls">'
     + classes.map(c => {
         const on = String(c.id) === defCls;
@@ -41415,8 +41451,8 @@ async function cwPushDialog(btn, forceIds = null) {
         + '<span class="f">' + esc(f.name) + '</span>').join('')
     + '</div>';
   const ok = await uiDialog({
-    title: picked.length > 1 ? ('批量下发 ' + picked.length + ' 个文件') : '推送资料给学生',
-    html, okText: '下发', cancelText: '取消'
+    title: picked.length > 1 ? ('批量推送 ' + picked.length + ' 个文件') : '推送资料给学生',
+    html, okText: '推送', cancelText: '取消'
   });
   if (!ok) return;
   const clsIds = (cwPushTmp.cls || []).filter(Boolean);
@@ -41463,7 +41499,7 @@ async function cwPushDialog(btn, forceIds = null) {
     }
   }
   if (added) {
-    toast('已下发 ' + added + ' 个文件到「' + clsTxt + '」：学生端「资料」即可打开'
+    toast('已推送 ' + added + ' 个文件到「' + clsTxt + '」：学生端「资料」即可打开'
       + (skipped ? '（另有 ' + skipped + ' 个此前已推送，已跳过）' : ''));
   } else {
     toast('这些文件都已经推送给所选班级了，可在「推送记录」里查看');
@@ -41476,19 +41512,19 @@ async function cwPushDialog(btn, forceIds = null) {
   if (cwState.course) await cwPickCourse(cwState.course, true);   // 就地刷新角标，不整页重绘
 }
 window.cwPushDialog = cwPushDialog;
-/** 文件夹一键下发：把该文件夹（含所有子文件夹）里的文件展开成列表，
-    复用单个文件下发的同一套逻辑，学生端看到的是逐条资料、可逐个打开。 */
+/** 文件夹一键推送：把该文件夹（含所有子文件夹）里的文件展开成列表，
+    复用单个文件推送的同一套逻辑，学生端看到的是逐条资料、可逐个打开。 */
 async function cwPushFolder(el) {
   const host = el && el.closest ? el.closest('[data-sub]') : null;
   if (!host) return;
   const course = String(host.dataset.course || cwState.course || '');
   const sub = String(host.dataset.sub || '');
-  if (!sub) { toast('请点具体文件夹的下发按钮；整门课请用上方「下发本课程到班级」'); return; }
+  if (!sub) { toast('请点具体文件夹的推送按钮；整门课请用上方「一键推送给班级」'); return; }
   const pref = sub + '/';
   const files = (cwState.files || []).filter(f => !f.archived
     && String(f.course || '') === course
     && (String(f.rel_dir || '') === sub || String(f.rel_dir || '').startsWith(pref)));
-  if (!files.length) { toast('这个文件夹里还没有可下发的文件'); return; }
+  if (!files.length) { toast('这个文件夹里还没有可推送的文件'); return; }
   await cwPushDialog(null, files.map(f => String(f.id)));
 }
 window.cwPushFolder = cwPushFolder;
@@ -41505,7 +41541,7 @@ function cwPaintPushed() {
   const cnt = document.getElementById('cwPushCount');
   if (cnt) cnt.textContent = '共 ' + arr.length + ' 条';
   if (!arr.length) {
-    box.innerHTML = '<div class="cw-empty">还没有推送记录。在上方文件卡上点「⬇ 推送」，或勾选多个文件后点「一键下发」，选好班级与课节即可发给学生。</div>';
+    box.innerHTML = '<div class="cw-empty">还没有推送记录。在上方文件卡上点「📤 推送」，或勾选多个文件后点「一键推送」，选好班级与课节即可发给学生。</div>';
     return;
   }
   const clsName = id => ((dbT('classes').find(c => Number(c.id) === Number(id)) || {}).name) || '未知班级';
@@ -42023,8 +42059,8 @@ function cwPaintTree() {
         + ' onclick="event.stopPropagation();cwRmdirFolder(this.closest(\'[data-sub]\').dataset.sub)">🗑</button>'
         + '<button type="button" title="重命名文件夹"'
         + ' onclick="event.stopPropagation();cwRenameFolder(this.closest(\'[data-sub]\').dataset.sub)">✎</button>'
-        + '<button type="button" title="下发此文件夹（含子文件夹全部文件）到学生端"'
-        + ' onclick="event.stopPropagation();cwPushFolder(this)">⬇</button></span>'
+        + '<button type="button" title="推送此文件夹（含子文件夹全部文件）给学生端"'
+        + ' onclick="event.stopPropagation();cwPushFolder(this)">📤</button></span>'
         + '</div>';
       if (clsFold) return main;
       return main + fileRows(course, d, kids.length > 0) + kids.map(row).join('');
@@ -42785,7 +42821,7 @@ function cwFileCard(f, idx) {
     : '<button class="cw-send' + (sent ? ' sent' : '') + '" title="'
       + (sent ? '已推送给学生，可在下方「推送记录」里撤回' : '推送给某个班：学生端「今日 · 课件库」直接查看、打开')
       + '" onclick="event.stopPropagation();cwPushDialog(this)">'
-      + (sent ? '✓ 已推送' : '⬇ 推送') + '</button>';
+      + (sent ? '✓ 已推送' : '📤 推送') + '</button>';
   let thumb;
   const fid = encodeURIComponent(f.id);
   /* 缩略图按内容预览（2026-11-04）：图片/视频原生；网页和 PDF 直接内嵌
@@ -42876,7 +42912,7 @@ function cwListRow(f, idx) {
     /* 列表里列宽金贵：已推送只留 ✓（提示写在 title 里），把宽度让给文件名 */
     f.archived ? '' : '<button class="' + (sent ? 'sent' : '') + '" title="'
       + (sent ? '已推送给班级，可在这里撤回重发' : '推送给某个班') + '"'
-      + ' onclick="event.stopPropagation();cwPushDialog(this)">' + (sent ? '✓' : '⬇ 推送') + '</button>',
+      + ' onclick="event.stopPropagation();cwPushDialog(this)">' + (sent ? '✓' : '📤 推送') + '</button>',
     cwSheetBtn(f),
     '<button title="重命名" onclick="event.stopPropagation();cwRenameLocal(this)">✎</button>',
     '<button title="下载" onclick="event.stopPropagation();cwDownloadLocal(this)">⬇</button>',
@@ -42933,7 +42969,7 @@ function cwCmpRow(f, idx) {
     + '<span class="fn">' + esc(f.name) + '</span>'
     + (sent ? '<span class="dot">✓</span>' : '')
     + '<span class="ops">'
-    +   (f.archived ? '' : '<button title="推送" onclick="event.stopPropagation();cwPushDialog(this)">⬇</button>')
+    +   (f.archived ? '' : '<button title="推送给班级" onclick="event.stopPropagation();cwPushDialog(this)">📤</button>')
     +   cwSheetBtn(f)
     +   (f.archived ? '' : '<button title="共享给其他老师" onclick="event.stopPropagation();cwShareDialog(this)">🤝</button>')
     +   '<button class="cw-del" title="删除" onclick="event.stopPropagation();cwDeleteLocal(this)">🗑</button>'
