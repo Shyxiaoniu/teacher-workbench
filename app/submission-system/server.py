@@ -1429,8 +1429,13 @@ class Handler(BaseHTTPRequestHandler):
             res = CW.delete_file(data.get("id"))
             return self._send_json(res, 200 if res.get("ok") else 400)
         if path == "/api/cw/move":
-            res = CW.rename_or_move(data.get("id"), data.get("course"),
-                                    new_name=data.get("name"))
+            # sub 有值 = 资源管理器式移动到课程内子目录（支持跨课程）；
+            # 没 sub 时沿用旧行为（只换课程 / 改名），老前端不受影响。
+            if str(data.get("sub") or "").strip():
+                res = CW.move_to(data.get("id"), data.get("course"), data.get("sub"))
+            else:
+                res = CW.rename_or_move(data.get("id"), data.get("course"),
+                                        new_name=data.get("name"))
             return self._send_json(res, 200 if res.get("ok") else 400)
         if path == "/api/cw/move_course":
             res = CW.move_course(data.get("old"), data.get("target"))

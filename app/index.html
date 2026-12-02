@@ -7369,6 +7369,9 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-item[data-sub=""]{user-select:none;-webkit-user-select:none}
 .cw-tree-item.drag-over{border-color:var(--brand-primary);background:var(--brand-soft);
   box-shadow:inset 0 0 0 1px var(--brand-primary)}
+/* 文件卡片拖拽中：半透明 + 抓取光标（Win11 资源管理器口径） */
+.cw-file.cw-file-dragging{opacity:.45;cursor:grabbing}
+.cw-file[draggable="true"]{cursor:grab}
 .cw-drag-ghost{position:fixed;z-index:99999;pointer-events:none;padding:7px 12px;
   border-radius:9px;border:1px solid var(--brand-primary);background:var(--bg-surface);
   box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:13px;color:var(--brand-primary);
@@ -9185,7 +9188,7 @@ window.hqClose = hqClose;
    换行用 \n，容器是 white-space:pre-wrap。
    ============================================================ */
 function uiDialog({ title = '提示', html = '', okText = '确定', cancelText = '',
-                    danger = false, input = null, escClose = true } = {}) {
+                    danger = false, input = null, select = null, escClose = true } = {}) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'modal-ov';
@@ -9201,24 +9204,31 @@ function uiDialog({ title = '提示', html = '', okText = '确定', cancelText =
         <input class="mo-input ui-dlg-inp" value="${esc(String(input.value == null ? '' : input.value))}"
           placeholder="${esc(input.placeholder || '')}" autocomplete="off" spellcheck="false">
       </div>` : '') +
+      (select ? `<div class="modal-sec" style="border-bottom:none;padding-top:2px">
+        <select class="mo-input ui-dlg-sel" style="width:100%">${(select.options || []).map(o =>
+          `<option value="${esc(o.value)}"${String(o.value) === String(select.value) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
+      </div>` : '') +
       `<div class="modal-acts">${acts.join('')}</div>
     </div>`;
     document.body.appendChild(ov);
     const inp = ov.querySelector('.ui-dlg-inp');
+    const sel = ov.querySelector('.ui-dlg-sel');
     const close = val => {
       document.removeEventListener('keydown', onKey, true);
       ov.remove();
       resolve(val);
     };
-    const ok = () => close(input !== null ? ((inp && inp.value.trim()) || '') : true);
+    const ok = () => close(select ? ((sel && sel.value) || '')
+             : input !== null ? ((inp && inp.value.trim()) || '') : true);
     ov.querySelector('.ui-ok').addEventListener('click', ok);
     const cbtn = ov.querySelector('.ui-cancel');
-    if (cbtn) cbtn.addEventListener('click', () => close(input !== null ? null : false));
+    const cancelVal = () => (select || input !== null) ? null : false;
+    if (cbtn) cbtn.addEventListener('click', () => close(cancelVal()));
     ov.addEventListener('pointerdown', e => {
-      if (e.target === ov && escClose) close(input !== null ? null : false);
+      if (e.target === ov && escClose) close(cancelVal());
     });
     const onKey = e => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(input !== null ? null : false); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(cancelVal()); }
       else if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); ok(); }
     };
     document.addEventListener('keydown', onKey, true);
@@ -38037,7 +38047,6 @@ const DEMO_RENDER = {
       <div class="set-line">
         <span class="set-k">预览</span>
         <span class="fp-greet" style="font-family:var(--font-art)">${esc(greetingFull())}</span>
-        <span class="set-hint">称呼取自下方「本地资料 → 称呼昵称」</span>
       </div>
       <div class="set-line">
         <span class="set-k">好句来源</span>
@@ -41226,10 +41235,11 @@ window.cwPublishCourseDialog = cwPublishCourseDialog;
 /** 下发：单个（卡片上的「⬇ 推送」）或批量（勾选后「一键下发」）
     —— 同一个弹窗：默认已选好当前班与当前课节，直接点「下发」就是一键完成；
     班级可多选，一次写多份 materials 记录，学生端照旧在「今日 · 课件库」看到。 */
-async function cwPushDialog(btn) {
+async function cwPushDialog(btn, forceIds = null) {
   let ids = [];
   const isBatch = !!(btn && btn.dataset && btn.dataset.batch === '1');
-  if (isBatch) ids = Array.from(cwState.sel);
+  if (forceIds) ids = Array.from(forceIds);
+  else if (isBatch) ids = Array.from(cwState.sel);
   else if (btn) { const host = btn.closest('[data-id]'); if (host) ids = [host.dataset.id]; }
   ids = ids.map(String).filter(Boolean);
   /* 2.0.41 修复：「下发本课程到班级」≈ 整门课都发。
@@ -41347,6 +41357,22 @@ async function cwPushDialog(btn) {
   if (cwState.course) await cwPickCourse(cwState.course, true);   // 就地刷新角标，不整页重绘
 }
 window.cwPushDialog = cwPushDialog;
+/** 文件夹一键下发：把该文件夹（含所有子文件夹）里的文件展开成列表，
+    复用单个文件下发的同一套逻辑，学生端看到的是逐条资料、可逐个打开。 */
+async function cwPushFolder(el) {
+  const host = el && el.closest ? el.closest('[data-sub]') : null;
+  if (!host) return;
+  const course = String(host.dataset.course || cwState.course || '');
+  const sub = String(host.dataset.sub || '');
+  if (!sub) { toast('请点具体文件夹的下发按钮；整门课请用上方「下发本课程到班级」'); return; }
+  const pref = sub + '/';
+  const files = (cwState.files || []).filter(f => !f.archived
+    && String(f.course || '') === course
+    && (String(f.rel_dir || '') === sub || String(f.rel_dir || '').startsWith(pref)));
+  if (!files.length) { toast('这个文件夹里还没有可下发的文件'); return; }
+  await cwPushDialog(null, files.map(f => String(f.id)));
+}
+window.cwPushFolder = cwPushFolder;
 
 /* 课节候选下拉（cwLessonDatalist）已删除（2026-11-04）：推送不再让老师手选
    课节，课程资料名称直接取文件所属的课程文件夹，两端天然一致。 */
@@ -41877,7 +41903,9 @@ function cwPaintTree() {
         + '<span class="ti-ops"><button type="button" class="ti-del" title="删除文件夹（含其中的文件）"'
         + ' onclick="event.stopPropagation();cwRmdirFolder(this.closest(\'[data-sub]\').dataset.sub)">🗑</button>'
         + '<button type="button" title="重命名文件夹"'
-        + ' onclick="event.stopPropagation();cwRenameFolder(this.closest(\'[data-sub]\').dataset.sub)">✎</button></span>'
+        + ' onclick="event.stopPropagation();cwRenameFolder(this.closest(\'[data-sub]\').dataset.sub)">✎</button>'
+        + '<button type="button" title="下发此文件夹（含子文件夹全部文件）到学生端"'
+        + ' onclick="event.stopPropagation();cwPushFolder(this)">⬇</button></span>'
         + '</div>';
       if (clsFold) return main;
       return main + fileRows(course, d, kids.length > 0) + kids.map(row).join('');
@@ -41948,6 +41976,74 @@ async function cwDropCourse(ev, target) {
 window.cwDragCourse = cwDragCourse;
 window.cwDragOverCourse = cwDragOverCourse;
 window.cwDropCourse = cwDropCourse;
+
+/* ---------- 文件卡片拖拽移动 / 复制（Windows 11 资源管理器口径） ----------
+   拖文件到左侧目录树：默认「移动」；按住 Ctrl 拖 = 「复制」（源文件保留）。
+   用 dataTransfer 自定义 type 标记，和上面的课程文件夹拖拽互不干扰。 */
+const CW_FILE_DRAG = 'application/x-wb-cw-file';
+function cwFileDragStart(ev, el) {
+  if (!el || !el.dataset.id) return;
+  const id = String(el.dataset.id);
+  try {
+    ev.dataTransfer.setData(CW_FILE_DRAG, id);
+    ev.dataTransfer.setData('text/plain', id);
+  } catch (e) {}
+  /* Ctrl = copy；Win11 里按住 Ctrl 拖会显示 + 号 */
+  ev.dataTransfer.effectAllowed = ev.ctrlKey || ev.metaKey ? 'copy' : 'move';
+  window.__cwFileDragId = id;
+  window.__cwFileDragCopy = !!(ev.ctrlKey || ev.metaKey);
+  el.classList.add('cw-file-dragging');
+}
+function cwFileDragEnd(ev) {
+  if (ev && ev.currentTarget) ev.currentTarget.classList.remove('cw-file-dragging');
+  document.querySelectorAll('.cw-tree-item.drag-over').forEach(x => x.classList.remove('drag-over'));
+  window.__cwFileDragId = '';
+  window.__cwFileDragCopy = false;
+}
+document.addEventListener('dragover', function (ev) {
+  const id = window.__cwFileDragId;
+  if (!id) return;                       // 不是文件拖拽 → 不插手
+  const t = ev.target && ev.target.closest ? ev.target.closest('.cw-tree-item[data-course]') : null;
+  if (!t) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  ev.dataTransfer.dropEffect = window.__cwFileDragCopy ? 'copy' : 'move';
+  document.querySelectorAll('.cw-tree-item.drag-over').forEach(x => { if (x !== t) x.classList.remove('drag-over'); });
+  t.classList.add('drag-over');
+}, true);
+document.addEventListener('drop', function (ev) {
+  const id = window.__cwFileDragId;
+  if (!id) return;
+  const t = ev.target && ev.target.closest ? ev.target.closest('.cw-tree-item[data-course]') : null;
+  if (!t) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  t.classList.remove('drag-over');
+  const course = String(t.dataset.course || '');
+  const sub = String(t.dataset.sub || '');
+  const isCopy = !!window.__cwFileDragCopy;
+  window.__cwFileDragId = ''; window.__cwFileDragCopy = false;
+  const f = (cwState.files || []).find(x => String(x.id) === id) || { name: id };
+  if (!course || (course === (f.course || cwState.course) && sub === (f.rel_dir || ''))) return;
+  (async function () {
+    const tip = (isCopy ? '复制' : '移动') + '「' + (f.name || id) + '」到「'
+      + course + (sub ? ' / ' + sub : '') + '」？' + (isCopy ? '\n原文件会保留。' : '');
+    if (!(await uiConfirm(tip, { title: isCopy ? '复制到文件夹' : '移动到文件夹',
+      okText: isCopy ? '复制' : '移动' }))) return;
+    try {
+      const r = isCopy
+        ? await cwReq('copy', { course: course, sub: sub, items: [id] })
+        : await cwReq('move', { id: id, course: course, sub: sub });
+      if (!r.ok) throw new Error(r.msg || '操作失败');
+      toast(r.msg || (isCopy ? '已复制' : '已移动'));
+      if (!isCopy && r.id && r.id !== id) cwSyncPushedFile(id, r.id, r.name || f.name);
+      await cwReload();
+      if (cwState.course) await cwPickCourse(cwState.course, true);
+    } catch (e) { toast(e.message || '操作失败'); }
+  })();
+}, true);
+window.cwFileDragStart = cwFileDragStart;
+window.cwFileDragEnd = cwFileDragEnd;
 
 /* 2026-11-30 牛哥定版：改用鼠标按下→拖动→松开的资源管理器口径。
    HTML5 draggable 在这些小节点上经常拉不动，这里用 mousedown/mousemove 自己接管。 */
@@ -42594,7 +42690,10 @@ function cwFileCard(f, idx) {
     + (sent ? '<span style="color:var(--brand-primary)">已推送</span>' : '')
     + (kind === 'legacy' ? '<span style="color:#8A5A10">建议转存新格式</span>' : '')
     + '</div>');
-  return '<div class="cw-file' + selCls + '" data-id="' + esc(f.id) + '" data-kind="' + esc(kind) + '" onclick="cwPreviewLocal(this)">'
+  return '<div class="cw-file' + selCls + '" data-id="' + esc(f.id) + '" data-kind="' + esc(kind) + '" draggable="true"'
+    + ' ondragstart="cwFileDragStart(event,this)" ondragend="cwFileDragEnd(event)"'
+    + ' title="拖动到其他文件夹可移动；按住 Ctrl 拖动为复制"'
+    + ' onclick="cwPreviewLocal(this)">'
     + cwPickBox(f)
     + '<div class="thumb">' + thumb
     +   (f.archived ? '<span class="cw-tag">活动归档</span>' : '')
@@ -42609,6 +42708,7 @@ function cwFileCard(f, idx) {
     +     '<button title="重命名" onclick="event.stopPropagation();cwRenameLocal(this)">✎</button>'
     +     '<button title="下载" onclick="event.stopPropagation();cwDownloadLocal(this)">⬇</button>'
     +     '<button title="换到别的课程/文件夹" onclick="event.stopPropagation();cwMoveLocal(this)">➡</button>'
+    +     '<button title="复制到别的课程/文件夹（保留原文件）" onclick="event.stopPropagation();cwCopyLocal(this)">⧉</button>'
     +     '<button title="共享给其他老师（文件复制到对方资料库）" onclick="event.stopPropagation();cwShareDialog(this)">🤝</button>'
     +     '<button class="cw-del" title="删除" onclick="event.stopPropagation();cwDeleteLocal(this)">🗑</button>'
     +   '</div></div></div>';
@@ -43039,23 +43139,63 @@ async function cwDeleteSelected() {
   if (synced) { try { if (typeof actRenderDash === 'function') actRenderDash(); } catch (e) {} }
 }
 window.cwDeleteSelected = cwDeleteSelected;
-async function cwMoveLocal(btn) {
-  const card = btn.closest('[data-id]');
+/* 目标目录候选：当前账号资料页已有的课程 + 各课程下的子目录。
+   value = 课程名|子目录（子目录空 = 课程根），供移动/复制/拖拽共用。 */
+function cwTargetOptions() {
+  const opts = [];
+  (cwState.courses || []).forEach(c => {
+    const cn = String(c.name || '');
+    if (!cn) return;
+    opts.push({ value: cn + '|', label: '📁 ' + cn + '（根目录）' });
+    /* 当前展开课程才有 dirs 列表；其余课程的子目录 cwPickCourse 时才加载 */
+    if (cn === cwState.course) {
+      (cwState.dirs || []).forEach(d => {
+        opts.push({ value: cn + '|' + d, label: '　└ ' + d });
+      });
+    }
+  });
+  return opts;
+}
+/* 解析 cwTargetOptions 的 value → {course, sub} */
+function cwParseTarget(v) {
+  const s = String(v || '');
+  const i = s.indexOf('|');
+  return i < 0 ? { course: s, sub: '' } : { course: s.slice(0, i), sub: s.slice(i + 1) };
+}
+/* 移动 / 复制共用：mode = 'move' | 'copy' */
+async function cwTransferLocal(btn, mode) {
+  const card = btn && btn.closest ? btn.closest('[data-id]') : null;
   if (!card) return;
   const id = card.dataset.id;
   const nameEl = card.querySelector('.fn');
   const name = nameEl ? nameEl.textContent : '文件';
-  const to = await uiPrompt('把「' + name + '」换到哪个课节？\n填课节名（不存在会自动新建）：', { title: '更换课节', value: cwState.course || '' });
-  if (!to || !to.trim() || to.trim() === cwState.course) return;
+  const isCopy = mode === 'copy';
+  const opts = cwTargetOptions();
+  if (!opts.length) { toast('还没有可选择的文件夹'); return; }
+  const to = await uiDialog({
+    title: isCopy ? ('复制「' + name + '」') : ('移动「' + name + '」'),
+    html: '<div class="cw-muted" style="margin-bottom:8px">选择当前资料库里已有的文件夹，'
+        + (isCopy ? '原文件会保留，生成一份副本。' : '文件会搬到所选文件夹。') + '</div>',
+    okText: isCopy ? '复制到这里' : '移动到这里', cancelText: '取消',
+    select: { options: opts, value: (cwState.course || '') + '|' + (cwState.sub || '') }
+  });
+  if (!to) return;
+  const { course, sub } = cwParseTarget(to);
+  if (!course) { toast('请选择一个文件夹'); return; }
+  if (!isCopy && course === cwState.course && sub === (cwState.sub || '')) return;
   try {
-    const r = await cwReq('move', { id: id, course: to.trim() });
-    if (!r.ok) throw new Error(r.msg || '更换失败');
-    toast(r.msg || '已更换课节');
-    if (r.id && r.id !== id) cwSyncPushedFile(id, r.id, r.name || name);   // 推送记录跟着换链接
+    const r = isCopy
+      ? await cwReq('copy', { course: course, sub: sub, items: [id] })
+      : await cwReq('move', { id: id, course: course, sub: sub });
+    if (!r.ok) throw new Error(r.msg || (isCopy ? '复制失败' : '移动失败'));
+    toast(r.msg || (isCopy ? '已复制' : '已移动'));
+    if (!isCopy && r.id && r.id !== id) cwSyncPushedFile(id, r.id, r.name || name);
     await cwReload();
     if (cwState.course) await cwPickCourse(cwState.course, true);
-  } catch (e) { toast(e.message || '更换失败'); }
+  } catch (e) { toast(e.message || (isCopy ? '复制失败' : '移动失败')); }
 }
+async function cwMoveLocal(btn) { return cwTransferLocal(btn, 'move'); }
+async function cwCopyLocal(btn) { return cwTransferLocal(btn, 'copy'); }
 /** 重命名：后缀自动保留；已推送的记录同步改标题与链接 */
 async function cwRenameLocal(btn) {
   const card = btn.closest('[data-id]');
@@ -43083,6 +43223,7 @@ window.cwPreviewFilesIn = cwPreviewFilesIn;
 window.cwDownloadLocal = cwDownloadLocal;
 window.cwDeleteLocal = cwDeleteLocal;
 window.cwMoveLocal = cwMoveLocal;
+window.cwCopyLocal = cwCopyLocal;
 window.cwRenameLocal = cwRenameLocal;
 
 /* 「更改课件位置 / 打开文件夹」已于 2026-11-01 下线：资料统一存服务器，不再暴露路径设置 */

@@ -1658,6 +1658,41 @@ def rename_or_move(rel, course=None, new_name=None):
         return {"ok": False, "msg": "操作失败：%s" % e}
 
 
+def move_to(rel, course=None, sub=None):
+    """把文件 / 文件夹移动到「课程名 + 子目录」，支持跨课程与课程内多级目录。
+
+    与 rename_or_move 的区别：那个只认课程名（safe_course 会把 / 变 -），
+    这里显式接收 sub，可落到课程下任意已有子目录。源/目标都锁在课件根内，
+    重名自动加「（2）」，禁止把文件夹移进它自己。
+    """
+    src = abs_of(rel, must_exist=True)
+    if not src or not os.path.exists(src):
+        return {"ok": False, "msg": "源不存在"}
+    c = safe_course(course) if str(course or "").strip() else ""
+    parts = [x for x in str(sub or "").replace("\\", "/").split("/") if x and x != "."]
+    if any(x in ("..",) for x in parts):
+        return {"ok": False, "msg": "目录名不合法"}
+    rel_dir = "/".join([c] + [safe_name(x) for x in parts]) if c else "/".join(safe_name(x) for x in parts)
+    dst_dir = abs_of(rel_dir, must_exist=False) if rel_dir else os.path.dirname(src)
+    if not dst_dir:
+        return {"ok": False, "msg": "目标目录不合法"}
+    # 禁止把文件夹移进它自己 / 它的子目录
+    if os.path.isdir(src):
+        try:
+            if os.path.commonpath([os.path.normpath(src), os.path.normpath(dst_dir)]) == os.path.normpath(src):
+                return {"ok": False, "msg": "不能把文件夹移动进它自己"}
+        except ValueError:
+            pass
+    try:
+        os.makedirs(dst_dir, exist_ok=True)
+        target = unique_path(dst_dir, os.path.basename(src))
+        shutil.move(src, target)
+        return {"ok": True, "msg": "已移动到「%s」" % (rel_dir or "根目录"),
+                "id": rel_of(target), "name": os.path.basename(target)}
+    except Exception as e:
+        return {"ok": False, "msg": "移动失败：%s" % e}
+
+
 def sheet_of(course):
     """某课程被「设为学习单」的网页文件 id（相对路径）；没设过返回 ""。
 
