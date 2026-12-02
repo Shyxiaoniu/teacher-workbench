@@ -1390,9 +1390,7 @@
   function resRow(m) {
     var web = matIsWeb(m), link = matIsUrl(m);
     var ok = m.url && matPreviewable(m);
-    var txt = link ? '点右侧按钮打开网址（新标签页）'
-      : (web ? '点右侧「打开」· 自动带上你的学号姓名'
-        : (m.date ? esc(m.date) + ' 推送 · ' : '') + (ok ? '点右侧「预览」在本页查看' : (m.url ? '点右侧「下载」查看' : '老师已收回')));
+    /* 2026-12-02 牛哥：行内提示文案去掉，只留标题 + 提交状态 + 按钮 */
     var tag = (web || link) ? '打开' : (ok ? '预览' : (m.url ? '下载' : '已失效'));
     /* 强调色只给「能直接打开」的那一档；本页预览用浅底，层级更清楚 */
     var cls = (web || link) ? ' hot' : (ok ? ' done' : ' mut');
@@ -1401,8 +1399,7 @@
     /* 2026-12-02：网页学习单在「打开」按钮旁显示提交状态（异步填充） */
     var badge = web ? '<span class="mat-sub-badge" data-msub="' + esc(m.id) + '"></span>' : '';
     return '<div class="hw res-row" data-mat="' + esc(m.id) + '"><div class="dot done"></div>' +
-      '<div class="m"><b>' + esc(m.title || '资源') + '</b>' +
-      '<span>' + txt + '</span></div>' +
+      '<div class="m"><b>' + esc(m.title || '资源') + '</b></div>' +
       badge +
       '<div class="tag' + cls + '">' + tag + '</div></div>';
   }
