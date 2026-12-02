@@ -42071,7 +42071,9 @@ function cwPaintTree() {
         + '<button type="button" title="重命名文件夹"'
         + ' onclick="event.stopPropagation();cwRenameFolder(this.closest(\'[data-sub]\').dataset.sub)">✎</button>'
         + '<button type="button" title="推送此文件夹（含子文件夹全部文件）给学生端"'
-        + ' onclick="event.stopPropagation();cwPushFolder(this)">📤</button></span>'
+        + ' onclick="event.stopPropagation();cwPushFolder(this)">📤</button>'
+        + '<button type="button" title="把此文件夹（仅内部文件）共享给其他老师"'
+        + ' onclick="event.stopPropagation();cwShareFolder(this)">🤝</button></span>'
         + '</div>';
       if (clsFold) return main;
       return main + fileRows(course, d, kids.length > 0) + kids.map(row).join('');
@@ -42092,6 +42094,7 @@ function cwPaintTree() {
         : '<span class="ti-ops">'
           + '<button type="button" title="重命名" onclick="event.stopPropagation();cwRenameCourse(this.dataset.c)" data-c="' + esc(c.name) + '">✎</button>'
           + '<button type="button" class="ti-del" title="删除整个文件夹" onclick="event.stopPropagation();cwDeleteCourse(this.dataset.c)" data-c="' + esc(c.name) + '">🗑</button>'
+          + '<button type="button" title="把此课程文件夹（仅内部文件）共享给其他老师" onclick="event.stopPropagation();cwShareFolder(this)">🤝</button>'
           + '</span>';
       return '<div class="cw-tree-item' + (c.name === cwState.course && !cwState.sub ? ' on' : '') + '"'
         + ' data-course="' + esc(c.name) + '" data-sub="" onclick="cwPickCourseRoot(this.dataset.course)"'
@@ -42423,9 +42426,10 @@ window.__cwShareTgl = function (id, on) {
   if (on) set.add(id); else set.delete(id);
   window.__cwShareTargets = Array.from(set);
 };
-async function cwShareDialog(btn) {
+async function cwShareDialog(btn, forceIds = null) {
   const host = btn ? btn.closest('[data-id]') : null;
-  const ids = host ? [host.getAttribute('data-id')]
+  const ids = forceIds ? Array.from(forceIds).map(String)
+            : host ? [host.getAttribute('data-id')]
                    : Array.from(cwState.sel || []).map(String);
   if (!ids.length) { toast('先选要共享的资料'); return; }
   let peers = [];
@@ -42470,6 +42474,15 @@ async function cwShareDialog(btn) {
   } catch (e) { toast('共享失败：' + (e.message || e)); }
 }
 window.cwShareDialog = cwShareDialog;
+/** 分享整个文件夹：只把该目录内部的文件传给服务端，不带同级未选中项 */
+async function cwShareFolder(el) {
+  const host = el && el.closest ? el.closest('[data-sub]') : null;
+  if (!host) return;
+  const course = String(host.dataset.course || cwState.course || '');
+  const sub = String(host.dataset.sub || '');
+  await cwShareDialog(null, [sub ? course + '/' + sub : course]);
+}
+window.cwShareFolder = cwShareFolder;
 
 /* 删除课程内的子文件夹（2026-11-29：空不空都能删，递归删除）。
    弹窗里明确告知里面有多少文件，确认后一并删除，省去「先清空再删」的多步操作。 */
@@ -43367,11 +43380,18 @@ function cwTreePickDialog(title, nodes, current) {
     const ov = document.createElement('div');
     ov.className = 'modal-ov';
     ov.style.zIndex = 4000;
-    const collapsed = Object.create(null);       // 默认全折叠
+    // 默认全部折叠：只展开当前目录所在的祖先链（下面 special 处理）
+    const collapsed = Object.create(null);
+    nodes.forEach(n => { if (n.hasKids) collapsed[n.value] = true; });
     let selected = String(current || '');
+    const twSvg = on => on
+      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5 8 13l5.5-8z"/></svg>'
+      : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5 13 8l-8 5.5z"/></svg>';
     const rowHtml = (n) => {
       const v = n.value;
-      const kids = n.hasKids ? '<span class="ctp-tw" data-v="' + esc(v) + '">▸</span>' : '<span class="ctp-tw ctp-leaf"></span>';
+      const kids = n.hasKids
+        ? '<span class="cw-tree-tw ctp-tw" data-v="' + esc(v) + '" title="展开/收起">' + twSvg(false) + '</span>'
+        : '<span class="cw-tree-tw ctp-leaf"></span>';
       return '<div class="ctp-row' + (v === selected ? ' on' : '') + '" data-v="' + esc(v)
         + '" data-depth="' + n.depth + '" data-parent="' + esc(n.parent || '') + '"'
         + ' style="padding-left:' + (10 + n.depth * 18) + 'px">'
@@ -43399,7 +43419,7 @@ function cwTreePickDialog(title, nodes, current) {
         }
         r.style.display = hide ? 'none' : '';
         const tw = r.querySelector('.ctp-tw');
-        if (tw && !tw.classList.contains('ctp-leaf')) tw.textContent = collapsed[r.dataset.v] ? '▸' : '▾';
+        if (tw && !tw.classList.contains('ctp-leaf')) tw.innerHTML = twSvg(!collapsed[r.dataset.v]);
       });
     };
     ov.addEventListener('click', e => {

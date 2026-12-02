@@ -7276,11 +7276,24 @@ class Handler(LEG.Handler):
             if not targets:
                 return self._json({"ok": False, "msg": "没有可用的目标教师账号"}, 400)
             copied, skipped = [], []
-            for rel in files:
-                rel = str(rel or "").replace("\\", "/").strip("/")
-                if not rel or ".." in rel.split("/"):
-                    skipped.append(str(rel) + "（路径不合法）")
+            # 选中文件夹时只展开它自己内部的文件，绝不带上同级的未选中项
+            expanded = []
+            for f in files:
+                _rel = str(f or "").replace("\\", "/").strip("/")
+                if not _rel or ".." in _rel.split("/"):
+                    skipped.append(_rel + "（路径不合法）")
                     continue
+                _src = LEG.CW.abs_of(_rel, must_exist=True)
+                if _src and os.path.isdir(_src):
+                    for dp, _dns, fns in os.walk(_src):
+                        for fn in fns:
+                            if fn.startswith("."):
+                                continue
+                            full = os.path.join(dp, fn)
+                            expanded.append(LEG.CW.rel_of(full))
+                else:
+                    expanded.append(_rel)
+            for rel in expanded:
                 src = LEG.CW.abs_of(rel, must_exist=True)
                 if not src or not os.path.isfile(src):
                     skipped.append(rel + "（源文件不存在）")
