@@ -35899,17 +35899,6 @@ function renderHwPublishBody(hid) {
       <textarea id="hwpNote" class="fl-inp" rows="2"
         placeholder="如：写在作业本上，周三前交">${h && h.note ? esc(h.note) : ''}</textarea>
     </div>
-    <!-- 作业文件提交（2026-12-02）：独立于大屏学习单提交，只作用于本作业 -->
-    <div class="hwp-row" style="align-items:center">
-      <label class="hwp-lbl" style="margin:0"><input type="checkbox" id="hwpAllowFile"
-        ${h && h.allow_file ? 'checked' : ''} onchange="hwToggleFileCfg()"> 允许学生提交文件</label>
-    </div>
-    <div id="hwFileCfg" style="display:${h && h.allow_file ? 'block' : 'none'};padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-top:2px">
-      <div class="cw-muted" style="font-size:12px;margin-bottom:6px">学生上传的文件会自动归档到下面选中的资料文件夹（按「班级 / 学号-姓名」分目录）。</div>
-      <input type="hidden" id="hwpFolder" value="${esc((h && h.file_folder) || '')}">
-      <button type="button" class="btn btn-sm" style="width:auto" onclick="hwPickFolder()">📁 选择归档文件夹</button>
-      <span id="hwpFolderName" style="margin-left:8px;font-size:12px;color:var(--brand-primary)">${esc((h && h.file_folder) || '未选择（默认课程根目录）')}</span>
-    </div>
     <div class="hwp-acts">
       <button class="btn btn-primary btn-sm" onclick="saveHomework(${h ? h.id : 'null'})">
         ${h ? '保存修改' : '布置作业'}</button>
@@ -35918,28 +35907,6 @@ function renderHwPublishBody(hid) {
     </div>
   </div>`;
 }
-
-function hwToggleFileCfg() {
-  const box = document.getElementById('hwFileCfg');
-  const on = (document.getElementById('hwpAllowFile') || {}).checked;
-  if (box) box.style.display = on ? 'block' : 'none';
-}
-window.hwToggleFileCfg = hwToggleFileCfg;
-/** 选作业文件归档目录：复用资料页的树形选择器（全量课程+子目录） */
-async function hwPickFolder() {
-  const nodes = cwTargetNodes();
-  if (!nodes.length) { toast('先打开一次「资料」页加载文件夹目录，再回来选'); return; }
-  const cur = (document.getElementById('hwpFolder') || {}).value || '';
-  const picked = await cwTreePickDialog('选择作业文件归档文件夹', nodes, cur);
-  if (!picked) return;
-  const { course, sub } = cwParseTarget(picked);
-  const val = sub ? course + '/' + sub : course;
-  const inp = document.getElementById('hwpFolder');
-  const nm = document.getElementById('hwpFolderName');
-  if (inp) inp.value = val;
-  if (nm) nm.textContent = val;
-}
-window.hwPickFolder = hwPickFolder;
 
 function openHomeworkPublish(hid) {
   state.hwOpenId = null;
@@ -35958,15 +35925,12 @@ function saveHomework(hid) {
   const due = $v('hwpDue') || published;
   if (new Date(due) < new Date(published)) { toast('截止日不能早于发布日'); return; }
   const note = $v('hwpNote').trim();
-  const allowFile = !!((document.getElementById('hwpAllowFile') || {}).checked);
-  const fileFolder = allowFile ? $v('hwpFolder').trim() : '';
   const cls = curSeatClass();
 
   if (hid) {
     const h = dbT('homeworks').find(x => x.id === hid);
     if (!h) return;
     Object.assign(h, { course_id:courseId, title, type, published, due, note,
-      allow_file: allowFile, file_folder: fileFolder,
       subject: course ? course.name : h.subject });
     toast('已保存作业修改');
   } else {
@@ -35975,8 +35939,7 @@ function saveHomework(hid) {
     dbT('homeworks').push({
       id, class_id: cls, course_id: courseId, title, due, published,
       total: stus.length, submitted: 0, checked: 0,
-      subject: course ? course.name : '', type, note,
-      allow_file: allowFile, file_folder: fileFolder
+      subject: course ? course.name : '', type, note
     });
     dbSet('homework_records', dbT('homework_records') || []);
     stus.forEach(s => dbT('homework_records').push({

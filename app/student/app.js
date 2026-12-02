@@ -1515,20 +1515,7 @@
           : '老师已收到你的作业')) +
         (rec.updated_at ? '<br>提交时间：' + esc(String(rec.updated_at).slice(0, 16)) : '') + '</div></div>'
         : '<label>给老师留言（选填）</label><textarea id="hwNote" rows="3" placeholder="例如：写在作业本第 12 页"></textarea>' +
-          '<div style="height:12px"></div><button class="btn" id="hwSend">确认提交</button>') +
-      /* 作业文件提交（2026-12-02）：仅老师在这项作业里开启时才出现，
-         与大屏学习单的文件提交完全独立，走 /api/v2/student/homework-upload */
-      (h.allow_file ? '<div class="card" style="margin:12px 0;box-shadow:none">' +
-        '<b>📎 提交文件</b>' +
-        '<div style="font-size:12.5px;color:var(--ink3);margin:5px 0 8px">' +
-        '老师要求上传文件；提交后自动归档到老师的资料文件夹。</div>' +
-        (rec.files && rec.files.length ? '<div style="font-size:12px;color:var(--brand);margin-bottom:7px">' +
-          '已上传 ' + rec.files.length + ' 个文件</div>' : '') +
-        '<input type="file" id="hwFiles" multiple style="width:100%;font-size:13px">' +
-        '<div style="height:9px"></div>' +
-        '<button class="btn" id="hwUpload" style="width:100%">' +
-        (rec.files && rec.files.length ? '追加上传文件' : '上传文件并提交') + '</button>' +
-        '</div>' : '');
+          '<div style="height:12px"></div><button class="btn" id="hwSend">确认提交</button>');
     showSheet(html);
     var c = $('#shClose'); if (c) c.onclick = hideSheet;
     var s = $('#hwSend');
@@ -1546,30 +1533,6 @@
         s.disabled = false; s.textContent = '确认提交';
         toast('网络不通，提交没有成功，请再试一次');
       });
-    };
-    var up = $('#hwUpload');
-    if (up) up.onclick = function () {
-      var fi = $('#hwFiles');
-      var files = fi && fi.files ? Array.prototype.slice.call(fi.files) : [];
-      if (!files.length) { toast('请先选择要上传的文件'); return; }
-      var total = files.reduce(function (a, f) { return a + (f.size || 0); }, 0);
-      if (total > 40 * 1024 * 1024) { toast('文件合计超过 40MB，请分次上传'); return; }
-      up.disabled = true; up.textContent = '上传中…';
-      var fd = new FormData();
-      fd.append('homework_id', String(h.id));
-      files.forEach(function (f) { fd.append('file', f, f.name); });
-      fetch('/api/v2/student/homework-upload', { method: 'POST', body: fd })
-        .then(function (r) { return r.json().catch(function () { return {}; }); })
-        .then(function (j) {
-          if (!j.ok) { toast(j.msg || '上传失败'); up.disabled = false; up.textContent = '上传文件并提交'; return; }
-          toast('已提交 ' + (j.files || []).length + ' 个文件，老师会在资料文件夹里看到');
-          hideSheet();
-          return pull(S.rev, false).then(render);
-        })
-        .catch(function () {
-          up.disabled = false; up.textContent = '上传文件并提交';
-          toast('网络不通，文件没有上传成功');
-        });
     };
   }
 
