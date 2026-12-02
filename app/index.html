@@ -7392,6 +7392,17 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .cw-tree-item .ti-n{flex:none;font-size:10.5px;color:var(--text-secondary);
   background:var(--bg-surface);border:1px solid var(--border);border-radius:7px;padding:1px 6px}
 .cw-tree-item.on .ti-n{color:var(--brand-primary);border-color:var(--brand-primary)}
+/* 树形目标选择器（移动/复制弹窗）：默认全折叠，逐层展开 */
+.ctp-hint{font-size:11.5px;color:var(--text-secondary);margin-bottom:7px}
+.cw-tree-pick{max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:9px;padding:5px 0}
+.ctp-row{display:flex;align-items:center;gap:5px;padding:6px 10px;min-height:30px;cursor:pointer;
+  font-size:12.5px;white-space:nowrap}
+.ctp-row:hover{background:var(--brand-soft)}
+.ctp-row.on{background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand-primary);color:var(--brand-primary);font-weight:600}
+.ctp-tw{flex:none;width:13px;color:var(--text-secondary);font-size:10px;text-align:center}
+.ctp-leaf{visibility:hidden}
+.ctp-ic{flex:none;font-size:13px}
+.ctp-nm{overflow:hidden;text-overflow:ellipsis}
 .cw-tree-item .ti-ops{flex:none;display:none;gap:2px}
 .cw-tree-item:hover .ti-ops{display:flex}
 .cw-tree-item.on .ti-ops{display:flex}
@@ -42503,15 +42514,11 @@ async function cwMoveSelected() {
   const picked = files.filter(f => cwState.sel.has(String(f.id)));
   if (!picked.length) { toast('先勾选要移动的文件'); return; }
   const course = String(cwState.course || '');
-  /* 2026-12-02：列出当前账号全部课程 + 每门课的全部子目录，直接点选 */
-  const opts = cwTargetOptions();
-  if (!opts.length) { toast('还没有可选择的文件夹'); return; }
-  const pickedTarget = await uiDialog({
-    title: '移动 ' + picked.length + ' 个文件',
-    html: '<div class="cw-muted" style="margin-bottom:8px">从列表里直接选择目标文件夹：</div>',
-    okText: '移动到这里', cancelText: '取消',
-    select: { options: opts, value: course + '|' + (cwState.sub || '') }
-  });
+  /* 2026-12-02：树形目录，默认全折叠，逐层展开精确选目标 */
+  const nodes = cwTargetNodes();
+  if (!nodes.length) { toast('还没有可选择的文件夹'); return; }
+  const pickedTarget = await cwTreePickDialog('移动 ' + picked.length + ' 个文件',
+    nodes, course + '|' + (cwState.sub || ''));
   if (!pickedTarget) return;
   const tgt = cwParseTarget(pickedTarget);
   try {
@@ -43320,6 +43327,115 @@ function cwParseTarget(v) {
   const i = s.indexOf('|');
   return i < 0 ? { course: s, sub: '' } : { course: s.slice(0, i), sub: s.slice(i + 1) };
 }
+
+/* ---------- 树形目标选择器（默认全折叠，严格按文件夹层级） ----------
+   原生 select 平铺所有路径太长（85+ 个学生目录刷屏），这里自建一棵树：
+   顶层 = 课程，点 ▸ 逐层展开子目录；每一级都可点选为目标。 */
+function cwTargetNodes() {
+  const nodes = [];
+  (cwState.courses || []).forEach(c => {
+    const cn = String(c.name || '');
+    if (!cn) return;
+    nodes.push({ value: cn + '|', label: cn, depth: 0, hasKids: false });
+    const dirs = (c.dirs && c.dirs.length) ? c.dirs
+               : (cn === cwState.course ? (cwState.dirs || []) : []);
+    /* 把 a/b/c 展开成 a、a/b、a/b/c 三级节点，去重、按层级排序 */
+    const seen = Object.create(null);
+    dirs.forEach(d => {
+      const seg = String(d).split('/').filter(Boolean);
+      let acc = '';
+      seg.forEach((s, i) => {
+        acc = acc ? acc + '/' + s : s;
+        const key = acc;
+        if (!seen[key]) {
+          seen[key] = true;
+          nodes.push({ value: cn + '|' + acc, label: s, depth: i + 1, hasKids: false,
+                       parent: cn + '|' + (seg.slice(0, i).join('/')) });
+        }
+      });
+    });
+    /* 有直接孩子的节点标记 hasKids，供 ▸ 展开（只认 parent 指向自己的节点） */
+    const parents = new Set(nodes.map(n => n.parent).filter(Boolean));
+    nodes.forEach(n => { n.hasKids = parents.has(n.value); });
+  });
+  return nodes;
+}
+
+/** 树形选择弹窗：返回 value 或 null。默认全部折叠，只显示课程层。 */
+function cwTreePickDialog(title, nodes, current) {
+  return new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'modal-ov';
+    ov.style.zIndex = 4000;
+    const collapsed = Object.create(null);       // 默认全折叠
+    let selected = String(current || '');
+    const rowHtml = (n) => {
+      const v = n.value;
+      const kids = n.hasKids ? '<span class="ctp-tw" data-v="' + esc(v) + '">▸</span>' : '<span class="ctp-tw ctp-leaf"></span>';
+      return '<div class="ctp-row' + (v === selected ? ' on' : '') + '" data-v="' + esc(v)
+        + '" data-depth="' + n.depth + '" data-parent="' + esc(n.parent || '') + '"'
+        + ' style="padding-left:' + (10 + n.depth * 18) + 'px">'
+        + kids + '<span class="ctp-ic">' + (n.depth === 0 ? '📁' : '📂') + '</span>'
+        + '<span class="ctp-nm">' + esc(n.label) + '</span></div>';
+    };
+    ov.innerHTML = '<div class="modal ui-dlg" role="dialog" aria-modal="true">'
+      + '<div class="modal-head"><div class="modal-title">' + esc(title) + '</div></div>'
+      + '<div class="modal-sec" style="padding:6px 10px"><div class="ctp-hint">点 ▸ 展开文件夹，点名称选中目标</div>'
+      + '<div class="cw-tree-pick">' + nodes.map(rowHtml).join('') + '</div></div>'
+      + '<div class="modal-acts"><button type="button" class="btn ui-cancel" style="width:auto">取消</button>'
+      + '<button type="button" class="btn btn-primary ui-ok" style="width:auto">确定</button></div></div>';
+    document.body.appendChild(ov);
+    const rows = Array.from(ov.querySelectorAll('.ctp-row'));
+    const byVal = Object.create(null);
+    rows.forEach(r => { byVal[r.dataset.v] = r; });
+    const apply = () => {
+      rows.forEach(r => {
+        let hide = false;
+        let p = r.dataset.parent;
+        while (p) {
+          if (collapsed[p]) { hide = true; break; }
+          const pr = byVal[p];
+          p = pr ? pr.dataset.parent : '';
+        }
+        r.style.display = hide ? 'none' : '';
+        const tw = r.querySelector('.ctp-tw');
+        if (tw && !tw.classList.contains('ctp-leaf')) tw.textContent = collapsed[r.dataset.v] ? '▸' : '▾';
+      });
+    };
+    ov.addEventListener('click', e => {
+      const tw = e.target.closest('.ctp-tw');
+      if (tw && !tw.classList.contains('ctp-leaf')) {
+        const v = tw.dataset.v;
+        collapsed[v] = !collapsed[v];
+        apply();
+        return;
+      }
+      const row = e.target.closest('.ctp-row');
+      if (row) {
+        rows.forEach(r => r.classList.remove('on'));
+        row.classList.add('on');
+        selected = row.dataset.v;
+      }
+    });
+    const close = val => { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(val); };
+    ov.querySelector('.ui-ok').addEventListener('click', () => close(selected || null));
+    ov.querySelector('.ui-cancel').addEventListener('click', () => close(null));
+    ov.addEventListener('pointerdown', e => { if (e.target === ov) close(null); });
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    apply();
+    /* 当前目录若被选中，把它所在路径展开，让用户看到选中位置 */
+    if (selected) {
+      let p = (byVal[selected] || {}).dataset.parent;
+      while (p) { collapsed[p] = false; const pr = byVal[p]; p = pr ? pr.dataset.parent : ''; }
+      apply();
+      const cur = byVal[selected];
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
 /* 移动 / 复制共用：mode = 'move' | 'copy' */
 async function cwTransferLocal(btn, mode) {
   const card = btn && btn.closest ? btn.closest('[data-id]') : null;
@@ -43328,15 +43444,10 @@ async function cwTransferLocal(btn, mode) {
   const nameEl = card.querySelector('.fn');
   const name = nameEl ? nameEl.textContent : '文件';
   const isCopy = mode === 'copy';
-  const opts = cwTargetOptions();
-  if (!opts.length) { toast('还没有可选择的文件夹'); return; }
-  const to = await uiDialog({
-    title: isCopy ? ('复制「' + name + '」') : ('移动「' + name + '」'),
-    html: '<div class="cw-muted" style="margin-bottom:8px">选择当前资料库里已有的文件夹，'
-        + (isCopy ? '原文件会保留，生成一份副本。' : '文件会搬到所选文件夹。') + '</div>',
-    okText: isCopy ? '复制到这里' : '移动到这里', cancelText: '取消',
-    select: { options: opts, value: (cwState.course || '') + '|' + (cwState.sub || '') }
-  });
+  const nodes = cwTargetNodes();
+  if (!nodes.length) { toast('还没有可选择的文件夹'); return; }
+  const to = await cwTreePickDialog(isCopy ? ('复制「' + name + '」') : ('移动「' + name + '」'),
+    nodes, (cwState.course || '') + '|' + (cwState.sub || ''));
   if (!to) return;
   const { course, sub } = cwParseTarget(to);
   if (!course) { toast('请选择一个文件夹'); return; }
