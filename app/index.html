@@ -3678,6 +3678,9 @@ body:has(.mini-bar) .corner-credit { display:none; }
   margin-top:10px; padding:10px; border:1px solid var(--border);
   border-radius:12px; background:var(--bg-page);
 }
+/* 全班加减分区：与上面个人/小组区视觉分隔，避免老师误点 */
+.roll-mor-class { margin-top:10px; padding-top:10px; border-top:1px dashed var(--border); }
+.roll-mor-class .roll-mor-h { color:var(--brand-primary); }
 .roll-mor-h {
   display:flex; align-items:baseline; gap:5px; font-size:12.5px;
   color:var(--text-secondary); margin-bottom:8px; flex-wrap:wrap;
@@ -14435,6 +14438,26 @@ function renderRollMor() {
           ${esc(it.name)}</button>`).join('') || '<span class="dim" style="font-size:11.5px">还没有积分标签，去班务→积分页添加</span>'}
       </div>
       <button type="button" class="roll-mor-cus" onclick="rollToggleCustom()">✎ 自定义分值</button>
+      <!-- 全班加减分：不复用 showFloat（会顶掉点名浮窗），用内联行 -->
+      <div class="roll-mor-class">
+        <div class="roll-mor-h">👥 全班加减分 <span>当前班每人各记一次</span></div>
+        <div class="roll-mor-items">
+          ${items.map(it => `<button type="button" class="roll-mor-tag"
+            title="全班：${esc(it.name)}" onclick="rollAddClassMor(${it.score}, '${esc(it.name).replace(/'/g, '')}')">
+            <b class="${it.score > 0 ? 'up' : 'dn'}">${it.score > 0 ? '+' : ''}${it.score}</b>
+            ${esc(it.name)}</button>`).join('')}
+        </div>
+        <div class="roll-mor-form" id="rollClassMorForm" style="display:${state.rollClassMorOpen ? 'flex' : 'none'}">
+          <input type="number" class="fl-inp" id="rcmV" value="1" step="0.5" aria-label="全班分值">
+          <input type="text" class="fl-inp" id="rcmR" placeholder="全班原因（如：课堂纪律好）" aria-label="原因">
+          <button type="button" class="fl-q" onclick="rollClassQuick(1)">+1</button>
+          <button type="button" class="fl-q" onclick="rollClassQuick(2)">+2</button>
+          <button type="button" class="fl-q" onclick="rollClassQuick(-1)">-1</button>
+          <button type="button" class="fl-act" onclick="rollDoClassCustom()">确定</button>
+          <button type="button" class="fl-act ghost" onclick="rollToggleClassCustom()">收起</button>
+        </div>
+        <button type="button" class="roll-mor-cus" onclick="rollToggleClassCustom()">✎ 全班自定义分值</button>
+      </div>
       <div class="roll-mor-form" id="rollMorForm" style="display:${state.rollMorOpen ? 'flex' : 'none'}">
         <input type="number" class="fl-inp" id="rmV" value="1" step="0.5" aria-label="分值">
         <input type="text" class="fl-inp" id="rmR" placeholder="原因（如：主动回答问题）" aria-label="原因">
@@ -14489,6 +14512,36 @@ function rollAddMor(score, reason) {
   refreshSeatPageIfVisible();
 }
 window.rollAddMor = rollAddMor;
+/* 点名工具里的全班加减分：沿用内联表单，不弹 showFloat（避免顶掉点名浮窗） */
+function rollToggleClassCustom() {
+  state.rollClassMorOpen = !state.rollClassMorOpen;
+  const f = document.getElementById('rollClassMorForm');
+  if (f) {
+    f.style.display = state.rollClassMorOpen ? 'flex' : 'none';
+    if (state.rollClassMorOpen) { const v = document.getElementById('rcmV'); if (v) v.focus(); }
+  }
+}
+window.rollToggleClassCustom = rollToggleClassCustom;
+function rollClassQuick(v) {
+  const e = document.getElementById('rcmV');
+  if (e) { e.value = v; e.focus(); }
+}
+window.rollClassQuick = rollClassQuick;
+function rollDoClassCustom() {
+  const v = parseFloat((document.getElementById('rcmV') || {}).value) || 0;
+  const r = ((document.getElementById('rcmR') || {}).value || '').trim();
+  rollAddClassMor(v, r || '全班课堂表现');
+}
+window.rollDoClassCustom = rollDoClassCustom;
+function rollAddClassMor(score, reason) {
+  score = Number(score) || 0;
+  if (!score) { toast('分值不能为 0'); return; }
+  addClassMorality(score, reason);
+  state.rollClassMorOpen = false;
+  renderRollMor();
+  refreshSeatPageIfVisible();
+}
+window.rollAddClassMor = rollAddClassMor;
 /** 切换模式（学生 / 小组）或重置 */
 function rollSetMode(m) {
   rollHalt();
@@ -29018,6 +29071,8 @@ function oneMorPanel(stu, mor) {
     <div style="display:flex;gap:8px;margin-top:10px">
       <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
         onclick="customMorality(${stu.id})">自定义加减分</button>
+      <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
+        onclick="customClassMorality()">全班加减分</button>
       <button class="btn" style="width:auto;padding:6px 14px;font-size:12px;
         background:transparent;color:var(--brand-primary)"
         onclick="editMorTags()">编辑标签</button>
@@ -29082,6 +29137,8 @@ function groupMorPanel(stu, date) {
     <div class="gm-acts">
       <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
         onclick="customGroupMorality(${g.id})">自定义整组加减分</button>
+      <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
+        onclick="customClassMorality()">全班加减分</button>
       <button class="btn" style="width:auto;padding:6px 14px;font-size:12px;
         background:transparent;color:var(--brand-primary)"
         onclick="editMorTags()">编辑标签</button>
@@ -29116,6 +29173,66 @@ function addGroupMorality(gid, score, itemName) {
   renderContent();
 }
 window.addGroupMorality = addGroupMorality;
+
+/* ---------- 全班加减分（2026-12-02）：个人 / 小组之外的第三档 ----------
+   口径与 addGroupMorality 完全一致：逐个学生写 morality_records（item_id=999），
+   再 1:10 同步打字积分；batch_id 标记便于日后按批次撤销 / 流水归并。 */
+function addClassMorality(score, reason) {
+  score = Number(score) || 0;
+  if (!score) { toast('分值不能为 0'); return; }
+  reason = String(reason || '').trim().slice(0, 60) || '课堂表现';
+  const cls = curSeatClass();
+  const d = state.seatDate || state.appDate || today();
+  /* 全班 = 当前班座位上的学生；没排座位的班级退回名单全体 */
+  const seated = dbT('seats').filter(x => x.class_id === cls).map(x => x.student_id);
+  const members = dbT('students').filter(s => Number(s.class_id) === Number(cls)
+    && (!seated.length || seated.includes(s.id)));
+  if (!members.length) { toast('这个班还没有学生'); return; }
+  const base = Date.now() % 100000;
+  members.forEach((m, i) => {
+    dbT('morality_records').push({
+      id: base + i, class_id: cls, date: d,
+      student_id: m.id, item_id: 999, score: score,
+      reason: reason + '（全班）', batch_id: 'class-' + d + '-' + base
+    });
+    syncTypingPoints(m.id, score, reason + '（全班）');
+  });
+  toast(`已给全班 ${members.length} 人各${score > 0 ? '加' : '减'} ${Math.abs(score)} 分`);
+  renderContent();
+  try { syncSchedule(); } catch (e) {}
+}
+window.addClassMorality = addClassMorality;
+
+/** 全班自定义加减分弹窗（沿用学生面板那套浮窗样式，不新开窗口） */
+function customClassMorality() {
+  const body = `
+    <label class="fl-lbl">分值（正数全班加分，负数全班扣分）</label>
+    <input type="number" id="ccmV" class="fl-inp" value="1" step="0.5">
+    <label class="fl-lbl">原因</label>
+    <input type="text" id="ccmR" class="fl-inp" placeholder="如：全班课堂表现好" value="">
+    <div class="fl-quick">
+      ${[1, 2, 3, 5, -1, -2, -3].map(x => `<button class="fl-q" type="button"
+        onclick="document.getElementById('ccmV').value=${x};document.getElementById('ccmV').focus()">${x > 0 ? '+' : ''}${x}</button>`).join('')}
+    </div>
+    <div class="fl-row">
+      <button class="fl-act" type="button" onclick="doCustomClassMorality()">确定</button>
+      <button class="fl-act ghost" type="button" onclick="closeFloat()">取消</button>
+    </div>`;
+  showFloat('全班加减分', body);
+  setTimeout(() => { const e = document.getElementById('ccmV'); if (e) e.focus(); }, 40);
+}
+window.customClassMorality = customClassMorality;
+function doCustomClassMorality() {
+  const vEl = document.getElementById('ccmV');
+  const rEl = document.getElementById('ccmR');
+  const v = vEl ? (parseFloat(vEl.value) || 0) : 0;
+  const r = rEl ? (rEl.value || '').trim() : '';
+  if (!v) { toast('分值不能为 0'); return; }
+  addClassMorality(v, r || '全班课堂表现');
+  closeFloat();
+  if (document.getElementById('settleModalLayer')) refreshSettleModal();
+}
+window.doCustomClassMorality = doCustomClassMorality;
 
 /** 清空全组今日积分 */
 function clearGroupMorality(gid) {
@@ -30433,6 +30550,8 @@ function renderStuMorBody(stuId) {
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
           onclick="customMorality(${stuId})">自定义加减分</button>
+        <button class="btn" style="width:auto;padding:6px 14px;font-size:12px"
+          onclick="customClassMorality()">全班加减分</button>
         <button class="btn" style="width:auto;padding:6px 14px;font-size:12px;
           background:transparent;color:var(--brand-primary)"
           onclick="editMorTags()">编辑标签</button>
