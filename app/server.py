@@ -3426,6 +3426,14 @@ class Handler(LEG.Handler):
             return self._html(_tip_page("这个快捷方式里没有网址",
                 "它是 Windows 的网页快捷方式，但里面没写地址。请让老师换一份资料。"), 400)
 
+        # 2026-12-02：网页资料（学习单）统一签到闸门。原来只有「识别成学习单」
+        # （route=true）那条分支才查签到；老师只把网页放进资料、没在大屏设过
+        # 学习单时 route=false，学生点「打开」就直接拿到网页，绕过了签到。
+        # 这里对 html 网页一律先过闸门（PPT/PDF 等普通资料不拦，仍可预览）。
+        if ext in ("html", "htm") and not self._signed_today(r):
+            return self._html(_tip_page("请先签到",
+                "今天还没有你的签到记录，先回到学生端完成签到，再打开这份网页资料。"), 403)
+
         # 课程收集任务：网页学习单提交后要能进数据大屏（按课程资料名找任务）
         course = str(row.get("lesson") or row.get("subject") or "").strip()
         task = ""
