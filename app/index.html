@@ -42503,14 +42503,18 @@ async function cwMoveSelected() {
   const picked = files.filter(f => cwState.sel.has(String(f.id)));
   if (!picked.length) { toast('先勾选要移动的文件'); return; }
   const subs = cwState.subs || [];
-  const tip = '把选中的 ' + picked.length + ' 个文件移动到：\n\n'
-    + '· 直接点「确定」= 移回「' + cwState.course + '」根目录\n'
-    + (subs.length ? '· 或输入下面某个文件夹的名字：\n  ' + subs.join('、') + '\n'
-                   : '·（这门课还没有子文件夹，可先点左侧「＋ 子文件夹」新建）\n');
-  const n = await uiPrompt(tip, { title: '移动 ' + picked.length + ' 个文件', value: cwState.sub || '' });
-  if (n === null) return;
-  const target = String(n || '').trim();
-  if (target && !subs.includes(target)) { toast('没有叫「' + target + '」的文件夹'); return; }
+  const course = String(cwState.course || '');
+  /* 2026-12-02：改成下拉直接点选，不再手输文件夹名 */
+  const opts = [{ value: course + '|', label: '📁 ' + course + '（根目录）' }]
+    .concat(subs.map(s => ({ value: course + '|' + s, label: '　└ ' + s })));
+  const pickedTarget = await uiDialog({
+    title: '移动 ' + picked.length + ' 个文件',
+    html: '<div class="cw-muted" style="margin-bottom:8px">从列表里直接选择目标文件夹：</div>',
+    okText: '移动到这里', cancelText: '取消',
+    select: { options: opts, value: course + '|' + (cwState.sub || '') }
+  });
+  if (!pickedTarget) return;
+  const target = cwParseTarget(pickedTarget).sub;
   try {
     const r = await cwReq('move_files', { course: cwState.course, ids: picked.map(f => f.id), sub: target });
     if (!r.ok && !(r.moved || []).length) throw new Error(r.msg || '移动失败');
