@@ -198,9 +198,7 @@
     title: '', dirty: false, saving: false, submitting: false,
     lastSavedAt: 0, last: null, loaded: false, ref: null,
     used: 0, left: -1,          // 已交几版 / 还能交几版（-1=不限，2.0.53）
-    undo: [], redo: [], stroke: null, saveTimer: 0, rafId: 0,
-    /* 画布视图（2026-12-02）：zoom 缩放倍率；shape=square 方形 / fill 铺满舞台 */
-    view: { zoom: 1, shape: 'square' }
+    undo: [], redo: [], stroke: null, saveTimer: 0, rafId: 0
   };
 
   function $(s) { return document.querySelector(s); }
@@ -349,39 +347,33 @@
     if (!cv || !holder) return;
     var aw = holder.clientWidth || 320;
     var ah = holder.clientHeight || 0;
-    /* 2026-12-02 定版：以 stage 实际高度减内边距/状态栏作为硬上限，
-       画布永远不溢出边框。首帧读到 0 无妨，双帧后会用稳定尺寸重算。 */
+    /* 2026-12-02 定版：宽屏下 holder 是 flex:1，clientHeight 在首帧可能读到 0，
+       早先用「高度异常就按宽度算」兜底会把画布撑成 aw×aw，宽屏时远超舞台高度、
+       整块溢出边框（截图那样）。正确口径：以 stage 实际高度减去内边距/状态栏
+       作为硬上限，画布边长 = min(宽, 可用高)，永远不溢出。首帧读到 0 也无妨，
+       layoutWhenReady 双帧后会用稳定尺寸重算一次。 */
     var stage = document.getElementById('stage') || cv.closest('.px-stage');
     if (stage) {
       var sh = stage.clientHeight || 0;
       var maxH = sh > 70 ? sh - 58 : 0;   // 上下 padding 28 + gap 8 + 状态栏约 20
-      if (maxH > 96 && (!ah || ah > maxH || ah < aw * 0.55)) ah = maxH;
+      if (maxH > 96) {
+        if (!ah || ah > maxH || ah < aw * 0.55) ah = maxH;
+      }
     }
     if (!ah) ah = aw;                       // 窄屏 aspect-ratio 场景的兜底
-    /* 方形：取 min(宽,高)，默认再放大一档（0.94→0.98 铺满度）。
-       铺满：宽高各用满，配合 zoom 可超出舞台（滚轮缩放 intended）。 */
-    var fill = S.view.shape === 'fill';
-    var availW = Math.max(96, Math.floor(aw * (fill ? 0.98 : 0.98)));
-    var availH = Math.max(96, Math.floor(ah * 0.98));
-    var baseW = fill ? availW : Math.min(availW, availH);
-    var baseH = fill ? availH : baseW;
-    var z = Math.max(0.4, Math.min(3, S.view.zoom || 1));
-    var w = Math.max(48, Math.floor(baseW * z));
-    var h = Math.max(48, Math.floor(baseH * z));
+    var side = Math.floor(Math.max(96, Math.min(aw, ah)));
     var dpr = Math.min(2, window.devicePixelRatio || 1);
-    /* cv.width 赋值会清空画布并触发整幅重绘；尺寸没变就别碰它 */
-    if (cv._w === w && cv._h === h && cv.width === Math.round(w * dpr)
-        && cv.height === Math.round(h * dpr)) return;
-    cv.style.width = w + 'px';
-    cv.style.height = h + 'px';
-    cv.width = Math.round(w * dpr);
-    cv.height = Math.round(h * dpr);
+    /* cv.width 赋值会清空画布并触发整幅重绘；尺寸没变就别碰它，
+       否则连续 resize 事件会把正在画的学生卡住（2026-12-02）。 */
+    if (cv._side === side && cv.width === Math.round(side * dpr)) return;
+    cv.style.width = side + 'px';
+    cv.style.height = side + 'px';
+    cv.width = Math.round(side * dpr);
+    cv.height = Math.round(side * dpr);
     var ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cv._w = w; cv._h = h; cv._side = Math.min(w, h);
+    cv._side = side;
     paint();
-    var zl = document.getElementById('zoomLabel');
-    if (zl) zl.textContent = Math.round(z * 100) + '%';
   }
 
   function schedulePaint() {
@@ -395,37 +387,37 @@
   function paint() {
     var cv = $('#cv');
     if (!cv || !S.cells) return;
-    var cw = cv._w || 320, ch = cv._h || cw;
+    var side = cv._side || 320;
     var ctx = cv.getContext('2d');
-    var cellX = cw / S.w, cellY = ch / S.h;
-    ctx.clearRect(0, 0, cw, ch);
+    var cell = side / S.w;
+    ctx.clearRect(0, 0, side, side);
 
     // 白底：像素画在纸上是白的，屏幕上也白，导出图片才不会「透明一片」
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillRect(0, 0, side, side);
 
     for (var i = 0; i < S.cells.length; i++) {
       var v = S.cells[i];
       if (!v) continue;
       var x = i % S.w, y = (i - x) / S.w;
       ctx.fillStyle = S.pal[v - 1] || '#000000';
-      var x0 = Math.round(x * cellX), y0 = Math.round(y * cellY);
-      ctx.fillRect(x0, y0, Math.round((x + 1) * cellX) - x0,
-                   Math.round((y + 1) * cellY) - y0);
+      var x0 = Math.round(x * cell), y0 = Math.round(y * cell);
+      ctx.fillRect(x0, y0, Math.round((x + 1) * cell) - x0,
+                   Math.round((y + 1) * cell) - y0);
     }
 
     // 网格线：格子太小时不画，否则整块变成灰色
-    if (S.grid && Math.min(cellX, cellY) >= 5) {
+    if (S.grid && cell >= 5) {
       ctx.strokeStyle = 'rgba(60,40,25,.14)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (var g = 1; g < S.w; g++) {
-        var p = Math.round(g * cellX) + 0.5;
-        ctx.moveTo(p, 0); ctx.lineTo(p, ch);
+        var p = Math.round(g * cell) + 0.5;
+        ctx.moveTo(p, 0); ctx.lineTo(p, side);
       }
       for (var g2 = 1; g2 < S.h; g2++) {
-        var q = Math.round(g2 * cellY) + 0.5;
-        ctx.moveTo(0, q); ctx.lineTo(cw, q);
+        var q = Math.round(g2 * cell) + 0.5;
+        ctx.moveTo(0, q); ctx.lineTo(side, q);
       }
       ctx.stroke();
     }
@@ -1016,18 +1008,6 @@
     }
     cv.addEventListener('pointerup', endStroke);
     cv.addEventListener('pointercancel', endStroke);
-
-    /* 滚轮缩放画布（2026-12-02）：只拦画布区域，不抢页面滚动。
-       缩放只改显示尺寸，格子内容不变；cellAt 按实际显示比例映射，笔触仍准确。 */
-    cv.addEventListener('wheel', function (e) {
-      e.preventDefault();
-      var step = e.deltaY < 0 ? 1.1 : (1 / 1.1);
-      var z = Math.max(0.4, Math.min(3, (S.view.zoom || 1) * step));
-      z = Math.round(z * 100) / 100;
-      if (z === S.view.zoom) return;
-      S.view.zoom = z;
-      layout();
-    }, { passive: false });
     // 右键当橡皮：画错了顺手擦，比来回切工具快
     cv.addEventListener('contextmenu', function (e) {
       e.preventDefault();
@@ -1040,32 +1020,6 @@
   }
 
   function bindUi() {
-    /* 画布缩放 / 形状切换（2026-12-02） */
-    var setZoom = function (z) {
-      z = Math.round(Math.max(0.4, Math.min(3, z)) * 100) / 100;
-      if (z === S.view.zoom) return;
-      S.view.zoom = z;
-      layout();
-    };
-    var zo = $('#btnZoomOut'), zi = $('#btnZoomIn'), zr = $('#btnZoomReset');
-    if (zo) zo.onclick = function () { setZoom((S.view.zoom || 1) / 1.15); };
-    if (zi) zi.onclick = function () { setZoom((S.view.zoom || 1) * 1.15); };
-    if (zr) zr.onclick = function () { S.view.zoom = 1; layout(); };
-    var bs = $('#btnShape');
-    if (bs) {
-      var paintShape = function () {
-        var fill = S.view.shape === 'fill';
-        bs.textContent = fill ? '▤ 铺满' : '▢ 方形';
-        bs.classList.toggle('on', fill);
-        bs.title = fill ? '当前铺满画布区域；点击改回方形' : '当前方形；点击铺满画布区域';
-      };
-      paintShape();
-      bs.onclick = function () {
-        S.view.shape = (S.view.shape === 'fill') ? 'square' : 'fill';
-        paintShape();
-        layout();
-      };
-    }
     $$('#tools .px-tool').forEach(function (b) {
       b.onclick = function () {
         S.tool = b.getAttribute('data-tool');
