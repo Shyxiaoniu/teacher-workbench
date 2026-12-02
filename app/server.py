@@ -1651,6 +1651,17 @@ class Handler(LEG.Handler):
 
     def _html(self, html, code=200, csp=True):
         self._sec_sent = False
+        # 2026-12-02：学生票页面（/g/act、/g/mat 跳过去的学习单）统一在这里补
+        # 「已提交过，是否重新提交」提醒。此前只在 /submit/custom.html 注入，
+        # 而大屏发放 / 资料推送打开的是 push.url 指向的页面，根本没注入 → 提醒失效。
+        # 只对「带 wbT 票 + 页面确为提交页(含 actSubmitBlock)」生效，不碰教师端。
+        try:
+            _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if ((_q.get("wbT") or [""])[0] or self.headers.get("X-WB-Ticket") or "") \
+                    and "actSubmitBlock" in html:
+                html = self._inject_submitted_guard(html)
+        except Exception:
+            pass
         body = html.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -2861,6 +2872,28 @@ class Handler(LEG.Handler):
             return full, None
         if s["role"] != "student":
             return None, self._redirect("/s/")
+        # 2026-12-02 修复「学生点下发的资料提示登录状态已失效」：
+        # /cw/<文件id> 是 window.open 裸跳转，没有 X-WB-Role 头，do_GET 入口的
+        # _bind_account() 读不到教师 cookie → 工作区绑成 default、FEK=None。
+        # 加密教师账号下 students / materials 都是空壳，student_row 查不到 →
+        # 误报「登录状态已失效」。这里与 _guide_gate 同款：读到学生会话后
+        # 按会话 account 重绑工作区 + 注入该账号缓存 FEK，再查学生。
+        _acc = str((s or {}).get("account") or "").strip()
+        if _acc:
+            ACC.set_account(_acc)
+            try:
+                _fek = ENC.cached_account_fek(_acc)
+            except Exception:
+                _fek = None
+            ENC.set_fek(_fek)
+            if not _fek:
+                try:
+                    if ENC.available() and (ACCOUNTS.teacher(_acc) or {}).get("enc", {}).get("ready"):
+                        return None, self._html(_tip_page("资料暂时打不开",
+                            "老师端还没解锁加密数据（服务刚重启）。请让老师打开一次工作台，"
+                            "再回来点这份资料即可。"), 503)
+                except Exception:
+                    pass
         r = student_row(s.get("student_id"))
         if not r:
             return None, self._html(_tip_page("登录状态已失效",
@@ -3501,6 +3534,66 @@ class Handler(LEG.Handler):
         out["ok"] = True
         return self._json_cors(out)
 
+    def _student_sheet_status(self, qs):
+        """学生端「资料」列表：返回每条网页资料对应的学习单提交状态。
+
+        性能 / 安全（2026-12-02 定版）：
+          · 一次遍历建 materials 索引，绝不对每条资料全表扫描（N+1 会卡住列表）；
+          · 同一任务只查一次提交记录，结果按任务缓存；
+          · 按学生会话的 account 重绑工作区 + FEK（多教师账号不串数据）；
+          · 任何异常一律返回全 false，绝不因为这个"锦上添花"的状态把整页挡住。 """
+        try:
+            s = self._session("student")
+            if not s or s.get("role") != "student":
+                return self._json({"ok": False, "msg": "未登录"}, 401)
+            _acc = str((s or {}).get("account") or "").strip()
+            if _acc:
+                ACC.set_account(_acc)
+                try: ENC.set_fek(ENC.cached_account_fek(_acc))
+                except Exception: ENC.set_fek(None)
+            r = student_row(s.get("student_id"))
+            if not r:
+                return self._json({"ok": False, "msg": "登录状态已失效"}, 403)
+            mids = [x for x in str((qs.get("mids") or [""])[0] or "").split(",") if x][:50]
+            if not mids:
+                return self._json({"ok": True, "status": {}})
+            want = set(mids)
+            mat_by_id = {}
+            for m in STORE.table_rows("materials"):
+                if m.get("deleted"):
+                    continue
+                if str(m.get("id")) in want:
+                    mat_by_id[str(m.get("id"))] = m
+            no = str(r.get("student_no") or "")
+            nm = str(r.get("name") or "")
+            task_by_course = {}     # 课程名 -> 任务 id（'' 表示没设过）
+            sub_by_task = {}        # 任务 id -> 该生的提交状态（同一任务只查一次）
+            out = {}
+            for mid in mids:
+                row = mat_by_id.get(mid)
+                if not row:
+                    out[mid] = {"submitted": False}
+                    continue
+                course = str(row.get("lesson") or row.get("subject") or "").strip()
+                if course not in task_by_course:
+                    task_by_course[course] = self._task_of_course(course)
+                task = task_by_course[course]
+                if not task:
+                    out[mid] = {"submitted": False}
+                    continue
+                if task not in sub_by_task:
+                    try:
+                        info = ACT.has_submission(task, sid=no, name=nm)
+                    except Exception:
+                        info = {}
+                    sub_by_task[task] = {"submitted": bool((info or {}).get("submitted")),
+                                         "count": (info or {}).get("count") or 0,
+                                         "last_at": (info or {}).get("last_at") or ""}
+                out[mid] = dict(sub_by_task[task])
+            return self._json({"ok": True, "status": out})
+        except Exception:
+            return self._json({"ok": True, "status": {}})
+
     # ------------------------------------------------------------------
     # 学生答题提交中转：POST /api/v2/student/submit?t=<票>
     # ------------------------------------------------------------------
@@ -3844,6 +3937,9 @@ class Handler(LEG.Handler):
         if path == "/api/v2/student/submitted":
             # 学习单重复提交前的「已提交过，是否重新提交」提醒（票据鉴权）
             return self._student_submitted(qs)
+        if path == "/api/v2/student/sheet-status":
+            # 学生端资料行旁的「已提交」状态：按学生会话直接查，不需要票
+            return self._student_sheet_status(qs)
         if path == "/api/v2/act-api":
             # 学生交互式学习单页在「页面加载时」自动拉取本活动的提交地址，
             # 这样老师分享的裸链接（只带 task、不带 api）也能直接提交。

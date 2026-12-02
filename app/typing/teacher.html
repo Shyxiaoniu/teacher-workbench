@@ -285,8 +285,15 @@ function esc(s) {
   });
 }
 function api(url, opts) {
-  return fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}))
-    .then(function (r) {
+  /* 2026-12-02：教室网络抖动时 fetch 可能一直挂起（服务端日志 SSLEOFError），
+     没有超时页面就永远停在「正在加载打字练习管理面板」。统一 15s 超时。 */
+  var _o = Object.assign({ credentials: 'same-origin' }, opts || {});
+  var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  if (ctl) _o.signal = ctl.signal;
+  var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 15000) : null;
+  var done = function () { if (timer) { clearTimeout(timer); timer = null; } };
+  return fetch(url, _o).then(function (r) {
+    done();
       if (r.status !== 401) return r.json().catch(function () { return {}; });
       /* 2.1.20：偶发 401 不能直接把老师判成「未登录演示模式」。
          先用权威会话端点复核：真失效 → 回登录页；只是抖动 → 重试一次。 */
@@ -320,6 +327,18 @@ var DEMO_CLASSES = [
 var DEMO_ROWS = [];
 
 function boot() {
+  /* 2026-12-02 白屏兜底：任一接口挂起都不能让页面永远停在「正在加载」。
+     12s 后若主面板还没渲染出来，强制用已有（或兜底）数据渲染。 */
+  var _bootDone = false;
+  setTimeout(function () {
+    if (_bootDone) return;
+    _bootDone = true;
+    if (!S.classes || !S.classes.length) {
+      S.demo = true; S.enabled = true; S.grades = [3]; S.classes = DEMO_CLASSES;
+      S.lbClass = DEMO_CLASSES[0].id; S.ptsCls = DEMO_CLASSES[0].id;
+    }
+    try { render(); } catch (e) {}
+  }, 12000);
   api('/api/v2/typing/overview').then(function (r) {
     if (r && r.ok) {
       S.demo = false;
@@ -340,9 +359,10 @@ function boot() {
     ]).then(function (rs) {
       if (rs[0] && rs[0].ok) S.school = rs[0].school || '';
       if (rs[1] && rs[1].ok) S.studio = rs[1].studio;
+      _bootDone = true;
       render(); loadLb(); loadPoints();
     });
-  }).catch(function () { S.demo = true; render(); });
+  }).catch(function () { S.demo = true; _bootDone = true; render(); });
 }
 
 function render() {

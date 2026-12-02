@@ -326,6 +326,19 @@
     return n;
   }
 
+  /* 首屏布局稳定后再量一次：iframe / flex 高度要到首帧后才确定，
+     只量一次会把画布定死在偏小尺寸（2026-12-02）。双帧后重算一次即可。 */
+  function layoutWhenReady() {
+    layout();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { layout(); });
+      });
+    } else {
+      setTimeout(layout, 60);
+    }
+  }
+
   /* 画布尺寸：舞台里取最大的正方形，铺满可用空间。
      每格用浮点边界再取整，避免整数除法累积出 1px 的缝。 */
   function layout() {
@@ -334,10 +347,16 @@
     if (!cv || !holder) return;
     var aw = holder.clientWidth || 320;
     var ah = holder.clientHeight || 0;
-    // 高度拿不到（窄屏上下排列、布局还没算完）时退回按宽度算，
-    // 否则 min(aw, 0) 会把画布压成一个几十像素的小方块。
+    /* 2026-12-02：刚打开页面时 iframe / 弹性布局还没排完，clientHeight 会先
+       给出一个偏小的值（stage 有 min-height:0），画布就被算成一小块；而
+       ResizeObserver 盯的是 stage，stage 尺寸没变就不会重算 → 一直小下去。
+       高度明显不合理（比宽度小太多）时一律按宽度算正方形，等下一帧再校准。 */
+    if (ah < aw * 0.55) ah = 0;
     var side = Math.floor(Math.max(96, Math.min(aw, ah || aw)));
     var dpr = Math.min(2, window.devicePixelRatio || 1);
+    /* cv.width 赋值会清空画布并触发整幅重绘；尺寸没变就别碰它，
+       否则连续 resize 事件会把正在画的学生卡住（2026-12-02）。 */
+    if (cv._side === side && cv.width === Math.round(side * dpr)) return;
     cv.style.width = side + 'px';
     cv.style.height = side + 'px';
     cv.width = Math.round(side * dpr);
@@ -1249,7 +1268,7 @@
         S.loaded = true;
 
         paintDemo();
-        layout();
+        layoutWhenReady();
         paintSwatches();
         paintQuota();
         if (d.updated) setSavedText('已保存 ' + hhmmFrom(d.updated), 'ok');
@@ -1263,7 +1282,7 @@
         resetCells(S.cfg.size || 32, S.cfg.size || 32, false);
         S.loaded = true;
         paintDemo();
-        layout();
+        layoutWhenReady();
         paintSwatches();
         toast((e && e.message) || '读取失败，已切换到演示模式', 'err');
       });

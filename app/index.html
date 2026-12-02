@@ -19480,40 +19480,31 @@ async function actCustomSaveLib() {
   const raw = (htmlEl && htmlEl.value || '').trim();
   if (!raw) { toast('请先上传网页文件或点「用默认模板」'); return; }
   let cfg = null;
-  try { cfg = await cwConfigCached(); } catch (e) {}
+  try { cfg = await cwConfigCached(true); } catch (e) {}
   const courses = ((cfg && cfg.courses) || []).filter(c => c && c.name);
   if (!courses.length) { toast('资料里还没有课程文件夹，请先到「教学 · 资料」新建'); return; }
+  /* 树形选择器读 cwState.courses；大屏页未开过资料页时这里补上（含服务端全量 dirs） */
+  cwState.courses = courses;
   const t = actTaskList.find(x => x.task_id === actActiveId);
   const defCourse = actActiveCourse || (t && t.course) || cwState.course || courses[0].name;
-  /* 预取默认课程的子文件夹，弹窗里直接可选 */
-  let subs0 = [];
-  try { const j = await cwReq('list?course=' + encodeURIComponent(defCourse)); subs0 = (j.subs || []).slice(); } catch (e) {}
-  if (subs0.indexOf('_学习单') < 0) subs0.unshift('_学习单');
   const defName = (((t && t.title) || defCourse) + '-学习单.html').replace(/[\\/:*?"<>|]/g, '-');
   cwSaveTmp = { course: defCourse, sub: '_学习单', name: defName };
-  const html = '<div class="cw-muted" style="margin-bottom:9px">把当前设计的学习单原稿保存到「教学 · 资料」，'
-    + '同名文件直接覆盖更新；保存在「_学习单」子文件夹里的网页会出现在 ① 的「学习单」下拉里。</div>'
-    + '<label class="fl-lbl" style="margin-top:12px">保存到哪门课程</label>'
-    + '<select class="cw-sel" id="cwSaveCourse" style="width:100%" onchange="cwSaveLibPickSubs(this.value)">'
-    + courses.map(c => '<option value="' + esc(c.name) + '"' + (c.name === defCourse ? ' selected' : '') + '>'
-      + esc(c.name) + '（' + c.count + '）</option>').join('')
-    + '</select>'
-    + '<label class="fl-lbl" style="margin-top:12px">子文件夹（没有会自动创建）</label>'
-    + '<select class="cw-sel" id="cwSaveSub" style="width:100%" onchange="cwSaveTmp.sub=this.value">'
-    + subs0.map(s => '<option value="' + esc(s) + '"' + (s === '_学习单' ? ' selected' : '') + '>' + esc(s) + '</option>').join('')
-    + '</select>'
-    + '<label class="fl-lbl" style="margin-top:12px">文件名（可重命名）</label>'
-    + '<input class="fl-inp" id="cwSaveName" value="' + esc(defName) + '"'
-    + ' oninput="cwSaveTmp.name=this.value" placeholder="例如：' + esc(defName) + '">';
-  const ok = await uiDialog({
-    title: '保存到资料库位置',
-    html, okText: '保存', cancelText: '取消'
-  });
-  if (!ok) return;
-  const course = cwSaveTmp.course || defCourse;
-  const sub = cwSaveTmp.sub || '_学习单';
-  let name = String(cwSaveTmp.name || '').trim();
-  if (!name) name = defName;
+  /* 2026-12-02：改成课程 + 全部子目录的树形选择（默认全折叠、从根开始），
+     不再只列课程和单层子文件夹；老师能直接选到任意一层目录。 */
+  const nodes = cwTargetNodes();
+  if (!nodes.length) { toast('资料里还没有课程文件夹，请先到「教学 · 资料」新建'); return; }
+  const curSub = (cwSaveTmp.sub && cwSaveTmp.sub !== '_学习单') ? cwSaveTmp.sub : '';
+  const picked = await cwTreePickDialog('选择保存位置', nodes,
+    (cwSaveTmp.course || defCourse) + '|' + curSub);
+  if (!picked) return;
+  const tgt = cwParseTarget(picked);
+  const course = tgt.course || defCourse;
+  /* save_text 的 subdir 为空会落到「_活动数据」，学习单约定放「_学习单」，
+     所以选到课程根目录时仍归入 _学习单（与原来的默认口径一致）。 */
+  const sub = tgt.sub || '_学习单';
+  /* 2026-12-02 牛哥定版：不用再输入文件名，选好文件夹直接保存；
+     沿用默认文件名（同名覆盖更新），要改名到资料页里改。 */
+  let name = String(defName || '').trim() || '学习单.html';
   if (!/\.html?$/i.test(name)) name += '.html';
   name = name.replace(/[\\/:*?"<>|]/g, '-');
   actCustStatus('正在保存到「' + course + (sub ? ' / ' + sub : '') + '」…');

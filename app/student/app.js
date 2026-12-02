@@ -82,11 +82,22 @@
       headers: { 'Content-Type': 'application/json' }
     }, opt || {});
     _opt.headers = Object.assign({}, _opt.headers || {}, { 'X-WB-Role': 'student' });
+    /* 2026-12-02：教室 Wi-Fi / 平板切页常让连接挂起（服务端日志里一堆 SSLEOFError），
+       fetch 不设超时就永远不 settle —— 页面卡在「加载中」或直接卡退登录页。
+       统一加 15s 超时，超时后走 .catch 的重试/兜底，不再无限等待。 */
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (ctl) _opt.signal = ctl.signal;
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 15000) : null;
+    var done = function () { if (timer) { clearTimeout(timer); timer = null; } };
     return fetch(url, _opt).then(function (r) {
+      done();
       return r.json().catch(function () { return {}; }).then(function (j) {
         j._status = r.status;
         return j;
       });
+    }, function (e) {
+      done();
+      throw e;
     });
   }
   function todayIdx() { return (new Date().getDay() + 6) % 7; }   // 周一=0
@@ -171,8 +182,15 @@
       if (j._status === 401) {
         /* 被踢的场合交给 kickOut 走 showLogin（带原因），别在这里 reload 把原因冲掉 */
         if (S.kicked) return;
-        location.reload();
-        return;
+        /* 2026-12-02：网络抖动（SSL EOF / 连接被掐）会偶发 401，
+           直接 reload 会把学生卡退到登录页。先用权威会话端点复核，
+           真失效才回登录；只是抖动就重试本请求，不打断课堂。 */
+        return api('/api/v2/auth/session').then(function (sj) {
+          if (sj && sj.ok && sj.role === 'student') {
+            return pull(since, snapshot);   // 会话还在：抖动，重试一次
+          }
+          location.reload();
+        }).catch(function () { location.reload(); });
       }
       if (!j.ok) return;
       apply(j.tables, snapshot);
@@ -935,6 +953,8 @@
     bindSu();
     paintNav();
     smapAutoSize();
+    /* 资料行旁的「已提交」徽章（今日 / 课程页都有资料列表） */
+    if (S.view === 'today' || S.view === 'courses') loadMatSubmitStatus();
     // 今日页里待交作业可直接点开
     document.querySelectorAll('[data-hw]').forEach(function (el) {
       el.onclick = function () { openHw(el.getAttribute('data-hw')); };
@@ -1365,10 +1385,30 @@
     var cls = (web || link) ? ' hot' : (ok ? ' done' : ' mut');
     /* 2.0.41：这里原来有个「加到网页」按钮，已按牛哥要求撤掉 ——
        图片素材统一在「网页」功能页的图片抽屉里选，资料页只负责打开/预览。 */
+    /* 2026-12-02：网页学习单在「打开」按钮旁显示提交状态（异步填充） */
+    var badge = web ? '<span class="mat-sub-badge" data-msub="' + esc(m.id) + '"></span>' : '';
     return '<div class="hw res-row" data-mat="' + esc(m.id) + '"><div class="dot done"></div>' +
       '<div class="m"><b>' + esc(m.title || '资源') + '</b>' +
       '<span>' + txt + '</span></div>' +
+      badge +
       '<div class="tag' + cls + '">' + tag + '</div></div>';
+  }
+  /** 资料列表渲染后调用：批量查本班学习单提交状态，填到每条资料行 */
+  function loadMatSubmitStatus() {
+    var bs = Array.prototype.slice.call(document.querySelectorAll('.mat-sub-badge'));
+    var ids = bs.map(function (b) { return b.getAttribute('data-msub') || ''; }).filter(Boolean);
+    if (!ids.length) return;
+    api('/api/v2/student/sheet-status?mids=' + encodeURIComponent(ids.join(',')))
+      .then(function (j) {
+        if (!j || !j.ok || !j.status) return;
+        bs.forEach(function (b) {
+          var st = j.status[b.getAttribute('data-msub')];
+          if (!st || !st.submitted) return;
+          b.textContent = '已提交';
+          b.classList.add('on');
+          b.title = st.last_at ? ('最近提交：' + st.last_at) : '已提交过';
+        });
+      }).catch(function () {});
   }
   function vCourses() {
     var gs = matGroups();
