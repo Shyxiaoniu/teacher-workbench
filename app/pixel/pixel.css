@@ -19,9 +19,9 @@
    这里只负责居中并给底下一行状态留位置。 */
 .px-stage{
   flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:8px;
+  align-items:center;justify-content:safe center;gap:8px;
   background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);
-  padding:14px;overflow:hidden;
+  padding:14px;overflow:auto;
 }
 .px-holder{
   display:flex;align-items:center;justify-content:center;
@@ -328,3 +328,13 @@ html[data-mode="dark"] .px-works .tc-work .th{
 }
 /* 2.0.66：夜间品牌色提亮后，悬停实心按钮上的白字看不清 */
 html[data-mode="dark"] .px-mini.primary:hover{color:#1A100C}
+
+/* ---- 画布缩放控件（2026-12-02）---- */
+.px-zoom{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);
+  border-radius:9px;padding:2px 4px;background:var(--card)}
+.px-zoom button{border:0;background:transparent;color:var(--ink);cursor:pointer;
+  font-size:14px;line-height:1;padding:5px 7px;border-radius:6px}
+.px-zoom button:hover{background:var(--soft)}
+.px-zoom span{font-size:12px;color:var(--ink2);min-width:38px;text-align:center;
+  font-variant-numeric:tabular-nums}
+.px-zoom #btnZoomReset{font-size:11px;border-left:1px solid var(--line);margin-left:2px}

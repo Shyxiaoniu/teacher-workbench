@@ -34,6 +34,13 @@
       <button class="btn ghost sm" id="btnUndo" title="撤销（Ctrl+Z）">撤销</button>
       <button class="btn ghost sm" id="btnRedo" title="重做（Ctrl+Y）">重做</button>
       <button class="btn ghost sm" id="btnClear" title="清空整张画布">清空</button>
+      <span class="px-zoom" title="滚轮也可缩放画布">
+        <button type="button" id="btnZoomOut" title="缩小画布">−</button>
+        <span id="zoomLabel">100%</span>
+        <button type="button" id="btnZoomIn" title="放大画布">＋</button>
+        <button type="button" id="btnZoomReset" title="还原默认大小">还原</button>
+      </span>
+      <button class="btn ghost sm" id="btnShape" title="方形 / 铺满画布区域 切换">▢ 方形</button>
       <button class="btn sm" id="btnSave" title="保存到服务器，换台电脑也能接着画（Ctrl+S）">保存草稿</button>
       <button class="btn sm" id="btnAvatar" title="把当前这幅像素画设为账号头像">🖼 设为头像</button>
       <button class="btn primary sm" id="btnSubmit" title="导出作品图并交给老师（Ctrl+Enter）">提交作品</button>
