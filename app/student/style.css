@@ -798,11 +798,13 @@ body:has(.main) .wb-bottom-bar{display:block}
 .res-row{cursor:pointer;border-radius:10px;transition:background .15s}
 .res-row:hover{background:var(--brand-soft)}
 .res-row:hover .tag{transform:translateY(-1px)}
-/* 学习单提交状态徽章（资料「打开」按钮旁） */
-.mat-sub-badge{flex:none;font-size:11px;padding:2px 7px;border-radius:8px;
+/* 学习单提交状态徽章：紧挨「打开」按钮左边、与按钮同一排（2026-12-02） */
+.mat-sub-badge{flex:none;align-self:center;font-size:11px;padding:2px 7px;border-radius:8px;
   background:var(--bg-surface);color:var(--text-secondary);border:1px solid var(--border)}
 .mat-sub-badge.on{background:var(--brand-soft);color:var(--brand-primary);
   border-color:var(--brand-primary);font-weight:600}
+/* 打开按钮往左收一点，别贴着卡片右边框 */
+.res-row .tag{margin-right:8px}
 /* 资源在线预览：iframe 占满弹层主体（PDF / 文本 / HTML / Office 转出的 PDF） */
 .mat-frame{
   flex:1 1 auto;width:100%;height:auto;min-height:300px;

@@ -18489,7 +18489,7 @@ window.delStudentsMulti = delStudentsMulti;
    ============================================================ */
 function renderGuidePage() {
   return `
-  <div class="notice" style="display:flex;align-items:center;gap:2px">
+  <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
     选好课程即按班发放；学生端在「资料」里点开就能用。${hq('guidePush', '发给谁 · 学生怎么打开 · 数据去哪了')}
   </div>
   ${renderActivity()}`;
@@ -18874,9 +18874,11 @@ function renderActivity() {
         <button class="btn btn-ghost btn-sm" id="actCustToggleBtn" onclick="actCustToggle()" title="${actCustOpen ? '收起自定义学习单设计区' : '展开后可上传/编写自己的学习单网页'}">${actCustOpen ? '－ 收起' : '＋ 新增自定义学习单'}</button>
       </div>
       <div class="act-task-row" style="margin-bottom:10px">
-        <span class="act-muted" style="font-size:12.5px;font-weight:600;white-space:nowrap">课程：</span>
-        <select id="actTaskSel" class="act-sel" onchange="actSelectTask()" style="max-width:480px"><option value="">加载中…</option></select>
-        <span class="act-muted" style="font-size:12px">＝ 资料里的课程文件夹名</span>
+        <span class="act-muted" style="font-size:12.5px;font-weight:600;white-space:nowrap">收集文件夹：</span>
+        <select id="actTaskSel" class="act-sel" onchange="actSelectTask()" style="display:none"><option value="">加载中…</option></select>
+        <button type="button" class="btn btn-ghost btn-sm" id="actFolderBtn" style="max-width:480px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          onclick="actPickCollectFolder()" title="选择资料文件夹；选中的文件夹即本页的数据收集任务">📁 加载中…</button>
+        <span class="act-muted" style="font-size:12px">＝ 资料里的文件夹，选哪个就收集哪个</span>
       </div>
       <div id="actPubHint" class="act-roster-hint" style="display:none"></div>
       <div id="actCustBody"${actCustOpen ? '' : ' hidden'}>
@@ -19173,6 +19175,33 @@ async function cwHealSheets() {
 }
 window.cwHealSheets = cwHealSheets;
 
+/** 大屏「收集文件夹」树形选择：选中目录即本页收集任务（任务列表跟着走） */
+async function actPickCollectFolder() {
+  let nodes = cwTargetNodes();
+  if (!nodes.length) {
+    try {
+      const cfg = await cwConfigCached(true).catch(() => null);
+      const cs = ((cfg && cfg.courses) || []).filter(c => c && c.name);
+      if (cs.length) { cwState.courses = cs; nodes = cwTargetNodes(); }
+    } catch (e) {}
+  }
+  if (!nodes.length) { toast('资料里还没有文件夹，请先在「资料」里建一个'); return; }
+  const cur = String(actActiveCourse || '').replace(/\//g, '|');
+  const picked = await cwTreePickDialog('选择资料收集文件夹', nodes, cur);
+  if (!picked) return;
+  const { course, sub } = cwParseTarget(picked);
+  const path = sub ? course + '/' + sub : course;
+  const sel = document.getElementById('actTaskSel');
+  if (!sel) return;
+  /* 新选的目录可能不在旧 options 里（子目录），先补一个 option 再触发选择 */
+  let opt = Array.from(sel.options).find(o => o.value === path);
+  if (!opt) { opt = document.createElement('option'); opt.value = path; opt.textContent = path; sel.appendChild(opt); }
+  sel.value = path;
+  if (actCourseNames.indexOf(path) < 0) actCourseNames.push(path);
+  await actSelectTask();
+}
+window.actPickCollectFolder = actPickCollectFolder;
+
 async function actLoadTaskList() {
   const sel = document.getElementById('actTaskSel');
   if (!sel) return;
@@ -19196,9 +19225,22 @@ async function actLoadTaskList() {
       actCourseNames = ((cfg && cfg.courses) || [])
         .map(c => String(c.name || '').trim()).filter(Boolean);
     }
+    /* 2026-12-02：树形目录选择要用带 dirs 的全量课程，写回 cwState 供 cwTargetNodes 用；
+       任务列表也按选中的文件夹建/找同名任务（见 actSelectTask）。 */
+    try {
+      const cfg2 = await cwConfigCached(true).catch(() => null);
+      const cs = ((cfg2 && cfg2.courses) || []).filter(c => c && c.name);
+      if (cs.length) {
+        cwState.courses = cs;
+        const paths = cwTargetNodes().map(n => n.value.replace(/\|/, '/')).filter(Boolean);
+        if (paths.length) actCourseNames = paths;   // 可选值扩到全部层级目录
+      }
+    } catch (e) {}
     actTaskList = ((results[1] || {}).tasks) || [];
     if (!actCourseNames.length) {
       sel.innerHTML = '<option value="">（资料里还没有文件夹，请先到「教学 · 资料」新建并上传）</option>';
+      const fb = document.getElementById('actFolderBtn');
+      if (fb) fb.textContent = '📁 暂无文件夹';
       actActiveId = null; actActiveCourse = ''; actRenderDash(); actPaintPubHint(); return;
     }
     sel.innerHTML = actCourseNames.map(n =>
@@ -19229,6 +19271,8 @@ async function actSelectTask(silent) {
   if (!course) { actActiveId = null; actActiveCourse = ''; actRenderDash(); if (silent) actPaintPubHint(); return; }
   const courseChanged = course !== actActiveCourse;
   actActiveCourse = course;
+  const fb = document.getElementById('actFolderBtn');
+  if (fb) fb.textContent = '📁 ' + course;
   if (courseChanged) await actLoadSheets(course);   // 换课程 → 学习单下拉重载（默认模板 + 本文件夹网页）
   // 找绑定了这门课的收集任务（标题或关联课程字段匹配）；没有就自动建一个同名任务
   let t = actTaskList.find(x =>
@@ -37164,7 +37208,7 @@ const DEMO_RENDER = {
     }).join('') || '<div class="empty"><div class="empty-title">没有符合条件的作业</div></div>';
 
     return `
-    <div class="notice" style="display:flex;align-items:center;gap:2px">
+    <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       按课程发布作业，实时看提交率与未交名单；<b>红</b>=已截止 / 剩 1 天，<b>黄</b>=剩 2-3 天。${hq('hw', '怎么看未交名单 · 怎么收作业')}
     </div>
 
@@ -38047,7 +38091,7 @@ const DEMO_RENDER = {
       </div>`;
     }).join('');
     return `
-    <div class="notice" style="display:flex;align-items:center;gap:2px">
+    <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       班级名 / 教室点一下就能改。${hq('cls', '导入名单格式 · 清空座位会删什么')}
     </div>
     <div class="cls-tools">
@@ -38395,7 +38439,7 @@ const DEMO_RENDER = {
     }
 
     return `
-    <div class="notice" style="display:flex;align-items:center;gap:2px">
+    <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       家长电话默认打码，导出同样打码。${hq('stu', '号码怎么显示 · 会不会外传')}
     </div>
     <div class="stu-toolbar">
@@ -38744,7 +38788,7 @@ const DEMO_RENDER = {
         </div>
       </div>`;
     return `
-    <div class="notice" style="display:flex;align-items:center;gap:2px">
+    <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       课堂三件套在本地运行，<b>不联网也能用</b>；「我的工具」可放常用网站与二维码。${hq('tools', '工具页还有什么')}
     </div>
 
@@ -41221,7 +41265,7 @@ window.cwConfigCached = cwConfigCached;
 
 function cwLibPanelHtml() {
   return `
-  <div class="notice" style="display:flex;align-items:center;gap:2px">
+  <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
     资料统一存在服务器上，按课程文件夹分类；勾选文件可批量删除 / 移动 / 推送。${hq('cw', '目录怎么用 · 学生端看到什么')}
   </div>
   <div class="cw-wrap">
