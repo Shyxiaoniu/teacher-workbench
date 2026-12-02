@@ -964,9 +964,22 @@
        导航项的显隐只看老师那边的开关，见 navShown()。 */
     /* 课堂活动入口（data-act / data-locked）已随按课表的旧模块下线
        （2026-11-04）：学生端不再有按课节的学习单入口，只留资料打开。 */
-    // 资料页 / 今日「本课资料」：点开在线预览或一键打开
+    /* 资料页 / 今日「本课资料」：只有点「打开 / 预览 / 下载」按钮才开资料，
+       点整行不再触发（2026-12-02 牛哥要求，避免误触） */
     document.querySelectorAll('[data-mat]').forEach(function (el) {
-      el.onclick = function () { openMatSheet(el.getAttribute('data-mat')); };
+      var tag = el.querySelector('.tag');
+      if (!tag) return;
+      tag.setAttribute('role', 'button');
+      tag.setAttribute('tabindex', '0');
+      tag.onclick = function (e) {
+        e.stopPropagation();
+        openMatSheet(el.getAttribute('data-mat'));
+      };
+      tag.onkeydown = function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        openMatSheet(el.getAttribute('data-mat'));
+      };
     });
     /* 「加到网页」按钮已下线（2.0.41）：图片素材统一在「网页」页的图片抽屉里选，
        同一件事只留一个入口。资料行现在只有「打开 / 预览 / 下载」。 */
@@ -1377,9 +1390,9 @@
   function resRow(m) {
     var web = matIsWeb(m), link = matIsUrl(m);
     var ok = m.url && matPreviewable(m);
-    var txt = link ? '点一下直接打开网址（新标签页）'
-      : (web ? '点一下直接打开 · 自动带上你的学号姓名'
-        : (m.date ? esc(m.date) + ' 推送 · ' : '') + (ok ? '点开在本页预览' : (m.url ? '点开下载查看' : '老师已收回')));
+    var txt = link ? '点右侧按钮打开网址（新标签页）'
+      : (web ? '点右侧「打开」· 自动带上你的学号姓名'
+        : (m.date ? esc(m.date) + ' 推送 · ' : '') + (ok ? '点右侧「预览」在本页查看' : (m.url ? '点右侧「下载」查看' : '老师已收回')));
     var tag = (web || link) ? '打开' : (ok ? '预览' : (m.url ? '下载' : '已失效'));
     /* 强调色只给「能直接打开」的那一档；本页预览用浅底，层级更清楚 */
     var cls = (web || link) ? ' hot' : (ok ? ' done' : ' mut');

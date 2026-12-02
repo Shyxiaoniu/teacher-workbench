@@ -795,9 +795,9 @@ body:has(.main) .wb-bottom-bar{display:block}
 }
 .course-card .cc-name{font-size:17px;font-weight:700;color:var(--text-primary)}
 .course-card .card:hover{transform:translateY(-2px)}
-.res-row{cursor:pointer;border-radius:10px;transition:background .15s}
-.res-row:hover{background:var(--brand-soft)}
-.res-row:hover .tag{transform:translateY(-1px)}
+.res-row{border-radius:10px;transition:background .15s}
+.res-row .tag{cursor:pointer}
+.res-row .tag:hover{transform:translateY(-1px)}
 /* 学习单提交状态徽章：紧挨「打开」按钮左边、与按钮同一排（2026-12-02） */
 .mat-sub-badge{flex:none;align-self:center;font-size:11px;padding:2px 7px;border-radius:8px;
   background:var(--bg-surface);color:var(--text-secondary);border:1px solid var(--border)}
