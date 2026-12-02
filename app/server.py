@@ -3691,6 +3691,11 @@ class Handler(LEG.Handler):
             # 学生答题提交：走票鉴权，不能用 _same_origin 挡（页面在别的端口）
             if path == "/api/v2/student/submit":
                 return self._student_submit(qs)
+            # 作业文件提交（multipart）：必须在 _v2_post 的 JSON 解析前拦截
+            if path == "/api/v2/student/homework-upload":
+                if not self._same_origin():
+                    return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
+                return self._student_homework_upload(qs)
             if path.startswith("/api/v2/"):
                 if not self._same_origin():
                     return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
@@ -7466,6 +7471,119 @@ class Handler(LEG.Handler):
         notify()
         return self._json({"ok": True, "rev": STORE.rev(), "status": status,
                            "kept_checked": status != str(body.get("status") or "submitted")})
+
+    def _student_homework_upload(self, qs):
+        """作业文件提交（2026-12-02）：学生把作业文件传给老师，服务端直接归档到
+        教师在作业里指定的资料文件夹。独立于大屏学习单提交服务（submission-system），
+        两者不共用接口 / 不共用目录，避免功能冲突。 """
+        s = self._session()
+        if not s or s["role"] != "student":
+            return self._json({"ok": False, "msg": "未登录"}, 401)
+        if not PJ.module_flags(CFG).get("homework", True):
+            return self._json({"ok": False, "msg": "老师未开放作业功能"}, 403)
+        ctype = self.headers.get("Content-Type") or ""
+        if not ctype.lower().startswith("multipart/form-data"):
+            return self._json({"ok": False, "msg": "请用表单上传文件"}, 400)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except Exception:
+            length = 0
+        if length <= 0:
+            return self._json({"ok": False, "msg": "没有收到内容"}, 400)
+        if length > 40 * 1024 * 1024:
+            return self._json({"ok": False, "msg": "文件太大（单次上限 40MB）"}, 413)
+        raw = self.rfile.read(length)
+        fields, files = parse_multipart(raw, ctype)
+        hw_id = str((fields.get("homework_id") or [""])[0] or "").strip()
+        if not hw_id:
+            return self._json({"ok": False, "msg": "缺少 homework_id"}, 400)
+        hw = STORE.get_row("homeworks", hw_id)
+        if not hw:
+            return self._json({"ok": False, "msg": "这项作业不存在"}, 404)
+        sid = s.get("student_id")
+        st = student_row(sid) or {}
+        if str(hw.get("class_id")) != str(st.get("class_id")):
+            return self._json({"ok": False, "msg": "这不是你们班的作业"}, 403)
+        if not hw.get("allow_file"):
+            return self._json({"ok": False, "msg": "这项作业不需要提交文件"}, 403)
+        if not files:
+            return self._json({"ok": False, "msg": "没有收到文件"}, 400)
+
+        # 目标资料文件夹：作业里选的 course/sub，没选就用作业课程名根目录。
+        folder = str(hw.get("file_folder") or "").replace("\\", "/").strip("/")
+        course = hw.get("subject") or ""
+        sub = ""
+        if folder and "/" in folder:
+            course, sub = folder.split("/", 1)
+        elif folder:
+            course = folder
+        safe = LEG.CW.safe_course(course) if course else ""
+        parts = [x for x in sub.split("/") if x and x != "."] if sub else []
+        if any(x == ".." for x in parts):
+            return self._json({"ok": False, "msg": "归档目录不合法"}, 400)
+        rel_dir = "/".join([safe] + [LEG.CW.safe_name(x) for x in parts]) if safe else ""
+        dst_dir = LEG.CW.abs_of(rel_dir) if rel_dir else None
+        if not dst_dir:
+            return self._json({"ok": False, "msg": "归档目录无效，请让老师重新设置作业文件夹"}, 400)
+        # 按「班级 / 学号-姓名」分目录，与资料页其它归档口径一致
+        cls_row = STORE.get_row("classes", str(hw.get("class_id") or "")) or {}
+        cls_name = LEG.CW._safe_folder(str(cls_row.get("name") or ""), "未分班")
+        no = str(st.get("student_no") or st.get("no") or st.get("sid") or "")
+        nm = str(st.get("name") or "")
+        stu_dir_name = LEG.CW._student_folder(no, nm, "")
+        final_dir = os.path.normpath(os.path.join(dst_dir, cls_name, stu_dir_name))
+        try:
+            if os.path.commonpath([os.path.normpath(dst_dir), final_dir]) != os.path.normpath(dst_dir):
+                return self._json({"ok": False, "msg": "归档路径越界"}, 400)
+        except ValueError:
+            return self._json({"ok": False, "msg": "归档路径越界"}, 400)
+
+        saved = []
+        try:
+            os.makedirs(final_dir, exist_ok=True)
+        except Exception as e:
+            return self._json({"ok": False, "msg": "建归档目录失败：%s" % e}, 500)
+        for f in files[:10]:
+            try:
+                name = LEG.CW.safe_name(LEG.CW.fix_filename(f.get("name") or "file"))
+                blob = f.get("data") or b""
+                if not blob:
+                    continue
+                # 静态加密：按当前账号 FEK 落盘（学生会话已按所属教师账号绑定 FEK）
+                try:
+                    if ENC.get_fek() and blob[:4] != b"WBF1":
+                        blob = ENC.enc_file(blob)
+                except Exception:
+                    pass
+                target, _renamed = LEG.CW._unique_target(final_dir, name)
+                with open(target, "wb") as fh:
+                    fh.write(blob)
+                saved.append({"name": os.path.basename(target),
+                              "rel": LEG.CW.rel_of(target)})
+            except Exception as e:
+                saved.append({"name": f.get("name") or "?", "error": str(e)[:60]})
+        if not saved:
+            return self._json({"ok": False, "msg": "文件内容为空，未保存"}, 400)
+        # 更新作业提交记录：标记已交 + 记下上传文件
+        try:
+            rid = int(float(hw_id)) * 100000 + int(float(sid))
+        except Exception:
+            rid = "hw%s-%s" % (hw_id, sid)
+        old = STORE.get_row("homework_records", rid) or {}
+        row = dict(old)
+        row.pop("_rev", None)
+        row.update({
+            "id": rid, "homework_id": hw_id, "student_id": sid,
+            "status": "submitted", "type": old.get("type") or "practice",
+            "note": old.get("note") or "",
+            "files": [x["rel"] for x in saved if x.get("rel")],
+            "updated_at": now_str(),
+        })
+        STORE.upsert("homework_records", row, "student")
+        STORE.audit("student:%s" % sid, "homework-upload",
+                    "%s %d 文件" % (hw_id, len(saved)))
+        notify()
+        return self._json({"ok": True, "files": saved, "rev": STORE.rev()})
 
     # ---------------------------------------------------------------
     # 课堂签到：学生端「一键签到」→ 写考勤 → 教师端座位表实时看到
