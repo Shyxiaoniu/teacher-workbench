@@ -396,9 +396,37 @@ def main():
             pass
 
     code = 0
+    # 健康看门狗：进程活着但卡死（socket 不响应）时，旧逻辑只会一直 sleep，
+    # 表现就是「工作台打不开但进程还在」。连续 3 次 ping 超时（约 30 秒）
+    # 判定卡死，自动拉起重服务。偶发慢响应不会误杀。
+    _health_dead = 0
+    _health_at = time.time()
     try:
         while True:
             rc = proc.poll()
+            if rc is None and time.time() - _health_at >= 10:
+                _health_at = time.time()
+                _health_dead = (_health_dead + 1) if not ping(port) else 0
+                if _health_dead >= 3:
+                    log("")
+                    log("[!] 服务连续 30 秒无响应，判定卡死，正在自动重启…")
+                    try:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=6)
+                        except Exception:
+                            proc.kill()
+                    except Exception:
+                        pass
+                    proc = spawn_server(port, args.bind, restarting=True)
+                    _health_dead = 0
+                    if wait_ready(proc, port):
+                        log("  服务已恢复  ✓")
+                    else:
+                        log("  ✗ 自动重启失败，请关闭本窗口后重新打开启动器。")
+                        code = 1
+                        break
+                    continue
             if rc is not None:
                 # 「正常退出（0）+ 重启标记」= 更新后要求重启，不是崩了。
                 # 由本启动器把新代码重新拉起来，终端窗口不退、端口不换。
