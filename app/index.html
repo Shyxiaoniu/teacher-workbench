@@ -42502,11 +42502,10 @@ async function cwMoveSelected() {
   const files = cwSelectable();
   const picked = files.filter(f => cwState.sel.has(String(f.id)));
   if (!picked.length) { toast('先勾选要移动的文件'); return; }
-  const subs = cwState.subs || [];
   const course = String(cwState.course || '');
-  /* 2026-12-02：改成下拉直接点选，不再手输文件夹名 */
-  const opts = [{ value: course + '|', label: '📁 ' + course + '（根目录）' }]
-    .concat(subs.map(s => ({ value: course + '|' + s, label: '　└ ' + s })));
+  /* 2026-12-02：列出当前账号全部课程 + 每门课的全部子目录，直接点选 */
+  const opts = cwTargetOptions();
+  if (!opts.length) { toast('还没有可选择的文件夹'); return; }
   const pickedTarget = await uiDialog({
     title: '移动 ' + picked.length + ' 个文件',
     html: '<div class="cw-muted" style="margin-bottom:8px">从列表里直接选择目标文件夹：</div>',
@@ -42514,9 +42513,9 @@ async function cwMoveSelected() {
     select: { options: opts, value: course + '|' + (cwState.sub || '') }
   });
   if (!pickedTarget) return;
-  const target = cwParseTarget(pickedTarget).sub;
+  const tgt = cwParseTarget(pickedTarget);
   try {
-    const r = await cwReq('move_files', { course: cwState.course, ids: picked.map(f => f.id), sub: target });
+    const r = await cwReq('move_files', { course: tgt.course, ids: picked.map(f => f.id), sub: tgt.sub });
     if (!r.ok && !(r.moved || []).length) throw new Error(r.msg || '移动失败');
     const failN = (r.failed || []).length;
     toast((r.msg || '已移动') + (failN ? '（' + failN + ' 个没动：' + (r.failed || []).slice(0, 2).map(x => x.msg).join('、') + '）' : ''));
@@ -43306,12 +43305,12 @@ function cwTargetOptions() {
     const cn = String(c.name || '');
     if (!cn) return;
     opts.push({ value: cn + '|', label: '📁 ' + cn + '（根目录）' });
-    /* 当前展开课程才有 dirs 列表；其余课程的子目录 cwPickCourse 时才加载 */
-    if (cn === cwState.course) {
-      (cwState.dirs || []).forEach(d => {
-        opts.push({ value: cn + '|' + d, label: '　└ ' + d });
-      });
-    }
+    /* 服务端 config 已给每门课带上全部子目录（c.dirs），不再只列当前展开课程 */
+    const dirs = (c.dirs && c.dirs.length) ? c.dirs
+               : (cn === cwState.course ? (cwState.dirs || []) : []);
+    dirs.forEach(d => {
+      opts.push({ value: cn + '|' + d, label: '　└ ' + d });
+    });
   });
   return opts;
 }

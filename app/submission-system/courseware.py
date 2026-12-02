@@ -285,8 +285,12 @@ def list_courses():
         if os.path.isdir(full):
             cnt = 0
             size = 0
+            dirs = []          # 该课程下所有子目录（相对路径），供移动/复制下拉直接点选
             for dirpath, dirnames, filenames in os.walk(full):
                 dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+                rel = os.path.relpath(dirpath, full).replace(os.sep, "/")
+                if rel != ".":
+                    dirs.append(rel)
                 for fn in filenames:
                     if fn.startswith(".") or fn.lower() in _IGNORE:
                         continue
@@ -296,7 +300,7 @@ def list_courses():
                     except Exception:
                         pass
             out.append({"name": name, "count": cnt, "size": size,
-                        "size_text": human_size(size)})
+                        "size_text": human_size(size), "dirs": sorted(dirs)})
         elif os.path.isfile(full):
             loose += 1
     if loose:
@@ -1968,8 +1972,14 @@ def move_files(course, ids, sub):
     base = abs_of(safe_course(course))
     if not base:
         return {"ok": False, "msg": "课程名不合法"}
-    sub_name = safe_name(sub) if str(sub or "").strip() else ""
-    dst_dir = os.path.join(base, sub_name) if sub_name else base
+    # sub 允许多级路径（a/b/c）：逐段清洗，仍锁在课程根内
+    parts = [x for x in str(sub or "").replace("\\", "/").split("/") if x and x != "."]
+    if any(x == ".." for x in parts):
+        return {"ok": False, "msg": "目录路径不合法"}
+    sub_name = "/".join(safe_name(x) for x in parts)
+    dst_dir = abs_of(safe_course(course) + "/" + sub_name) if sub_name else base
+    if not dst_dir:
+        return {"ok": False, "msg": "目标目录不合法"}
     moved, failed = [], []
     for rid in (ids or []):
         full = abs_of(rid, must_exist=True)
