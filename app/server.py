@@ -3032,6 +3032,11 @@ class Handler(LEG.Handler):
                 if mid:
                     return self._redirect(
                         "/g/mat/" + urllib.parse.quote(mid, safe=""))
+                # 2026-12-02：没有下发记录时的 draft 直通也必须过签到闸门，
+                # 否则学生没签到就能从 /cw 打开学习单答题（绕过 /g/mat、/g/act）。
+                if not self._signed_today(r):
+                    return self._html(_tip_page("请先签到",
+                        "今天还没有你的签到记录，先回到学生端完成签到，再打开这门课的学习单。"), 403)
                 return self._redirect(self._sheet_entry_url(r, task, course))
         return self._serve_abs(full)
 
