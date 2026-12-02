@@ -79,7 +79,7 @@ def port_free(port, host="127.0.0.1"):
     return PORTX.is_free(port, host)
 
 
-def ping(port):
+def ping(port, timeout=1.2):
     # 探活跟着协议走：离线包默认 HTTPS，用 http 探会失败、误判服务没起来。
     _https = os.environ.get("WB_HTTPS", "").strip() in ("1", "true", "yes") \
         and not getattr(_LAUNCH_ARGS, "http", False)
@@ -88,9 +88,9 @@ def ping(port):
         if _https:
             import ssl
             _c = ssl._create_unverified_context()   # 自签证书，探活不需要校验证书
-            with urllib.request.urlopen(_url, timeout=1.2, context=_c) as r:
+            with urllib.request.urlopen(_url, timeout=timeout, context=_c) as r:
                 return json.loads(r.read().decode("utf-8", "replace"))
-        with urllib.request.urlopen(_url, timeout=1.2) as r:
+        with urllib.request.urlopen(_url, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8", "replace"))
     except Exception:
         return None
@@ -396,20 +396,20 @@ def main():
             pass
 
     code = 0
-    # 健康看门狗：进程活着但卡死（socket 不响应）时，旧逻辑只会一直 sleep，
-    # 表现就是「工作台打不开但进程还在」。连续 3 次 ping 超时（约 30 秒）
-    # 判定卡死，自动拉起重服务。偶发慢响应不会误杀。
+    # 健康看门狗（保守版）：进程活着但卡死（socket 不响应）时自动拉起。
+    # 判定极保守：连续 5 次、每 15 秒一次、每次 ping 超时 3 秒 = 至少 75 秒
+    # 完全无响应才动手。重启会清空内存会话导致全员掉线，宁可晚重启也不误杀。
     _health_dead = 0
     _health_at = time.time()
     try:
         while True:
             rc = proc.poll()
-            if rc is None and time.time() - _health_at >= 10:
+            if rc is None and time.time() - _health_at >= 15:
                 _health_at = time.time()
-                _health_dead = (_health_dead + 1) if not ping(port) else 0
-                if _health_dead >= 3:
+                _health_dead = (_health_dead + 1) if not ping(port, timeout=3) else 0
+                if _health_dead >= 5:
                     log("")
-                    log("[!] 服务连续 30 秒无响应，判定卡死，正在自动重启…")
+                    log("[!] 服务连续 75 秒无响应，判定卡死，正在自动重启…")
                     try:
                         proc.terminate()
                         try:
