@@ -347,12 +347,21 @@
     if (!cv || !holder) return;
     var aw = holder.clientWidth || 320;
     var ah = holder.clientHeight || 0;
-    /* 2026-12-02：刚打开页面时 iframe / 弹性布局还没排完，clientHeight 会先
-       给出一个偏小的值（stage 有 min-height:0），画布就被算成一小块；而
-       ResizeObserver 盯的是 stage，stage 尺寸没变就不会重算 → 一直小下去。
-       高度明显不合理（比宽度小太多）时一律按宽度算正方形，等下一帧再校准。 */
-    if (ah < aw * 0.55) ah = 0;
-    var side = Math.floor(Math.max(96, Math.min(aw, ah || aw)));
+    /* 2026-12-02 定版：宽屏下 holder 是 flex:1，clientHeight 在首帧可能读到 0，
+       早先用「高度异常就按宽度算」兜底会把画布撑成 aw×aw，宽屏时远超舞台高度、
+       整块溢出边框（截图那样）。正确口径：以 stage 实际高度减去内边距/状态栏
+       作为硬上限，画布边长 = min(宽, 可用高)，永远不溢出。首帧读到 0 也无妨，
+       layoutWhenReady 双帧后会用稳定尺寸重算一次。 */
+    var stage = document.getElementById('stage') || cv.closest('.px-stage');
+    if (stage) {
+      var sh = stage.clientHeight || 0;
+      var maxH = sh > 70 ? sh - 58 : 0;   // 上下 padding 28 + gap 8 + 状态栏约 20
+      if (maxH > 96) {
+        if (!ah || ah > maxH || ah < aw * 0.55) ah = maxH;
+      }
+    }
+    if (!ah) ah = aw;                       // 窄屏 aspect-ratio 场景的兜底
+    var side = Math.floor(Math.max(96, Math.min(aw, ah)));
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     /* cv.width 赋值会清空画布并触发整幅重绘；尺寸没变就别碰它，
        否则连续 resize 事件会把正在画的学生卡住（2026-12-02）。 */
