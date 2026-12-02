@@ -1440,6 +1440,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cw/move_course":
             res = CW.move_course(data.get("old"), data.get("target"))
             return self._send_json(res, 200 if res.get("ok") else 400)
+        if path == "/api/cw/move_folder":
+            # 子文件夹拖拽移动（2026-12-02）
+            res = CW.move_folder(data.get("course"), data.get("sub") or "",
+                                 data.get("target_course"), data.get("target_sub") or "")
+            return self._send_json(res, 200 if res.get("ok") else 400)
         if path == "/api/cw/rename_course":
             # 课节（课程）改名（2026-11-04）：整个课程文件夹重命名
             res = CW.rename_course(data.get("old"), data.get("new"))

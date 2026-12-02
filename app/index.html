@@ -42053,7 +42053,8 @@ function cwPaintTree() {
       const main = '<div class="cw-tree-item ' + (depth === 1 ? 'cw-tree-sub' : 'cw-tree-sub2')
         + (cwState.sub === d ? ' on' : '') + '"'
         + ' data-course="' + esc(course) + '" data-sub="' + esc(d) + '" onclick="cwPickSub(this.dataset.sub)"'
-        + ' title="' + esc(d + '（' + (isStu ? '学生' : '文件夹') + '）') + '">'
+        + ' onmousedown="cwDragStartFolder(event,this)"'
+        + ' title="' + esc(d + '（' + (isStu ? '学生' : '文件夹') + '）· 可拖到其他文件夹') + '">'
         + ((kids.length || nFiles) ? tw(clsKey, clsFold) : '')
         + '<span class="ti-ic">' + (isStu ? '👤' : '📂') + '</span>'
         + '<span class="ti-nm">' + esc(nm) + '</span>'
@@ -42210,14 +42211,28 @@ window.cwFileDragEnd = cwFileDragEnd;
 let cwMouseDrag = null;
 function cwDragTargetAt(x, y) {
   const el = document.elementFromPoint(x, y);
-  return el ? el.closest('.cw-tree-item[data-course][data-sub=""]') : null;
+  /* 2026-12-02：目标扩到所有目录节点（课程根 + 子文件夹），文件夹也能拖着整理 */
+  return el ? el.closest('.cw-tree-item[data-course]') : null;
 }
 function cwDragStartMouse(ev, name, el) {
   if (ev.button !== 0) return;
   const n = String(name || '');
   if (!n || n === '未分课程') return;
-  cwMouseDrag = { src: n, el: el, x: ev.clientX, y: ev.clientY, on: false, ghost: null, target: null };
+  cwMouseDrag = { kind: 'course', src: n, course: n, sub: '', el: el,
+                  x: ev.clientX, y: ev.clientY, on: false, ghost: null, target: null };
 }
+/** 子文件夹拖拽：源 = 课程 + 相对子目录 */
+function cwDragStartFolder(ev, el) {
+  if (ev.button !== 0 || !el) return;
+  const host = el.closest('[data-sub]');
+  if (!host) return;
+  const course = String(host.dataset.course || '');
+  const sub = String(host.dataset.sub || '');
+  if (!course || !sub) return;
+  cwMouseDrag = { kind: 'folder', src: sub, course: course, sub: sub, el: host,
+                  x: ev.clientX, y: ev.clientY, on: false, ghost: null, target: null };
+}
+window.cwDragStartFolder = cwDragStartFolder;
 function cwDragMoveMouse(ev) {
   const d = cwMouseDrag;
   if (!d) return;
@@ -42237,8 +42252,13 @@ function cwDragMoveMouse(ev) {
   }
   document.querySelectorAll('.cw-tree-item.drag-over').forEach(x => x.classList.remove('drag-over'));
   const t = cwDragTargetAt(ev.clientX, ev.clientY);
-  d.target = (t && t.dataset.course !== d.src) ? t.dataset.course : '';
-  if (t && d.target) t.classList.add('drag-over');
+  if (!t) { d.target = null; d.targetEl = null; return; }
+  const tc = String(t.dataset.course || ''), ts = String(t.dataset.sub || '');
+  const same = (d.kind === 'course') ? (tc === d.src)
+             : (tc === d.course && (ts === d.sub || ts.startsWith(d.sub + '/')));
+  d.target = same ? null : { course: tc, sub: ts };
+  d.targetEl = same ? null : t;
+  if (d.targetEl) d.targetEl.classList.add('drag-over');
 }
 async function cwDragEndMouse(ev) {
   const d = cwMouseDrag;
@@ -42250,11 +42270,17 @@ async function cwDragEndMouse(ev) {
   window.__cwDragJustDragged = true;
   setTimeout(function () { window.__cwDragJustDragged = false; }, 250);
   if (!d.target) return;
-  const src = d.src, dst = d.target;
-  if (!(await uiConfirm('把课程文件夹「' + src + '」移动到「' + dst + '」里面？\n\n里面的文件和子文件夹会一起搬过去。',
-    { title: '移动课程文件夹', okText: '移动' }))) return;
+  const dst = d.target;
+  const isFolder = d.kind === 'folder';
+  const where = dst.course + (dst.sub ? ' / ' + dst.sub : '');
+  if (!(await uiConfirm('把' + (isFolder ? '文件夹' : '课程文件夹') + '「' + d.src
+      + '」移动到「' + where + '」里面？\n\n里面的文件和子文件夹会一起搬过去。',
+      { title: isFolder ? '移动文件夹' : '移动课程文件夹', okText: '移动' }))) return;
   try {
-    const r = await cwReq('move_course', { old: src, target: dst });
+    const r = isFolder
+      ? await cwReq('move_folder', { course: d.course, sub: d.sub,
+            target_course: dst.course, target_sub: dst.sub })
+      : await cwReq('move_course', { old: d.src, target: dst.course });
     if (!r || !r.ok) throw new Error((r && r.msg) || '移动失败');
     toast(r.msg || '已移动');
     await cwReload();
@@ -42338,6 +42364,7 @@ window.cwPickCourseRoot = cwPickCourseRoot;
 /* 进入课程内的子文件夹（2026-11-04 新建文件夹功能）：
    文件列表是前端按 rel_dir 过滤的（服务端本来就递归返回全部文件） */
 function cwPickSub(sub) {
+  if (window.__cwDragJustDragged) return;   // 文件夹拖拽结束后的那一下 click 不算选中
   const parts = String(sub || '').split('/');
   cwState.fold = cwState.fold || {};
   /* 2026-11-07：点进被收起的目录时自动展开父链，否则选中项在被折叠的层里，

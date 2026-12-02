@@ -1853,6 +1853,37 @@ def move_course(old, target):
         return {"ok": False, "msg": "移动失败：%s" % e}
 
 
+def move_folder(src_course, src_sub, dst_course, dst_sub):
+    """把课程下的一个子文件夹（含全部内容）移动到另一课程/目录里（2026-12-02）。
+    严格锁在各课程根内，拒绝移进自己/自己的后代，防止目录环。 """
+    sc, dc = safe_course(src_course), safe_course(dst_course)
+    ss = safe_sub(sc, src_sub) if sc and src_sub else ""
+    ds = safe_sub(dc, dst_sub) if dc and dst_sub else ""
+    if not sc or not ss or not dc:
+        return {"ok": False, "msg": "请指定要移动的文件夹和目标课程"}
+    src = abs_of(sc + "/" + ss, must_exist=True)
+    dst_parent = abs_of(dc + ("/" + ds if ds else ""), must_exist=True)
+    if not src or not os.path.isdir(src):
+        return {"ok": False, "msg": "文件夹「%s」不存在" % ss}
+    if not dst_parent or not os.path.isdir(dst_parent):
+        return {"ok": False, "msg": "目标文件夹不存在"}
+    # 不能移进自己 / 自己的后代
+    try:
+        if os.path.commonpath([os.path.normpath(src), os.path.normpath(dst_parent)]) \
+                == os.path.normpath(src):
+            return {"ok": False, "msg": "不能把文件夹移动到它自己里面"}
+    except ValueError:
+        return {"ok": False, "msg": "路径不合法"}
+    dst = os.path.normpath(os.path.join(dst_parent, os.path.basename(src)))
+    if os.path.exists(dst):
+        return {"ok": False, "msg": "目标位置已经有同名文件夹了"}
+    try:
+        shutil.move(src, dst)
+        return {"ok": True, "msg": "已移动到「%s」" % rel_of(dst), "id": rel_of(dst)}
+    except Exception as e:
+        return {"ok": False, "msg": "移动失败：%s" % e}
+
+
 def safe_sub(course, sub):
     """课程内子目录相对路径（2026-11-29：支持 a/b/c 多级），锁在课程根内。
 
