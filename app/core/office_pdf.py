@@ -38,10 +38,11 @@ import hashlib
 import tempfile
 import subprocess
 import threading
+import signal
 import zipfile
 
 _CONVERT_LOCK = threading.Lock()          # soffice 全程串行，避免多进程互踩
-_TIMEOUT = 180                            # 单份文件转换超时（秒）
+_TIMEOUT = 60                            # 单份文件转换超时（秒）
 _LO_PROF = None                           # 每次转换新建的 profile 根
 
 _OFFICE_EXTS = ("pptx", "docx", "xlsx")
@@ -183,9 +184,31 @@ def _convert(src_path, ext):
         cmd = ["libreoffice", "-env:UserInstallation=file://" + _LO_PROF,
                "--headless", "--norestore", "--nodefault", "--nolockcheck",
                "--convert-to", "pdf", "--outdir", td, src]
+        # 独立进程组：LibreOffice 会派生 soffice.bin 孙进程，普通 timeout 只杀
+        # 直接子进程，孙进程残留会占住 profile、累积到把整个服务拖垮（12-02
+        # 工作台假死即此因）。超时后 killpg 一次清空整组。
+        proc = None
         try:
-            r = subprocess.run(cmd, capture_output=True, timeout=_TIMEOUT, env=env)
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, env=env,
+                                    start_new_session=True)
+            proc.wait(timeout=_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+            return None
         except Exception:
+            if proc is not None:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except Exception:
+                    pass
             return None
         pdf = os.path.join(td, "src.pdf")
         if not os.path.isfile(pdf):
