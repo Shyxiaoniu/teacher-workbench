@@ -1,11 +1,13 @@
 {
-  "version": "2.1.37",
+  "version": "2.1.38",
   "date": "2026-12-02",
   "notes": [
-    "稳定性:修复PDF转换派生进程残留导致服务假死,超时自动清理整组进程",
-    "启动器加健康看门狗(75秒无响应才重启,避免误杀导致掉线)",
-    "修复离线包启动脚本可执行权限、缺启动文件、更新丢失学生提交数据"
+    "资料页:目标目录树形选择(默认全折叠)、跨课程多级移动/复制、拖拽移动复制",
+    "文件夹一键推送学生端;推送文案图标统一(📤)",
+    "积分加减新增全班档,接入个人/小组/积分页/点名工具标签",
+    "分享支持文件夹且只复制选中内容,加密文件跨账号正确重加密",
+    "删设置页过期称呼提示"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.37/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.37-261202.zip",
-  "sha256": "9fafa181a5823706349d3ac2a03b8211ace2008e23e5a1310ab7c707df4cbb2b"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.38/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.38-261202.zip",
+  "sha256": "d534bb0929cf68779a816905c56284194e0e60e24a396b11cef152381a683eb4"
 }
