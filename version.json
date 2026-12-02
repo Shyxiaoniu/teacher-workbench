@@ -1,11 +1,11 @@
 {
-  "version": "2.1.36",
-  "date": "2026-12-01",
+  "version": "2.1.37",
+  "date": "2026-12-02",
   "notes": [
-    "PPT/Word/Excel 预览改用 LibreOffice 转 PDF 保真显示,完整还原文字/图片/背景/SmartArt/排版,不再丢内容",
-    "修复 PPT 预览图片丢失、纵向坐标错位、全角空格折行裁字、背景不显示等问题",
-    "教师端与学生端预览通道统一接入 PDF 保真预览,学生端去掉两处冗余提示框"
+    "稳定性:修复PDF转换派生进程残留导致服务假死,超时自动清理整组进程",
+    "启动器加健康看门狗(75秒无响应才重启,避免误杀导致掉线)",
+    "修复离线包启动脚本可执行权限、缺启动文件、更新丢失学生提交数据"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.36/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.36-261201.zip",
-  "sha256": "1ace1e5aa85c458f4e62348abb3934371a31b04a39dc373df7f0f97eb9f4dca9"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.37/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.37-261202.zip",
+  "sha256": "9fafa181a5823706349d3ac2a03b8211ace2008e23e5a1310ab7c707df4cbb2b"
 }
