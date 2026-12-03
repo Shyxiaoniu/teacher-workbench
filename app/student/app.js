@@ -2066,6 +2066,8 @@
         if (j._status === 401) { fail(j.msg || '当前密码不正确，再想想'); return; }
         if (!j.ok) { fail(j.msg || '修改失败，请稍后再试'); return; }
         hideSheet();
+        S.forcePwdChange = false;
+        var x = $('#shClose'); if (x) x.hidden = false;
         toast('密码已修改，下次登录请用新密码');
       }).catch(function () {
         fail('连不上服务器，请确认网络后再试');
@@ -2278,7 +2280,8 @@
         }
         /* 2.0.75：每次登录都从折叠态开始，清掉上一人/上次手动展开的记忆 */
         try { localStorage.removeItem(SU_FOLD_KEY); } catch (e) {}
-        if (j.must_change) location.href = sUrl('setpwd=1');
+        /* 2026-12-03：强制改密也先进主界面，由启动流程弹自带改密面板 */
+        if (j.must_change) location.reload();
         /* 2.1.8：用初始密码登录且未被强制改密时，带标记进去弹「建议改密码」。 */
         else if (j.suggest_pwd) location.href = sUrl('suggestpwd=1');
         else location.reload();
@@ -2418,10 +2421,9 @@
         showLogin(j._status === 401 ? '' : (j.msg || ''));
         return;
       }
-      if (j.must_change || /[?&]setpwd=1/.test(location.search)) {
-        showChangePwd(true);
-        return;
-      }
+      /* 2026-12-03：强制改密不再走单独的 setpwd 全屏页，
+         进主界面后直接弹学生端自带的「修改密码」面板（openPwdSheet）。 */
+      S.forcePwdChange = !!(j.must_change || /[?&]setpwd=1/.test(location.search));
       S.me = j.student;
       S.me.id = j.student.student_id;   // 统一字段：recordOf 等处用 me.id 比对
       setupIdleLogout();                 // 2.1.7：登录后启动 30 分钟空闲自动退出
@@ -2447,7 +2449,18 @@
         render();
         watch();
         loadNow();     // 服务端当前节次：签到卡节数以服务端为准
-        suggestChangePwd();   // 2.1.8：初始密码登录 → 弹「建议改密码」（可关闭）
+        /* 2026-12-03：老师设了「首次登录改密」→ 用学生端自带改密面板，
+           不再是单独的全屏 setpwd 页；面板里的关闭键先藏起来，改完才放行走。 */
+        if (S.forcePwdChange) {
+          setTimeout(function () {
+            openPwdSheet();
+            var x = $('#shClose'); if (x) x.hidden = true;
+            var mask = $('#mask');
+            if (mask) mask.onclick = null;
+          }, 300);
+        } else {
+          suggestChangePwd();   // 2.1.8：初始密码登录 → 弹「建议改密码」（可关闭）
+        }
       });
     }).catch(function (e) {
       if (window.console && console.error) console.error('启动失败', e);

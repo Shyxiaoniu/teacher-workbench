@@ -6729,6 +6729,22 @@ class Handler(LEG.Handler):
             who = {"学号": str(r.get("student_no") or ""),
                    "姓名": str(r.get("name") or ""),
                    "班级": self._class_name(r.get("class_id"))}
+            # 2026-12-03：不同班级 / 不同学生作品重名会让大屏作品墙、资料归档
+            # 认不出是谁的。提交前查本任务已有提交，重名就让学生改名再交。
+            try:
+                _t = pixel_task(course, create=False)
+                if _t:
+                    for _s in (ACT.submissions(_t["task_id"]) or []):
+                        _same = (str(_s.get("作品") or "").strip() == title)
+                        _other = (str(_s.get("学号") or "") != who["学号"]
+                                  or str(_s.get("姓名") or "") != who["姓名"])
+                        if _same and _other:
+                            return self._json({
+                                "ok": False, "code": "dup_title",
+                                "msg": "作品名「%s」已经有其他同学用过了，请换个名字再提交。" % title,
+                                "title": title}, 409)
+            except Exception:
+                pass
             # 提交次数闸门（2.0.53）：和像素画同一套。一人交十几版，大屏作品墙
             # 和归档目录全被同一个人占满，课堂浏览翻不动。0 = 不限。
             limit = _max_submit_of(d)

@@ -759,7 +759,31 @@
         body: JSON.stringify({ w: S.w, h: S.h, px: pxString(), pal: S.pal,
                                title: S.title, png: png, grid: S.grid ? 1 : 0 })
       }).then(function (j) {
-        if (!j.ok) throw new Error(j.msg || '提交失败');
+        if (!j.ok) {
+          /* 2026-12-03：作品重名 → 工作台统一弹窗，点「重新命名」直接跳到作品名输入框 */
+          if (j.code === 'dup_title') {
+            busy('');
+            var goRename = function () {
+              var inp = document.getElementById('inpTitle');
+              if (!inp) return;
+              inp.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              setTimeout(function () {
+                try { inp.focus(); inp.select(); } catch (e) { inp.focus(); }
+              }, 260);
+            };
+            if (window.WBUI && WBUI.confirm) {
+              WBUI.confirm({
+                title: '作品名重复',
+                message: j.msg + '\n\n点「重新命名」直接到作品名输入框，改好后点提交作品即可。',
+                confirmText: '重新命名', cancelText: '知道了', tone: 'warn'
+              }).then(function (yes) { if (yes) goRename(); });
+            } else {
+              if (confirm(j.msg + '\n点确定去重新命名')) goRename();
+            }
+            return;
+          }
+          throw new Error(j.msg || '提交失败');
+        }
         S.last = { at: j.at, url: j.url };
         S.dirty = false;
         // 服务端回过 used 就按它算；没回就本地 +1（限额只在本地拦，别让计数跑偏）
