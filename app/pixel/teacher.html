@@ -319,15 +319,27 @@
 
   /* 删除作品：服务端同时删活动提交和资料里的归档文件 */
   function delWork(sub) {
-    if (!confirm('确定删除这幅作品？资料里的归档文件也会一起删除，不能恢复。')) return;
-    api('/api/v2/pixel/work/delete', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sub: sub })
-    }).then(function (j) {
-      toast(j.ok ? ('已删除作品，归档文件同步删除 ' + (j.removed || 0) + ' 个')
-                 : (j.msg || '删除失败'), j.ok ? 'ok' : 'err');
-      if (j.ok) load();
-    }).catch(function () { toast('删除失败：网络不通', 'err'); });
+    /* 2026-12-03：用工作台统一弹窗（不用浏览器原生 confirm），保持 UI 一致 */
+    var ask = function (ok) {
+      if (!ok) return;
+      api('/api/v2/pixel/work/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sub: sub })
+      }).then(function (j) {
+        toast(j.ok ? ('已删除作品，归档文件同步删除 ' + (j.removed || 0) + ' 个')
+                   : (j.msg || '删除失败'), j.ok ? 'ok' : 'err');
+        if (j.ok) load();
+      }).catch(function () { toast('删除失败：网络不通', 'err'); });
+    };
+    if (window.WBUI && WBUI.confirm) {
+      WBUI.confirm({
+        title: '删除作品',
+        message: '确定删除这幅作品？资料里的归档文件也会一起删除，不能恢复。',
+        confirmText: '删除', cancelText: '取消', danger: true
+      }).then(ask);
+    } else {
+      ask(confirm('确定删除这幅作品？资料里的归档文件也会一起删除，不能恢复。'));
+    }
   }
   window.delWork = delWork;
 
