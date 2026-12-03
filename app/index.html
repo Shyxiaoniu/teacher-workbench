@@ -43228,7 +43228,11 @@ function cwPaintFiles(files) {
         + cwFilesBox(byAct[actName]);
     });
   }
-  if (!own.length && !arc.length) h = '<div class="cw-empty">这个课程下没有可显示的文件。</div>';
+  /* 2026-12-03：目录里只有子文件夹（如像素画的「班级/学号-姓名」归档目录）时，
+     上面已经画了路径条 + 文件夹卡片/列表行，不能再被这句空态覆盖掉 */
+  if (!own.length && !arc.length && !dirsHere.length) {
+    h = '<div class="cw-empty">这个课程下没有可显示的文件。</div>';
+  }
   area.innerHTML = h;
   cwHlApply();
   cwToolbarSync();
