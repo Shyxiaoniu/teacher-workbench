@@ -40,7 +40,10 @@ if not os.path.isfile(rt_py):
 
 # 2) 预检
 for rel in ["启动工作台.bat", "启动工作台.command", "启动工作台.sh",
-            "runtime/win-x64/python/python.exe", "app/server.py", "app/launch.py"]:
+            "runtime/win-x64/python/python.exe",
+            "runtime/mac-arm64/python/bin/python3",
+            "runtime/linux-x64/bin/python3",
+            "app/server.py", "app/launch.py"]:
     p = os.path.join(ROOT, rel.replace("/", os.sep))
     if not os.path.isfile(p):
         sys.exit("打包预检失败：缺少 " + rel)
@@ -65,7 +68,9 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
 with zipfile.ZipFile(out) as z:
     names = z.namelist()
     must = [top + "/启动工作台.bat", top + "/启动工作台.command",
-            top + "/启动工作台.sh", top + "/runtime/win-x64/python/python.exe"]
+            top + "/启动工作台.sh", top + "/runtime/win-x64/python/python.exe",
+            top + "/runtime/mac-arm64/python/bin/python3",
+            top + "/runtime/linux-x64/bin/python3"]
     for m in must:
         if m not in names:
             sys.exit("出包校验失败：缺 " + m)

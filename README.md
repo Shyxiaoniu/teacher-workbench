@@ -12,7 +12,7 @@
 
 ## 下载离线安装包（解压即用，无需装环境）
 
-**2.1.40 最新版**（内置 Python 3.13 运行时 + 全套程序，约 22 MB）：
+**2.1.40 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
 
 > **https://gitee.com/shyxiaoniu/teacher-workbench/releases**
 
@@ -463,8 +463,9 @@ Ubuntu Server / 离线 Docker 的完整步骤。
    macOS 双击 `启动工作台.command`，Linux 执行 `bash 启动工作台.sh`；
 2. 浏览器打开 `http://127.0.0.1:20020/`；学生访问 `http://<这台电脑的局域网 IP>:20020/s/`。
 
-**不需要安装 Python**：包内 `runtime/win-x64/python/` 已带 Python 3.13.7 运行时，
-启动器会优先使用它。只有「克隆源码、不用发行包」这种方式，才需要本机装 Python 3.9+
+**不需要安装 Python**：包内 `runtime/` 已带三平台独立运行时（win-x64 / mac-arm64 / linux-x64），
+启动器会按当前系统自动选用；即使目标机器完全没装 Python、断网也能启动。
+只有「克隆源码、不用发行包」这种方式，才需要本机装 Python 3.9+
 并加入 PATH。
 
 常用启动参数：`--port 20021`（换端口）、`--no-browser`、`--reset-password`（忘记教师密码）、`--no-dialog`。
