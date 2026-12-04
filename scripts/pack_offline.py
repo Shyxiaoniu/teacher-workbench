@@ -51,7 +51,7 @@ for rel in ["启动工作台.command", "启动工作台.sh"]:
 
 # 3) 打包
 skip = {".git", ".playwright-cli", "__pycache__", ".pytest_cache",
-        "node_modules", ".workbuddy", "dist", "scripts"}
+        "node_modules", ".workbuddy", "dist", "scripts", "docs"}  # docs=开发截图，用户不需要
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for root, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d not in skip]
