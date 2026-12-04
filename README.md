@@ -12,12 +12,13 @@
 
 ## 下载离线安装包（解压即用，无需装环境）
 
-**2.1.40 最新版**（内置 Python 3.13 运行时 + 全套程序，约 25 MB）：
+**2.1.40 最新版**（内置 Python 3.13 运行时 + 全套程序，约 22 MB）：
 
-> **https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.40/班级工作台2.1.40-261203.zip**
+> **https://gitee.com/shyxiaoniu/teacher-workbench/releases**
 
-浏览器直接打开即下载，**不用登录 Gitee**、国内满速。下载后解压，双击里面的
-`启动工作台.bat`（Windows）/ `启动教师端.command`（macOS / Linux）即可。
+浏览器打开后下载**最新版本**的离线包（页面里 `班级工作台2.1.xx-xxxxxx.zip` 那个），
+**不用登录 Gitee**、国内满速。链接固定不变，以后每次发版都从这个页面下最新版。
+下载后解压，双击根目录的 `启动工作台.bat`（Windows）/ `启动工作台.command`（macOS）/ `启动工作台.sh`（Linux）即可。
 
 - 备用下载（需登录 Gitee）：仓库 `dist/` 目录，或 GitHub 镜像
   `https://github.com/Shyxiaoniu/teacher-w动拉新包。
@@ -909,7 +910,8 @@ Gitee / GitHub —— 这是故意的：老师指定了内网源，就不该偷�
   （manifest 含版本 / 日期 / zip 文件名 / sha256 / notes）；设置页不再提供源地址入口，
   避免填错地址导致更新失败；启动发现新版本会在左下小窗与头像角标提醒；
 - `version.json` 的 `zip` 当前写**完整 Gitee Release 直链**
-  （`https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.40/<包名>.zip`），
+  （形如 `https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/<版本号>/<包名>.zip`，
+  版本号随发版自动更新；总入口固定为 `https://gitee.com/shyxiaoniu/teacher-workbench/releases`），
   国内下载满速；仓库 `dist/<包名>.zip` 仍保留，供内网镜像与备份使用。
   更新器同时兼容相对路径与纯文件名的 manifest（先试 `dist/`、再试仓库根）；全部 404 时明确提示
   「安装包与 manifest 不一致」而不是笼统的「检查更新源地址」；
