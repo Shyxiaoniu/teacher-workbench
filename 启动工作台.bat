@@ -1,19 +1,18 @@
 @echo off
-chcp 65001 >nul
-title 班级工作台 - 服务控制台
-rem 根目录启动器：真正程序在 app 文件夹，这里只做转发（2026-12-04）
+title Class Workbench - Server Console
+rem Root launcher: forwards to app\start.bat (ASCII-only, no encoding issues).
 cd /d "%~dp0app"
-if not exist "启动教师端.bat" (
-  echo [启动工作台] 没找到 app\启动教师端.bat，压缩包可能不完整，请重新下载。
+if not exist "start.bat" (
+  echo [Class Workbench] app\start.bat not found. Package incomplete, please re-download.
   echo.
   pause
   exit /b 1
 )
-call "启动教师端.bat" %*
+call "start.bat" %*
 set "WB_RC=%errorlevel%"
 if not "%WB_RC%"=="0" (
   echo.
-  echo [启动工作台] 服务退出（代码 %WB_RC%）。请把上面这段内容截图发给老师。
+  echo [Class Workbench] Server exited with code %WB_RC%. Screenshot this window to your teacher.
   echo.
   pause
 )

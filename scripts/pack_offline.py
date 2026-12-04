@@ -39,7 +39,7 @@ if not os.path.isfile(rt_py):
     print("已从基线包提取 runtime")
 
 # 2) 预检
-for rel in ["启动工作台.bat", "启动工作台.command", "启动工作台.sh",
+for rel in ["启动工作台.bat", "启动工作台.command", "启动工作台.sh", "app/start.bat",
             "runtime/win-x64/python/python.exe",
             "runtime/mac-arm64/python/bin/python3",
             "runtime/linux-x64/bin/python3",
@@ -67,7 +67,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
 # 4) 出包校验
 with zipfile.ZipFile(out) as z:
     names = z.namelist()
-    must = [top + "/启动工作台.bat", top + "/启动工作台.command",
+    must = [top + "/启动工作台.bat", top + "/app/start.bat", top + "/启动工作台.command",
             top + "/启动工作台.sh", top + "/runtime/win-x64/python/python.exe",
             top + "/runtime/mac-arm64/python/bin/python3",
             top + "/runtime/linux-x64/bin/python3"]
