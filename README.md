@@ -5,14 +5,14 @@
 > 给班主任和任课老师用的一套**班级工作台**：教师端与学生端共用一个网页入口，
 > 数据全部存在自己的服务器上，不依赖任何第三方云服务。
 
-当前版本：**2.1.40**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
+当前版本：**2.1.41**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
 
 > 各版本的更新历史（2.1 / 2.0.75 ~ 2.0.13）已移到 **[CHANGELOG.md](CHANGELOG.md)**，
 > 本文件只保留当前使用说明。
 
 ## 下载离线安装包（解压即用，无需装环境）
 
-**2.1.40 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
+**2.1.41 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
 
 > **https://gitee.com/shyxiaoniu/teacher-workbench/releases**
 
@@ -544,10 +544,10 @@ Ubuntu 20.04+ 自带 `python3`，标准库够用，**不需要 apt 装任何东�
 
 ```bash
 sudo mkdir -p /opt/workbench
-unzip -q 班级工作台2.1.40-261203.zip -d /tmp/wb
-sudo cp -a /tmp/wb/班级工作台2.1.40-261202/. /opt/workbench/
+unzip -q 班级工作台2.1.41-261205.zip -d /tmp/wb
+sudo cp -a /tmp/wb/班级工作台2.1.41-261205/. /opt/workbench/
 # 连 unzip 都没有？用自带的 python3 解：
-# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.40-261203.zip').extractall('/tmp/wb')"
+# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.41-261205.zip').extractall('/tmp/wb')"
 ```
 
 2. 先前台试跑一次（Ctrl+C 停）：
@@ -747,9 +747,9 @@ docker compose up -d --no-build
 
 | # | 文件 | 位置 |
 |---|---|---|
-| 1 | `app/server.py` | `VERSION = "2.1.40"` —— **唯一代码源** |
-| 2 | `.env.example` | `IMAGE_TAG=2.1.40` |
-| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.40}`（init 与 workbench **两处**） |
+| 1 | `app/server.py` | `VERSION = "2.1.41"` —— **唯一代码源** |
+| 2 | `.env.example` | `IMAGE_TAG=2.1.41` |
+| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.41}`（init 与 workbench **两处**） |
 | 4 | `README.md` | 文首「当前版本」 |
 | 5 | `version.json` | 随发版手工同步 |
 
@@ -762,24 +762,57 @@ docker compose up -d --no-build
 
 ### 发行包（离线包，唯一产物）
 
-打包前先在仓库根放好运行时（只需做一次，约 20 MB）：
+打包脚本 **`scripts/pack_offline.py`**（随仓库分发，唯一打包入口，2026-12-04 起）。
+版本取 `app/server.py::VERSION`、日期取 `version.json`，产物输出到系统 `/tmp/`，
+**不在仓库 `dist/` 里生成**——打完手动把 zip 拷进 `dist/` 再提交。
 
 ```bash
-# 下载官方嵌入式运行时，解压到 runtime/win-x64/python/
-# https://www.python.org/ftp/python/3.13.7/python-3.13.7-embed-amd64.zip
+# 必须在 Linux / macOS 上跑（Windows NTFS 没有 Unix 执行位，预检必失败）
+python3 scripts/pack_offline.py
+# 产物：/tmp/班级工作台<版本>-<yyMMdd>.zip  →  拷进 dist/ 提交
 ```
 
-然后执行打包：
+打包前先把三平台运行时放进仓库根 `runtime/`（被 `.gitignore` 忽略、不入库；
+从上一版发行包的 `runtime/` 目录提取即可，约 20 MB）：
 
-打包脚本 `tools/make_release.py` 未随仓库分发（开发者自留）；版本取 `VERSION`、日期取当天，产物输出到 `dist/`。
+| 平台 | 路径 |
+|---|---|
+| Windows | `runtime/win-x64/python/python.exe` |
+| macOS | `runtime/mac-arm64/python/bin/python3` |
+| Linux | `runtime/linux-x64/bin/python3` |
+
+脚本已固化校验：三平台 runtime、根目录三个启动器（`.bat` / `.command` / `.sh`）齐全、
+`.command` / `.sh` 有执行位、包内 `server.py` 的 `VERSION` 与 `version.json` 一致、
+**包内 `app/docker-entrypoint.sh` 存在且可执行**（见下方警示）、
+**包内没有 `app/data/` 和 `app/submission-system/data/` 真实数据**。缺任一项直接退出，不会出残包。
+> 打包走 `os.walk`、不看 `.gitignore`，所以数据目录必须靠脚本显式排除；
+> 开发机上 `app/data/` 可能有几百 MB 真实班级数据，漏排就会把敏感数据一起发出去。
 
 命名 **`班级工作台<版本>-<yyMMdd>.zip`** —— 下载页与在线更新按这个格式取包，不要改名。
-**只产出这一个离线包，不再产源码包**：包内 `runtime/win-x64/python/` 已带 Python 3.13.7，
-用户解压后双击即用、无需安装任何环境依赖。脚本自动跳过运行期数据（`app/data/`、课件库、
-附件、日志、`.git`、`__pycache__`），产物在 `dist/`。
-**这个 zip 必须提交进仓库并推送**（在线更新与离线下载都从 `dist/<包名>.zip` 取），
-不能当成普通构建产物忽略掉。包里：`启动工作台.bat` / `.command` + `app/` 全部程序 + `runtime/` 运行时 + docker 全套 +
-`docs/shots/` 截图 + README + LICENSE。解压即用的空白工作台，不含任何真实数据。
+**只产出这一个离线包**：包内 `runtime/` 已带三平台 Python，用户解压后双击即用、无需装任何环境。
+脚本自动跳过运行期数据（`app/data/`、课件库、附件、日志、`.git`、`__pycache__`、`docs`），
+包里：`启动工作台.bat` / `.command` / `.sh` + `app/` 全部程序 + `runtime/` + docker 全套 + README + LICENSE。
+解压即用的空白工作台，不含任何真实数据。
+**这个 zip 必须提交进仓库并推送**（在线更新与离线下载都从 Gitee Release 附件取，`dist/` 留档，
+GitHub 镜像也靠它），不能当成普通构建产物忽略掉。
+
+> ⚠️ **发版前必看：别让更新把容器入口脚本删了（2026-12-05 事故）**
+>
+> 应用内更新器 `app/updater.py::_install_zip` 换装时，会把代码根（Docker 里是 `/app`）
+> 下除 `data` 外全部搬进 `backup-vX-...`，但**只从安装包的 `app/` 子目录装回**。
+> `docker-entrypoint.sh` 是 Dockerfile 用 `COPY docker/entrypoint.sh /app/docker-entrypoint.sh`
+> 单独放进容器的，早期安装包里它只在顶层 `docker/` 目录、不在 `app/` —— 结果一更新就永久丢失，
+> 容器下次启动找不到 ENTRYPOINT，整个服务起不来（`vendor/qrcode.min.js` 同理被删）。
+>
+> 两处防护，**发版时都要保持**：
+> 1. `scripts/pack_offline.py` 把 `docker/entrypoint.sh` 以 755 权限额外写进包内
+>    `app/docker-entrypoint.sh`，并在出包校验里断言它存在且可执行；
+> 2. `app/updater.py::_install_zip` 装完新代码后，从备份里把 `docker-entrypoint.sh` /
+>    `vendor/qrcode.min.js` 拷回（包里已带同名则跳过），并兜底补 755 执行位。
+>
+> 排查命令：`docker diff <容器名> | grep '^D '`，看到 `D /app/docker-entrypoint.sh` 就是被删了，
+> 从同一镜像的临时容器拷回即可（不用重建容器、不碰 `app_data`）。**更稳的做法是重新构建镜像再重建容器。**
+> 换新版部署前务必确认这两处防护仍在，否则更新完一重启还是这个错。
 
 > **下载优先走 Gitee「发行版」附件**（见文首下载区）：Gitee 对公开仓库 raw 文件
 > 超过 10 MB 强制登录，匿名只能拿到 55 字节的提示文本；Releases 附件则匿名可下、
@@ -838,7 +871,7 @@ docker compose up -d --no-build
 mirror/                                  ← 任意 http 服务能访问到的目录
 ├── version.json                          ← 从仓库根目录同步
 └── dist/
-    └── 班级工作台2.1.40-261203.zip        ← version.json 里 zip 指向的那个包
+    └── 班级工作台2.1.41-261205.zip        ← version.json 里 zip 指向的那个包
 ```
 
 > 仓库里的 `version.json` 的 `zip` 是**完整 Gitee Release 直链**，在线更新直接下载它。

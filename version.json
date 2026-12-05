@@ -1,12 +1,9 @@
 {
-  "version": "2.1.40",
-  "date": "2026-12-03",
+  "version": "2.1.41",
+  "date": "2026-12-05",
   "notes": [
-    "修复像素画教师端作品删除(接口GET/POST错位),确认弹窗改用工作台统一样式",
-    "像素作品重名提示,点「重新命名」直达作品名输入框",
-    "强制改密改用学生端自带改密面板,不再单独跳全屏页面",
-    "修复资料页只有子文件夹时显示「没有文件」的问题"
+    "修复应用内更新会删掉容器入口脚本导致更新后重启起不来:换装后从备份恢复 docker-entrypoint.sh 并兜底补执行位,离线包也把它写进 app/ 加校验"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.40/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.40-261203.zip",
-  "sha256": "5b9bd38140a346ce2163a6b8e897f45eacfce2b691dfc109ddd64b09ad950f89"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.41/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.41-261205.zip",
+  "sha256": "8d1e9334e1d5f951e1383d18943bf34930672a00f5c2eeecc074e3b1dafabfa8"
 }

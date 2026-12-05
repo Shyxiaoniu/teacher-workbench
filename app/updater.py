@@ -794,6 +794,27 @@ class Updater:
                     continue
                 shutil.move(os.path.join(stage_app, name),
                             os.path.join(self.code_root, name))
+            # 恢复"镜像构建时单独 COPY、不在 app/ 源码目录里"的运行时必需文件。
+            # 换装会把 code_root（Docker 里是 /app）下除 data 外全部搬进备份，
+            # 但只从安装包的 app/ 子目录装回；docker-entrypoint.sh 由 Dockerfile
+            # 单独 COPY 成 /app/docker-entrypoint.sh，安装包里它在顶层 docker/，
+            # 不在 app/ → 换装后永久丢失，容器下次启动找不到 ENTRYPOINT（2026-12-05）。
+            # 这些文件在旧代码备份里还在，逐项拷回即可；包里若已带同名文件则跳过。
+            for rel in ("docker-entrypoint.sh", "vendor/qrcode.min.js"):
+                dst = os.path.join(self.code_root, *rel.split("/"))
+                if os.path.exists(dst):
+                    continue
+                src = os.path.join(bdir, *rel.split("/"))
+                if os.path.isfile(src):
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    # 显式补执行位：Linux 上 copy2 会带 755，但跨平台/异常文件系统
+                    # 可能丢位；入口脚本没执行位容器照样起不来，这里兜底。
+                    try:
+                        if not os.stat(dst).st_mode & 0o111:
+                            os.chmod(dst, os.stat(dst).st_mode | 0o755)
+                    except Exception:
+                        pass
         except Exception as e:
             # ---- 失败自动回滚 ----
             self._set_prog("install", 0, "安装失败，正在回滚…")
