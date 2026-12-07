@@ -1,9 +1,10 @@
 {
-  "version": "2.1.41",
-  "date": "2026-12-05",
+  "version": "2.1.42",
+  "date": "2026-12-07",
   "notes": [
-    "修复应用内更新会删掉容器入口脚本导致更新后重启起不来:换装后从备份恢复 docker-entrypoint.sh 并兜底补执行位,离线包也把它写进 app/ 加校验"
+    "修复 50 台设备同时访问就卡顿/连接被重置：监听队列从默认 5 提升到 512；JSON/HTML 大响应按需 gzip",
+    "保留 2.1.41 的应用内更新入口脚本保护，避免更新后服务起不来"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.41/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.41-261205.zip",
-  "sha256": "8d1e9334e1d5f951e1383d18943bf34930672a00f5c2eeecc074e3b1dafabfa8"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.42/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.42-261207.zip",
+  "sha256": "7fc5bdd4b19a0c37d7b36677573bc3e8f56b01f90347daaf99744d864184cd0a"
 }

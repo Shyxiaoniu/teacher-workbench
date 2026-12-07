@@ -5,14 +5,14 @@
 > 给班主任和任课老师用的一套**班级工作台**：教师端与学生端共用一个网页入口，
 > 数据全部存在自己的服务器上，不依赖任何第三方云服务。
 
-当前版本：**2.1.41**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
+当前版本：**2.1.42**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
 
 > 各版本的更新历史（2.1 / 2.0.75 ~ 2.0.13）已移到 **[CHANGELOG.md](CHANGELOG.md)**，
 > 本文件只保留当前使用说明。
 
 ## 下载离线安装包（解压即用，无需装环境）
 
-**2.1.41 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
+**2.1.42 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
 
 > **https://gitee.com/shyxiaoniu/teacher-workbench/releases**
 
@@ -544,10 +544,10 @@ Ubuntu 20.04+ 自带 `python3`，标准库够用，**不需要 apt 装任何东�
 
 ```bash
 sudo mkdir -p /opt/workbench
-unzip -q 班级工作台2.1.41-261205.zip -d /tmp/wb
-sudo cp -a /tmp/wb/班级工作台2.1.41-261205/. /opt/workbench/
+unzip -q 班级工作台2.1.42-261207.zip -d /tmp/wb
+sudo cp -a /tmp/wb/班级工作台2.1.42-261207/. /opt/workbench/
 # 连 unzip 都没有？用自带的 python3 解：
-# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.41-261205.zip').extractall('/tmp/wb')"
+# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.42-261207.zip').extractall('/tmp/wb')"
 ```
 
 2. 先前台试跑一次（Ctrl+C 停）：
@@ -747,9 +747,9 @@ docker compose up -d --no-build
 
 | # | 文件 | 位置 |
 |---|---|---|
-| 1 | `app/server.py` | `VERSION = "2.1.41"` —— **唯一代码源** |
-| 2 | `.env.example` | `IMAGE_TAG=2.1.41` |
-| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.41}`（init 与 workbench **两处**） |
+| 1 | `app/server.py` | `VERSION = "2.1.42"` —— **唯一代码源** |
+| 2 | `.env.example` | `IMAGE_TAG=2.1.42` |
+| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.42}`（init 与 workbench **两处**） |
 | 4 | `README.md` | 文首「当前版本」 |
 | 5 | `version.json` | 随发版手工同步 |
 
@@ -871,7 +871,7 @@ GitHub 镜像也靠它），不能当成普通构建产物忽略掉。
 mirror/                                  ← 任意 http 服务能访问到的目录
 ├── version.json                          ← 从仓库根目录同步
 └── dist/
-    └── 班级工作台2.1.41-261205.zip        ← version.json 里 zip 指向的那个包
+    └── 班级工作台2.1.42-261207.zip        ← version.json 里 zip 指向的那个包
 ```
 
 > 仓库里的 `version.json` 的 `zip` 是**完整 Gitee Release 直链**，在线更新直接下载它。

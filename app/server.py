@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import json
+import gzip
 import base64
 import time
 import shutil
@@ -948,7 +949,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.41"
+VERSION = "2.1.42"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1588,13 +1589,29 @@ class Handler(LEG.Handler):
                 pass
         BaseHTTPRequestHandler.end_headers(self)
 
+    def _gzip_body(self, body):
+        """大响应按需 gzip：5.8MB 的同步快照压到几百 KB，50 人同时拉才不堵在 TLS。
+
+        只对声明接受 gzip 的客户端生效；压缩失败一律回明文，绝不影响功能。
+        """
+        try:
+            if len(body) >= 1024 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+                return gzip.compress(body, 3), True
+        except Exception:
+            pass
+        return body, False
+
     def _json(self, obj, code=200, cookie=None):
         self._sec_sent = False
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        body, gz = self._gzip_body(body)
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
@@ -1663,10 +1680,14 @@ class Handler(LEG.Handler):
         except Exception:
             pass
         body = html.encode("utf-8")
+        body, gz = self._gzip_body(body)
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         if csp:
             # 服务端渲染的登录 / 二维码 / 找回密码页只用同源资源与内联脚本，
             # 可以直接上严格一点的 CSP（教师端 3 万行单文件不适用，见 README）
@@ -8985,8 +9006,14 @@ def main():
     except Exception as e:
         print("[workbench] 快照失败（不影响启动）：%s" % e)
 
+    # 默认 request_queue_size=5：50 台设备同时建 HTTPS 连接时，listen 队列
+    # 直接溢出，客户端收到 Connection reset（现场 50 并发实测 38/50 失败）。
+    # 必须在 bind/listen 之前改类属性，事后改实例已经来不及。
+    class WorkbenchHTTPServer(ThreadingHTTPServer):
+        request_queue_size = 512
+
     try:
-        httpd = ThreadingHTTPServer((args.bind, port), Handler)
+        httpd = WorkbenchHTTPServer((args.bind, port), Handler)
     except OSError as e:
         print("[workbench] 端口 %d 绑定失败：%s" % (port, e))
         print("            可以手动指定端口：python server.py --port 20200")
