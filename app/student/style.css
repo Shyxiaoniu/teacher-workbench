@@ -1051,3 +1051,8 @@ html[data-mode="dark"] .smap-foot .sk i.pos{
 html[data-mode="dark"] .smap-cell.me .smap-seq{ background:rgba(0,0,0,.22);color:inherit }
 /* 小组条底色是品牌色，夜间品牌色被提亮，白字贴上去几乎看不见 */
 html[data-mode="dark"] .smap-g{ color:#2A1B14 }
+
+/* 页脚仓库图标（Gitee / GitHub） */
+.repo-ic{display:inline-flex;align-items:center;vertical-align:middle;margin-right:7px;color:var(--text-secondary,#849690);text-decoration:none;opacity:.85}
+.repo-ic:hover{opacity:1;transform:scale(1.12)}
+.repo-ic svg{display:block}

@@ -27,6 +27,7 @@ import html
 import shutil
 import zipfile
 import threading
+import time
 import datetime
 import urllib.parse
 import urllib.request
@@ -179,6 +180,27 @@ def safe_course(name):
     return s[:60] or "未分课程"
 
 
+def course_dir_of(course):
+    """课程路径 → 资料目录（支持「课程/子文件夹」这种嵌套收集目录）。
+
+    2026-12-15：大屏收集目录允许选嵌套子文件夹，act_task.course 存的是
+    完整路径。原来归档走 safe_course() 会把 '/' 换成 '-'，结果班级文件夹
+    建在收集文件夹旁边而不是里面；读取端也查错目录，把提交全过滤掉。
+    这里按层级逐段清洗并交给 abs_of 做根目录越界校验。
+    """
+    rel = str(course or "").replace("\\", "/").strip("/")
+    parts = []
+    for seg in rel.split("/"):
+        if seg == "..":
+            return None
+        s = safe_name(seg)
+        if s and s != ".":
+            parts.append(s)
+    if not parts:
+        return None
+    return abs_of("/".join(parts))
+
+
 def abs_of(rel, must_exist=False):
     """相对路径 → 绝对路径，并保证仍在根目录内；非法返回 None"""
     base = root_dir()
@@ -223,8 +245,10 @@ EXT_PDF = ("pdf",)
 EXT_OFFICE = ("docx", "xlsx", "pptx", "wps", "et", "dps")
 EXT_LEGACY = ("doc", "xls", "ppt", "rtf", "odt", "ods", "odp")
 EXT_ARCHIVE = ("zip", "tar", "gz", "tgz", "rar", "7z")
+# 2026-12-16：html/htm 是网页，单独归类，不再显示成「文本」
+EXT_WEB = ("html", "htm")
 EXT_TEXT = ("txt", "md", "markdown", "csv", "tsv", "json", "json5", "xml",
-            "html", "htm", "log", "srt", "vtt", "ini", "toml", "env",
+            "log", "srt", "vtt", "ini", "toml", "env",
             "yaml", "yml", "py", "ipynb", "js", "mjs", "cjs", "ts", "tsx",
             "jsx", "vue", "css", "scss", "less", "styl", "java", "c", "h",
             "cpp", "hpp", "cs", "go", "rs", "rb", "php", "sh", "bat", "ps1",
@@ -251,6 +275,8 @@ def kind_of(name):
         return "legacy"
     if e in EXT_ARCHIVE:
         return "archive"
+    if e in EXT_WEB:
+        return "web"
     if e in EXT_TEXT:
         return "text"
     return "other"
@@ -265,10 +291,37 @@ def human_size(n):
     return "%.1f GB" % n
 
 
+# 2026-12-23：15186 个文件的目录扫描每次要 2 秒，短时缓存 + 写操作主动失效。
+# 目录即数据：老师用资源管理器手动拷文件最多等 6 秒（点「刷新」可立即重扫）。
+_CW_LIST_CACHE = {}
+_CW_CACHE_LOCK = threading.RLock()
+_CW_CACHE_TTL = 300.0
+
+
+def cw_cache_clear():
+    try:
+        with _CW_CACHE_LOCK:
+            _CW_LIST_CACHE.clear()
+    except Exception:
+        pass
+
+
+def _cw_cached(key, fn):
+    now = time.monotonic()
+    with _CW_CACHE_LOCK:
+        hit = _CW_LIST_CACHE.get(key)
+        if hit and now - hit[0] < _CW_CACHE_TTL:
+            return hit[1]
+    val = fn()
+    with _CW_CACHE_LOCK:
+        _CW_LIST_CACHE[key] = (now, val)
+    return val
+
+
 # ---------------------------------------------------------------------------
 # 目录扫描
 # ---------------------------------------------------------------------------
-def list_courses():
+def _list_courses_uncached():
     """一级文件夹 = 课程；根目录下的散文件归到「未分课程」"""
     base = root_dir()
     ok, _ = ensure_root(base)
@@ -309,7 +362,11 @@ def list_courses():
     return out, None
 
 
-def list_files(course):
+def list_courses():
+    return _cw_cached(("courses", root_dir()), _list_courses_uncached)
+
+
+def _list_files_uncached(course):
     """某课程下的文件（含子目录，_活动作品 单独标记）"""
     base = root_dir()
     if course == "未分课程":
@@ -323,6 +380,7 @@ def list_files(course):
     if not folder or not os.path.isdir(folder):
         return []
     out = []
+    base = root_dir()   # 2026-12-23：只算一次；原来每个文件调 rel_of() 会重读 courseware.json
     for dirpath, dirnames, filenames in os.walk(folder):
         dirnames[:] = [d for d in dirnames if not d.startswith(".")]
         if only_top and os.path.normpath(dirpath) != os.path.normpath(walk_root):
@@ -343,7 +401,10 @@ def list_files(course):
                 size, mtime = st.st_size, st.st_mtime
             except Exception:
                 size, mtime = 0, 0
-            rel = rel_of(full)
+            try:
+                rel = os.path.relpath(full, base).replace(os.sep, "/")
+            except Exception:
+                rel = rel_of(full)
             top = rel_dir.split("/")[0]
             archived = top in ("_活动作品", "_活动数据")     # 活动归档：作品文件 + 提交数据表
             act_name = ""
@@ -366,6 +427,10 @@ def list_files(course):
             })
     out.sort(key=lambda x: (x["archived"], x["rel_dir"], x["name"].lower()))
     return out
+
+
+def list_files(course):
+    return _cw_cached(("files", root_dir(), course), lambda: _list_files_uncached(course))
 
 
 def all_files():
@@ -889,7 +954,7 @@ def save_upload(course, files, sub=""):
             "msg": ("已上传 %d 个文件" % len(saved)) if saved else "没有文件被保存"}
 
 
-def save_stream(course, name, stream, length, sub=""):
+def save_stream(course, name, stream, length, sub="", overwrite=False):
     """流式直传落盘（2026-11-04）：请求体就是文件原始字节，边收边写。
 
     走 base64 JSON 的 save_upload 要在浏览器里把整个文件读成字符串再翻倍
@@ -913,7 +978,7 @@ def save_stream(course, name, stream, length, sub=""):
         return {"ok": False, "msg": "没有收到文件内容"}
     if length > MAX_UPLOAD:
         return {"ok": False, "msg": "超过 %s 上限" % human_size(MAX_UPLOAD)}
-    target = unique_path(folder, nm)
+    target = os.path.join(folder, nm) if overwrite else unique_path(folder, nm)
     n = 0
     try:
         import enc_ctx as _ENC
@@ -1256,7 +1321,7 @@ def _archive_items_locked(course, activity, base, items, cls=""):
       · 同名文件已存在  → 大小一致视为已归档（跳过）；内容不同则存成「名字 (2).xlsx」
       · 目录建不出来    → 返回明确中文原因，前端弹出来，不静默失败
     """
-    course_dir = abs_of(safe_course(course))
+    course_dir = course_dir_of(course)
     if not course_dir:
         return {"ok": False, "msg": "课程名不合法"}
     base = str(base or "").rstrip("/")
@@ -1579,7 +1644,7 @@ def remote_preview_html(base, url, dark=False):
 
 def save_text(course, subdir, name, text):
     """把一段文本写成文件（活动提交数据 CSV / JSON 归档用），同名直接覆盖为最新。"""
-    course_dir = abs_of(safe_course(course))
+    course_dir = course_dir_of(course)
     if not course_dir:
         return {"ok": False, "msg": "课程名不合法"}
     folder = os.path.join(course_dir, safe_name(subdir or "_活动数据"))
@@ -1905,7 +1970,7 @@ def safe_sub(course, sub):
     return "/".join(parts)
 
 
-def list_dirs(course):
+def _list_dirs_uncached(course):
     """课程下所有子目录的相对路径（2026-11-29：左侧树不限层级）。"""
     base = abs_of(safe_course(course))
     if not base or not os.path.isdir(base):
@@ -1917,6 +1982,10 @@ def list_dirs(course):
             rel = os.path.relpath(os.path.join(root, d), base).replace(os.sep, "/")
             out.append(rel)
     return sorted(out, key=lambda x: (x.count("/"), x.lower()))
+
+
+def list_dirs(course):
+    return _cw_cached(("dirs", root_dir(), course), lambda: _list_dirs_uncached(course))
 
 
 def new_folder(course, name, sub=""):

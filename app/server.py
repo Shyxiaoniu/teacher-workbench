@@ -23,9 +23,11 @@ import shutil
 import zipfile
 import secrets
 import threading
+import socket
 import urllib.parse
 import urllib.request
 import urllib.error
+import copy
 import importlib.util
 import html as _html
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -51,12 +53,16 @@ import pages as P                      # noqa: E402
 import projection as PJ                # noqa: E402
 import ports as PORTX                  # noqa: E402
 from store import Store, TABLES, ImportRefused   # noqa: E402
-from activity import ActivityStore, parse_multipart   # noqa: E402  课堂活动（自研）
+from activity import ActivityStore, parse_multipart, parse_multipart_stream   # noqa: E402  课堂活动（自研）
 from typing_store import TypingStore   # noqa: E402
 import studio_data as STUDIO           # noqa: E402  学生设计作品（宠物/蛋/主题）
 from quiz_store import QuizStore       # noqa: E402  测验/检测（试卷含答案，独立存储）
 from quiz_api import (QuizAPI, EPOCH, last_event, bump as quiz_bump,
-                      set_account_provider as _quiz_set_account)   # noqa: E402
+                      set_account_provider as _quiz_set_account,
+                      set_quiz_archive_provider as _quiz_set_archive,
+                      set_quiz_unarchive_provider as _quiz_set_unarchive,
+                      set_quiz_web_board_provider as _quiz_set_web_board,
+                      set_quiz_web_board_delete_provider as _quiz_set_web_board_del)  # noqa: E402
 from design_store import DesignStore   # noqa: E402  H5 网页设计草稿（2.0.39）
 from pixel_store import PixelStore     # noqa: E402  像素画草稿（2.0.47）
 from updater import Updater            # noqa: E402  在线更新（检查/下载/安装/回滚）
@@ -122,6 +128,42 @@ class PackCancelled(Exception):
 PACK_JOBS = {}
 PACK_JOBS_LOCK = threading.Lock()
 PACK_JOB_TTL = 30 * 60
+# 已就绪的导出包登记到磁盘：服务重启后下载链接仍可用，避免「导出完成却下载不了」
+PACK_READY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "data", "export_ready.json")
+PACK_READY_TTL = 2 * 60 * 60
+
+
+def _pack_ready_load():
+    try:
+        with open(PACK_READY_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _pack_ready_save(jid):
+    # 调用方已持有 PACK_JOBS_LOCK（不可重入锁，切勿在此再加锁）
+    j = PACK_JOBS.get(jid)
+    if not j or j.get("phase") != "ready":
+        return
+    d = _pack_ready_load()
+    now = time.time()
+    d = {k: v for k, v in d.items()
+         if now - float(v.get("created", 0)) < PACK_READY_TTL
+         and os.path.isfile(str(v.get("path") or ""))}
+    d[str(jid)] = {"owner": j.get("owner"), "account": j.get("account"),
+                   "kind": "export", "phase": "ready",
+                   "path": j.get("path"), "name": j.get("name"),
+                   "size": j.get("size"), "created": j.get("created", now)}
+    try:
+        tmp = PACK_READY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, PACK_READY_FILE)
+    except Exception:
+        pass
 
 
 def _pack_job_new(kind, sess, owner, **extra):
@@ -145,6 +187,8 @@ def _pack_job_set(jid, **fields):
         j = PACK_JOBS.get(jid)
         if j is not None:
             j.update(fields)
+            if fields.get("phase") == "ready":
+                _pack_ready_save(jid)
 
 
 def _pack_job_cancel(jid, owner):
@@ -191,17 +235,348 @@ def _pack_job_active(owner):
                 "filesTotal": j.get("filesTotal") or 0, "error": j.get("error") or ""}
 
 
-def _pack_job_get(jid, owner):
+def _pack_job_get(jid, owner, account=None):
     with PACK_JOBS_LOCK:
         j = PACK_JOBS.get(str(jid or ""))
         if not j or j.get("owner") != owner:
-            return None
-        return dict(j)
+            j = None
+        # 内存里没有（服务重启过）→ 从磁盘就绪登记表恢复；
+        # 服务重启会让会话失效、重新登录后 wb_sid 变化，所以同账号也认。
+        if j is None and owner:
+            rec = _pack_ready_load().get(str(jid or ""))
+            if (rec and time.time() - float(rec.get("created", 0)) < PACK_READY_TTL
+                    and os.path.isfile(str(rec.get("path") or ""))
+                    and (rec.get("owner") == owner
+                         or (account and rec.get("account") == account))):
+                j = dict(rec)
+        return dict(j) if j else None
 
 
 # 2.0.71 账号隔离：测验 SSE 事件按当前工作区账号分桶，
 # 避免 A 教师的提交实时推给 B 教师（事件里带班级 / 学号 / 窗口名）。
 _quiz_set_account(ACC.current_account)
+
+
+def _quiz_archive_files(course, cls_name, student_no, stu_name, files):
+    """测验文件（含网页题作品）按考生归档到「提交资料保存位置」。
+
+    落点：<course>/<班级>/<学号-姓名>/<题号>[/<多文件>]
+      · 源文件若在 files_dir 里是加密副本，这里解密写明文；
+      · 网页题素材已在提交前解好放进 it['_dec']，直接用它，避免二次解密失败。
+    返回 {ok, dir, saved:[rel...], msg}。失败不影响提交。
+    """
+    out = {"ok": False, "saved": []}
+    try:
+        course_dir = LEG.CW.course_dir_of(course)
+        if not course_dir:
+            out["msg"] = "保存位置不合法"; return out
+        cls_dir = os.path.join(course_dir, LEG.CW._safe_folder(cls_name, "未分班"))
+        stu_dir = os.path.join(cls_dir, LEG.CW._student_folder(student_no, stu_name, cls_dir))
+        os.makedirs(stu_dir, exist_ok=True)
+        import enc_ctx as _ENC
+        groups, order = {}, []
+        for it in (files or []):
+            lb = LEG.CW.safe_name(str(it.get("label") or "未标题目"))
+            if lb not in groups:
+                groups[lb] = []; order.append(lb)
+            groups[lb].append(it)
+        saved = []
+        for lb in order:
+            items = groups[lb]
+            # 2026-12-21：网页题作品直接放进默认的学生姓名文件夹，不再额外建
+            # 「第N题-网页设计」子目录。同名文件才加题号前缀，避免多道题互相覆盖。
+            if any(it.get("flat") for it in items):
+                # 2026-12-21 20:40：网页题重交时同名文件直接覆盖，绝不再加
+                # 「第N题-网页设计_」前缀另存。删除后重交若还留旧文件，加前缀会
+                # 让同一批素材出现两份（资料页重复文件）。学生重新提交本就是
+                # 用新版覆盖旧版，这里按原文件名覆盖写即可。
+                for i, it in enumerate(items):
+                    base = LEG.CW.safe_name(str(it.get("name") or "")) or ("文件%d" % (i + 1))
+                    rel = base
+                    dst = os.path.join(stu_dir, rel)
+                    try:
+                        if it.get("_dec") is not None:
+                            raw = it["_dec"]
+                        else:
+                            with open(it.get("src"), "rb") as f:
+                                raw = f.read()
+                            try:
+                                raw = _ENC.dec_file(raw)
+                            except Exception:
+                                pass
+                        with open(dst, "wb") as f:
+                            f.write(raw)
+                        saved.append(rel)
+                    except Exception:
+                        continue
+                continue
+            if len(items) == 1:
+                it = items[0]
+                base = LEG.CW.safe_name(str(it.get("name") or ""))
+                ext = os.path.splitext(base)[1].lower()
+                if not re.match(r"^\.[a-z0-9]{1,8}$", ext):
+                    ext = ".bin"
+                rel = lb + ext
+                dst = os.path.join(stu_dir, rel)
+                try:
+                    if it.get("_dec") is not None:
+                        raw = it["_dec"]
+                    else:
+                        with open(it.get("src"), "rb") as f:
+                            raw = f.read()
+                        try:
+                            raw = _ENC.dec_file(raw)
+                        except Exception:
+                            pass
+                    with open(dst, "wb") as f:
+                        f.write(raw)
+                    saved.append(rel)
+                except Exception:
+                    continue
+            else:
+                subdir = os.path.join(stu_dir, lb)
+                try:
+                    os.makedirs(subdir, exist_ok=True)
+                except Exception:
+                    continue
+                for i, it in enumerate(items):
+                    base = LEG.CW.safe_name(str(it.get("name") or "")) or ("文件%d" % (i + 1))
+                    dst = os.path.join(subdir, base)
+                    try:
+                        if it.get("_dec") is not None:
+                            raw = it["_dec"]
+                        else:
+                            with open(it.get("src"), "rb") as f:
+                                raw = f.read()
+                            try:
+                                raw = _ENC.dec_file(raw)
+                            except Exception:
+                                pass
+                        with open(dst, "wb") as f:
+                            f.write(raw)
+                        saved.append(lb + "/" + base)
+                    except Exception:
+                        continue
+        out["ok"] = True
+        out["dir"] = os.path.relpath(stu_dir, LEG.CW.abs_of("") or os.path.dirname(stu_dir))
+        out["saved"] = saved
+    except Exception as e:
+        out["msg"] = str(e)
+        try:
+            STORE.audit("system", "quiz-archive-fail", str(e))
+        except Exception:
+            pass
+    return out
+
+
+def _quiz_unarchive_files(rec):
+    """删除测验提交时同步删除归档副本（与 _quiz_archive_files 同一落点规则）。"""
+    out = {"ok": False, "removed": 0}
+    try:
+        pid = str(rec.get("publish_id") or "")
+        pub = next((p for p in (QUIZ.publishes() or [])
+                    if str(p.get("id")) == pid), None)
+        course = str((pub or {}).get("course") or "").strip()
+        if not course:
+            out["msg"] = "该测验未设置保存位置"
+            return out
+        course_dir = LEG.CW.course_dir_of(course)
+        if not course_dir or not os.path.isdir(course_dir):
+            out["msg"] = "保存目录不存在"
+            return out
+        cls_name = str(rec.get("class_name") or "未分班")
+        cls_dir = os.path.join(course_dir, LEG.CW._safe_folder(cls_name, "未分班"))
+        no, name = str(rec.get("student_no") or ""), str(rec.get("name") or "")
+        stu_dir = os.path.join(cls_dir, LEG.CW._student_folder(no, name, cls_dir))
+        if not os.path.isdir(stu_dir):
+            out["ok"] = True; out["msg"] = "没有归档副本"
+            return out
+        # 2026-12-22 00:20：LEG.CW 是 courseware 模块，只有 root_dir() / rel_of()，
+        # 没有 courseware_paths()（那是 WS 的函数）。此前这里每次都抛 AttributeError
+        # 被外层 except 吞掉，导致删除测验提交时资料页归档副本一个都没删。
+        root = LEG.CW.root_dir()
+        # 只删这条提交对应的归档文件，避免误伤同目录里该学生其它作业。
+        # 无法从提交记录定位文件名时（历史数据）才退回整目录清理。
+        wanted = set()
+        try:
+            for _ans in (rec.get("answers") or {}).values():
+                if not isinstance(_ans, dict):
+                    continue
+                for _f in (_ans.get("files") or []):
+                    if isinstance(_f, dict):
+                        _n = str(_f.get("name") or "").strip()
+                        if _n:
+                            wanted.add(os.path.basename(_n).lower())
+        except Exception:
+            pass
+        for _suf in ("-网页作品.png", "-网页源码.html"):
+            if (no or name):
+                wanted.add((str(no) + "-" + str(name) + _suf).lower())
+        removed = 0
+        for dirpath, _dirs, files in os.walk(stu_dir):
+            for fn in files:
+                low = fn.lower()
+                if wanted:
+                    bare = re.sub(r"^第\d+题-[^_]*_", "", low)
+                    if low not in wanted and bare not in wanted:
+                        continue
+                rel = LEG.CW.rel_of(os.path.join(dirpath, fn)) or os.path.relpath(os.path.join(dirpath, fn), root)
+                try:
+                    if LEG.CW.delete_file(rel).get("ok"):
+                        removed += 1
+                except Exception:
+                    pass
+        for dirpath, _dirs, files in os.walk(stu_dir, topdown=False):
+            try:
+                if not os.listdir(dirpath):
+                    os.rmdir(dirpath)
+            except Exception:
+                pass
+        out["ok"] = True; out["removed"] = removed
+    except Exception as e:
+        out["msg"] = str(e)
+    return out
+
+
+def _act_unarchive_submission(task, sub_id):
+    """删除活动/网页题提交时同步删除它在「资料」里的归档副本。
+
+    2026-12-21：学生删掉提交再重交时，归档目录里还留着上一版原文件名，
+    新归档为避免覆盖会自动加「第N题-网页设计_」前缀，同一批素材变成两份。
+    这里按提交里的学号/姓名/班级 + 原文件名，只删这条提交对应的归档副本，
+    不动同一学生文件夹里其它任务的作品。
+    """
+    out = {"ok": False, "removed": 0}
+    try:
+        rows = ACT.submissions(task) or []
+        rec = next((s for s in rows
+                    if str((s or {}).get("_submission_id") or "") == str(sub_id)), None)
+        if not rec:
+            out["msg"] = "没有这条提交"
+            return out
+        no = str(rec.get("学号") or rec.get("student_no") or rec.get("sid") or "").strip()
+        name = str(rec.get("姓名") or rec.get("name") or "").strip()
+        cls = str(rec.get("班级") or rec.get("cls") or "").strip()
+        course = str((ACT.get_task(task) or {}).get("course") or "").strip()
+        if not (no or name) or not course:
+            out["msg"] = "缺少归档定位信息"
+            return out
+        course_dir = LEG.CW.course_dir_of(course)
+        if not course_dir or not os.path.isdir(course_dir):
+            out["msg"] = "保存目录不存在"
+            return out
+        cls_dir = os.path.join(course_dir, LEG.CW._safe_folder(cls, "未分班"))
+        stu_dir = os.path.join(cls_dir, LEG.CW._student_folder(no, name, cls_dir))
+        if not os.path.isdir(stu_dir):
+            out["ok"] = True
+            return out
+        root = LEG.CW.root_dir()
+        wanted = set()
+        for u in (rec.get("attachment") or []):
+            wanted.add(os.path.basename(str(u)).lower())
+        for f in (rec.get("_files") or []):
+            for k in ("name", "orig"):
+                v = str((f or {}).get(k) or "").strip()
+                if v:
+                    wanted.add(v.lower())
+        if not wanted:
+            out["msg"] = "没有可定位的文件"
+            return out
+        removed = 0
+        for fn in os.listdir(stu_dir):
+            low = fn.lower()
+            base = re.sub(r"^\d+\s*-\s*[^-]+-\s*", "", fn)
+            base = re.sub(r"^第\d+题-[^_]*_", "", base)
+            if base.lower() in wanted or low in wanted:
+                rel = os.path.relpath(os.path.join(stu_dir, fn), root)
+                try:
+                    if LEG.CW.delete_file(rel).get("ok"):
+                        removed += 1
+                except Exception:
+                    pass
+        out["ok"] = True
+        out["removed"] = removed
+    except Exception as e:
+        out["msg"] = str(e)
+    return out
+
+
+def _quiz_web_board(pub, who, title, png_raw, html_bytes, sub_id):
+    """网页题提交后推一条带预览图到大屏作品墙（和像素画同一套 ACT + 自动归档）。
+
+    窗口名 / 归档课程都取自测验发布设置，老师只需在测验里配一次。
+    """
+    try:
+        course = str(pub.get("course") or "").strip()
+        win = str(pub.get("window") or "").strip() or ("测验：" + str(pub.get("title") or "网页题"))
+        if not course:
+            return None
+        t = design_task(course, create=True)
+        if not t:
+            return None
+        who_cn = {"学号": str(who.get("student_no") or ""),
+                  "姓名": str(who.get("name") or ""),
+                  "班级": str(who.get("class_name") or "")}
+        fields = {"按钮": win, "作品": str(title or "网页设计作品")[:60],
+                  "类型": "测验网页题", "__kind": "file"}
+        files = [{"name": "网页作品.png", "data": png_raw, "mime": "image/png"},
+                 {"name": "网页源码.html", "data": html_bytes,
+                  "mime": "text/html; charset=utf-8"}]
+        res = ACT.add_submission(t["task_id"], fields, files,
+                                 ip="", sid=who_cn["学号"], name=who_cn["姓名"],
+                                 cls=who_cn["班级"], kind="file")
+        try:
+            quiz_bump({"kind": "submit", "window": win, "from": "web-quiz",
+                       "task": t["task_id"], "student_no": who_cn["学号"]})
+            notify()
+        except Exception:
+            pass
+        return res
+    except Exception:
+        return None
+
+
+def _quiz_web_board_delete(rec, pub):
+    """删测验提交时同步清掉作品墙副本（类型=测验网页题，同窗口同姓名/学号）。"""
+    removed = 0
+    try:
+        course = str((pub or {}).get("course") or "").strip()
+        t = design_task(course, create=False) if course else None
+        if not t:
+            return 0
+        no = str(rec.get("student_no") or "").strip()
+        name = str(rec.get("name") or "").strip()
+        win = str((pub or {}).get("window") or "").strip()
+        for s in (ACT.submissions(t["task_id"]) or []):
+            if str(s.get("类型") or "") != "测验网页题":
+                continue
+            sno = str(s.get("学号") or "").strip()
+            snm = str(s.get("姓名") or "").strip()
+            if not ((no and sno == no) or (name and snm == name)):
+                continue
+            if win and str(s.get("按钮") or "").strip() != win:
+                continue
+            sid = s.get("_submission_id") or s.get("id")
+            if sid and ACT.delete_submission(int(sid)):
+                removed += 1
+    except Exception:
+        pass
+    return removed
+
+
+_quiz_set_archive(_quiz_archive_files)
+try:
+    _quiz_set_unarchive(_quiz_unarchive_files)
+except Exception:
+    pass
+try:
+    _quiz_set_web_board(_quiz_web_board)
+except Exception:
+    pass
+try:
+    _quiz_set_web_board_del(_quiz_web_board_delete)
+except Exception:
+    pass
 
 def _store_for(a):
     WS.ensure(a)
@@ -269,9 +644,150 @@ def _enc_unlock_reload(acc, fek):
 ENC.register_unlock_hook(_enc_unlock_reload)
 
 
+def _quiz_assigned_file_url(url, owner, pub, tid):
+    """把答卷里的文件 URL 归一到「协作老师专用」取图接口。
+
+    历史测试曾把改写后的 assigned-file URL 写回答卷，导致后来换任务时
+    URL 里残留旧 task 而 403。这里对两种形态都重建 query，只保留原始
+    文件定位参数（sub/q/n/s 等），并去掉 owner/pub/task/role。
+    """
+    s = str(url or "")
+    if not s.startswith("/api/v2/quiz/file") and \
+       not s.startswith("/api/v2/quiz/teacher/assigned-file"):
+        return s
+    q = s.split("?", 1)[1] if "?" in s else ""
+    keep = []
+    for part in q.split("&"):
+        if not part:
+            continue
+        k = part.split("=", 1)[0]
+        if k in ("owner", "pub", "task", "role"):
+            continue
+        keep.append(part)
+    return ("/api/v2/quiz/teacher/assigned-file?owner=" + urllib.parse.quote(str(owner))
+            + "&pub=" + urllib.parse.quote(str(pub))
+            + "&task=" + urllib.parse.quote(str(tid))
+            + ("&" + "&".join(keep) if keep else ""))
+
+
+def _quiz_rewrite_assigned_rows(rows, owner, pub, tid, show_student):
+    """跨账号答卷出网前：按需匿名 + 把文件 URL 改到协作老师专用接口。"""
+    out = []
+    for i, r in enumerate(rows or []):
+        one = copy.deepcopy(r or {})
+        if not show_student:
+            one["name"] = "第 %d 份" % (i + 1)
+            one["student_no"] = ""
+            one["class_name"] = ""
+            one["anonymous"] = True
+        def walk(x):
+            if isinstance(x, dict):
+                for k, v in list(x.items()):
+                    if k == "url" and isinstance(v, str):
+                        x[k] = _quiz_assigned_file_url(v, owner, pub, tid)
+                    else:
+                        walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(one.get("answers"))
+        walk(one.get("detail"))
+        out.append(one)
+    return out
+
+
 def _quiz_cross(handler, path, body):
-    """测验的跨账号操作（试卷分享）。只处理白名单里的路径，未匹配返回 None
-    交给 QuizAPI 自己分发。跨账号能力集中在 server 层，这里能拿到全部全局。"""
+    """测验的跨账号操作（试卷分享 / 批改分工）。只处理白名单里的路径，
+    未匹配返回 None 交给 QuizAPI 自己分发。"""
+    # 多教师批改分工：任务配置存在发布者账号，协作老师跨账号只读自己的那份答卷
+    if path in ("/api/v2/quiz/teacher/grade-assigned/list",
+                "/api/v2/quiz/teacher/grade-assigned/rows",
+                "/api/v2/quiz/teacher/grade-assigned/grade",
+                "/api/v2/quiz/teacher/grade-assigned/grade-batch",
+                "/api/v2/quiz/teacher/grade-assigned/progress"):
+        if not handler._is_teacher():
+            handler._json({"ok": False, "msg": "未登录"}, 401)
+            return True
+        me = str(ACC.current_account())
+        me_name = ACCOUNTS.nickname_of(me) or (ACCOUNTS.teacher(me) or {}).get("name") or (ACCOUNTS.teacher(me) or {}).get("username") or me
+        if path.endswith("/list"):
+            tasks = []
+            for tid in ACCOUNTS.teacher_ids():
+                try:
+                    owner_name = ACCOUNTS.nickname_of(tid) or (ACCOUNTS.teacher(tid) or {}).get("name") or (ACCOUNTS.teacher(tid) or {}).get("username") or tid
+                    for t in (QUIZ.for_account(tid).grade_tasks(me) or []):
+                        t["owner_name"] = t.get("owner_name") or owner_name
+                        tasks.append(t)
+                except Exception:
+                    pass
+            handler._json({"ok": True, "tasks": tasks})
+            return True
+        if path.endswith("/progress"):
+            pid = str(body.get("pub") or "")
+            owner = str(body.get("owner") or "")
+            old_fek = ENC.get_fek()
+            if owner and owner != me:
+                # 2026-12-24：必须用发布者自己的 FEK 状态（未加密账号 = None）。
+                # 否则协作老师自己的 FEK 会串进发布者明文 quiz.json，把明文误加密成 WBE1。
+                ENC.set_fek(ENC.cached_account_fek(owner))
+            try:
+                q = QUIZ if (not owner or owner == me) else QUIZ.for_account(owner)
+                handler._json({"ok": True, "progress": q.assign_progress(pid)})
+            finally:
+                ENC.set_fek(old_fek)
+            return True
+        owner = str(body.get("owner") or "")
+        pid = str(body.get("pub") or "")
+        tid = str(body.get("task") or "")
+        old_fek = ENC.get_fek()
+        if owner and owner != me:
+            # 同上：按发布者账号切换 FEK，未加密发布者必须清空线程 FEK，防止明文被误加密
+            ENC.set_fek(ENC.cached_account_fek(owner))
+            if not ENC.get_fek() and (ACCOUNTS.teacher(owner) or {}).get("enc", {}).get("ready"):
+                handler._json({"ok": False,
+                               "msg": "发布老师的数据密钥尚未解锁，请让发布老师先登录一次工作台再保存批改"}, 423)
+                return True
+        try:
+            q = QUIZ if owner == me else QUIZ.for_account(owner)
+            cfg = (q.publish(pid) or {}).get("grade_assign") or {}
+            hit = next((t for t in (cfg.get("tasks") or [])
+                        if str(t.get("id")) == tid and str(t.get("account")) == me), None)
+            if not hit:
+                handler._json({"ok": False, "msg": "没有分给你这份批改任务"}, 403)
+                return True
+            if path.endswith("/rows"):
+                d = q.assigned_rows(pid, tid)
+                if not d:
+                    handler._json({"ok": False, "msg": "批改任务不存在"}, 404)
+                    return True
+                d["rows"] = _quiz_rewrite_assigned_rows(
+                    d.get("rows"), owner, pid, tid, bool(d.get("show_student", True)))
+                handler._json({"ok": True, **d})
+                return True
+            # 2026-12-23：考试时间结束后才能批改（含协作批改），
+            # 避免补考期间重新发布把已批改成绩冲掉。
+            _pub = q.publish(pid) or {}
+            _cl = str(_pub.get("close_at") or "").strip()
+            if not _cl:
+                handler._json({"ok": False, "msg": "该测验没有设置结束时间，暂不能批改"}, 403)
+                return True
+            if time.strftime("%Y-%m-%d %H:%M") <= _cl[:16]:
+                handler._json({"ok": False,
+                               "msg": "考试尚未结束（结束时间 %s），考试结束后才能批改" % _cl[:16]}, 403)
+                return True
+            if path.endswith("/grade-batch"):
+                items = body.get("items") or []
+                if not isinstance(items, list):
+                    items = []
+                n = q.grade_assigned_batch(items, me_name, tid)
+                handler._json({"ok": True, "graded": n})
+                return True
+            n = q.grade_assigned(body.get("sub"), body.get("marks") or {}, me_name, tid)
+            handler._json({"ok": True, "graded": n})
+            return True
+        finally:
+            ENC.set_fek(old_fek)
+
     if path != "/api/v2/quiz/teacher/share":
         return None
     if not handler._is_teacher():
@@ -411,7 +927,9 @@ def _act_filter_deleted_archives(task, subs):
         return subs
     try:
         course = str(task.get("course") or task.get("title") or "").strip()
-        root = LEG.CW.abs_of(LEG.CW.safe_course(course)) if course else None
+        # 2026-12-15：嵌套收集目录（课程/子文件夹）按层级解析，
+        # 否则查到同级「课程-子文件夹」，真实归档被误判成已删除。
+        root = LEG.CW.course_dir_of(course) if course else None
         if not root or not os.path.isdir(root):
             return subs
         out = []
@@ -500,14 +1018,13 @@ def _archive_after_submit(task, who, res):
       · 课程 = act_task.course（大屏选课程时写入）；没有就不猜，避免在资料里
         凭空建一个以活动标题命名的文件夹；
       · 班级 = 学生自己登录时带的班级，比大屏当前选中的班更准；
-      · 纯数据提交（没有文件）直接返回，不建任何文件夹。
+      · 纯数据提交（没有文件）也生成一份「学号-姓名-学习单作答.html」归档，
+        老师能在资料页直接看到作答内容（2026-12-16 牛哥反馈）。
 
     失败绝不影响提交：异常全部吞掉，只是这次没归档，老师仍可在大屏点「归档」。
     """
     try:
         files = (res or {}).get("files") or []
-        if not files:
-            return None
         t = ACT.get_task(task) or {}
         title = str(t.get("title") or "").strip() or str(task)
         course = str(t.get("course") or "").strip()
@@ -542,6 +1059,29 @@ def _archive_after_submit(task, who, res):
                         break
             except Exception:
                 pass
+        if not files:
+            # 纯数据学习单：把作答内容存成网页，资料页按课程 / 班级 / 学生归档
+            data = {str(k): v for k, v in (res or {}).items()
+                    if not str(k).startswith("_") and k not in ("files",)}
+            if not data:
+                return None
+            rows = "".join("<tr><th>%s</th><td>%s</td></tr>" % (
+                _html.escape(str(k)), _html.escape(str(v))) for k, v in data.items())
+            page = ("<!doctype html><meta charset='utf-8'><title>学习单作答</title>"
+                    "<style>body{font:14px/1.7 system-ui;padding:22px;color:#223}th{text-align:left;color:#0F6E56;padding:6px 12px 6px 0;vertical-align:top}td{white-space:pre-wrap}</style>"
+                    "<h2>%s · %s · %s</h2><table>%s</table>" % (
+                        _html.escape(cls_name or "未分班"), _html.escape(no),
+                        _html.escape(name), rows))
+            course_dir = LEG.CW.course_dir_of(course)
+            if not course_dir:
+                return None
+            cls_dir = os.path.join(course_dir, LEG.CW._safe_folder(cls_name, "未分班"))
+            stu_dir = os.path.join(cls_dir, LEG.CW._student_folder(no, name, cls_dir))
+            os.makedirs(stu_dir, exist_ok=True)
+            fn = LEG.CW.safe_name("%s-%s-学习单作答.html" % (no or "未知学号", name or "学生"))
+            with open(os.path.join(stu_dir, fn), "w", encoding="utf-8") as fh:
+                fh.write(page)
+            return {"ok": True, "saved": [fn]}
         items = [{"name": str(f.get("name") or ""), "url": str(f.get("url") or ""),
                   "student": name, "no": no, "class": cls_name} for f in files]
         # 学生重新交了这份作品：解除老师之前的删除标记，允许新文件归档
@@ -631,16 +1171,81 @@ def studio_free_cfg():
     return {"student": c["free_student"], "teacher": c["free_teacher"]}
 
 
+def quiz_web_sync_cfg():
+    """网页设计题：从已发布测验同步大屏名 / 提交次数 / 归档目录。
+
+    老师只需在测验发布里配一次；只要存在含「网页设计」题且已发布的测验，
+    学生从测验进入网页功能页、以及教师端网页设置的默认值都以它为准，
+    避免两处重复配置不一致。取最近发布的一份作为同步源。
+    """
+    try:
+        pubs = QUIZ.publishes() or []
+    except Exception:
+        return None
+    ranked = []
+    for p in pubs:
+        if str(p.get("status") or "published") != "published":
+            continue
+        paper = QUIZ.paper(p.get("paper_id"))
+        if not paper or not any(str(q.get("type")) == "web"
+                                for q in (paper.get("questions") or [])):
+            continue
+        # 2026-12-18：只有在开放时间内的网页题测验才自动启用网页功能；
+        # 未到时间 / 已截止 / 已关闭的不算同步源，避免提前或过期开放。
+        try:
+            ok_open, _st = QUIZ.state(p)
+        except Exception:
+            ok_open = False
+        if not ok_open:
+            continue
+        ranked.append((str(p.get("updated_at") or p.get("created_at") or ""), p))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda x: x[0], reverse=True)
+    p = ranked[0][1]
+    course = str(p.get("course") or "").strip()
+    window = str(p.get("window") or "").strip()
+    if not window:
+        window = "测验：" + str(p.get("title") or "网页设计题")
+    try:
+        mx = int(p.get("max_attempts") or 1)
+    except Exception:
+        mx = 1
+    return {"course": course, "window": window,
+            "max_submit": max(1, min(20, mx)),
+            "enabled": True, "allow_submit": True,
+            "pub": str(p.get("id") or ""), "title": str(p.get("title") or "")}
+
+
 def design_public_cfg():
-    """给前端的安全副本：开关 / 权限 / 课程 / 窗口 / 任务说明 / 提交上限。"""
+    """给前端的安全副本：开关 / 权限 / 课程 / 窗口 / 任务说明 / 提交上限。
+
+    只要有已发布的网页设计题测验，课程 / 窗口 / 提交上限一律同步自该测验，
+    教师不必在「其他·网页设计」里再配一遍（用户 2026-12-18 要求）。
+    """
     d = design_cfg()
-    return {"enabled": bool(d.get("enabled")),
-            "allow_add": bool(d.get("allow_add")),
-            "allow_submit": bool(d.get("allow_submit")),
-            "course": str(d.get("course") or ""),
-            "window": str(d.get("window") or ""),
-            "intro": str(d.get("intro") or ""),
-            "max_submit": _max_submit_of(d)}
+    out = {"enabled": bool(d.get("enabled")),
+           "allow_add": bool(d.get("allow_add")),
+           "allow_submit": bool(d.get("allow_submit")),
+           "course": str(d.get("course") or ""),
+           "window": str(d.get("window") or ""),
+           "intro": str(d.get("intro") or ""),
+           "max_submit": _max_submit_of(d)}
+    sync = quiz_web_sync_cfg()
+    if sync:
+        if sync["course"]:
+            out["course"] = sync["course"]
+        out["window"] = sync["window"]
+        out["max_submit"] = sync["max_submit"]
+        # 有正在开放中的网页题测验：学生端网页功能自动启用、允许提交，
+        # 教师端网页设置也据此打开，避免老师再单独开一次开关（2026-12-18）。
+        if sync.get("enabled"):
+            out["enabled"] = True
+            out["allow_submit"] = True
+        out["synced_from"] = "quiz"
+        out["sync_pub"] = sync["pub"]
+        out["sync_title"] = sync["title"]
+    return out
 
 
 def design_task(course, create=False):
@@ -949,7 +1554,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.42"
+VERSION = "2.1.43"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -990,16 +1595,31 @@ def _update_auto_loop():
         time.sleep(hrs * 3600)
 
 
+def _cw_warm_account(aid):
+    """后台预热某账号的课件目录索引（1.5 万文件首次扫描 ~2-8s，不挡页面）。"""
+    try:
+        ACC.set_account(aid)
+        cs, _ = LEG.CW.list_courses()
+        for c0 in (cs or []):
+            LEG.CW.list_files(c0.get("name"))
+            LEG.CW.list_dirs(c0.get("name"))
+    except Exception:
+        pass
+
+
 threading.Thread(target=_update_auto_loop, daemon=True, name="update-check").start()
+threading.Thread(target=_cw_warm_account, args=(ACC.DEFAULT_TEACHER_ID,), name="cw-warm-boot", daemon=True).start()
 
 # SSE 长连接上限（每个连接一个线程）
 # 2.0.71：由 200 上调到 600，支撑 10 班/近千人同时在线；
+# 2026-12-22：按 1000 名学生 + 多标签/教师端余量上调到 2000。
+# 已核对系统限制：TasksMax=38408、LimitNOFILE=524288、pids.max=38408，无需改 systemd。
 # 仍可用环境变量 WB_SSE_MAX 或 config.json 的 sse.max 覆盖，便于按服务器内存调整。
 try:
     _SSE_MAX = int(os.environ.get("WB_SSE_MAX") or
-                   (CFG.get("sse") or {}).get("max") or 600)
+                   (CFG.get("sse") or {}).get("max") or 2000)
 except Exception:
-    _SSE_MAX = 600
+    _SSE_MAX = 800   # 2026-12-23：2000 上限 + 学生不自动退出导致 SSE 堆积，回调 800
 _SSE_MAX = max(50, min(5000, _SSE_MAX))
 _SSE_N = [0]
 _SSE_LOCK = threading.Lock()
@@ -1258,6 +1878,32 @@ def _split_acc_id(v):
     return "", s
 
 
+def _student_class_set(row):
+    """学生所属班级集合（字符串），主班 + 兼属班。"""
+    if not row:
+        return set()
+    out = set()
+    if row.get("class_id") not in (None, ""):
+        out.add(str(row.get("class_id")))
+    for x in (row.get("class_ids") or []):
+        out.add(str(x))
+    return out
+
+
+def _student_in_class(row, cid):
+    """学生是否属于某班（主班 class_id + 兼属班 class_ids）。
+
+    2026-12-15：登录、名单下拉都认兼属班，但资料 / 导学单 / 学习单闸门
+    仍在只比 class_id，导致兼属班学生拿不到推送、用主班登录又看到
+    「不属于该班级」。所有学生侧班级校验统一走这里。
+    """
+    if row is None or cid in (None, ""):
+        return False
+    if str(row.get("class_id")) == str(cid):
+        return True
+    return any(str(x) == str(cid) for x in (row.get("class_ids") or []))
+
+
 def _seat_i(v, default=0):
     """座位/行列相关的数字：脏数据（''、None、'7排'）一律退回 default"""
     try:
@@ -1307,7 +1953,8 @@ def _tip_page(title, msg):
             "a{display:inline-block;background:#0F6E56;color:#fff;text-decoration:none;"
             "padding:10px 22px;border-radius:10px;font-size:14px}"
             "</style></head><body><div class=\"c\"><h1>" + esc(title) + "</h1><p>" + esc(msg)
-            + "</p><a href=\"/s/\">返回学生端</a></div></body></html>")
+            # 预览页在 iframe 里打开：target=_top 防止学生端被套在弹窗里
+            + "</p><a href=\"/s/\" target=\"_top\">返回学生端</a></div></body></html>")
 
 
 def security_of(account=None):
@@ -1563,6 +2210,57 @@ def _preview_fallback_html(title, fid, reason):
             "</div></body></html>")
 
 
+def _cwz_stream_encrypt(zip_path, out_path, pwd, name, on_chunk=None):
+    """流式把 zip 加密成 CWZ2（'CWZ2'+头长+JSON 头+AES-CBC 密文）。
+    2026-12-24：2GB 资料包无法在浏览器里一次读进 ArrayBuffer 再加密，
+    改由服务端按 1MB 分块流式加密，浏览器原生下载，零 JS 内存占用。
+    密码派生与前端 _cwzDeriveKeys 完全一致：PBKDF2-SHA256 150000 次 64B，
+    前 32B 为 AES-256-CBC 密钥，后 32B 为 HMAC-SHA256 密钥。
+    """
+    import base64, json, struct
+    import hashlib as _hl
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from cryptography.hazmat.primitives import padding, hashes, hmac as _hmac
+    salt, iv = os.urandom(16), os.urandom(16)
+    raw = _hl.pbkdf2_hmac("sha256", str(pwd).encode("utf-8"), salt, 150000, dklen=64)
+    aes_key, mac_key = raw[:32], raw[32:]
+    head_len = 512
+    b64 = lambda b: base64.b64encode(b).decode("ascii")
+    stub = json.dumps({"app": "CWZ2", "v": 2, "salt": b64(salt), "iv": b64(iv),
+                       "mac": "", "name": name or "资料包.zip"}, ensure_ascii=False).encode("utf-8")
+    assert len(stub) <= head_len
+    padder = padding.PKCS7(128).padder()
+    enc = Cipher(algorithms.AES(aes_key), modes.CBC(iv)).encryptor()
+    mac = _hmac.HMAC(mac_key, hashes.SHA256())
+    total = max(1, os.path.getsize(zip_path))
+    read = 0
+    with open(zip_path, "rb") as src, open(out_path, "wb") as dst:
+        dst.write(b"CWZ2")
+        dst.write(struct.pack("<I", head_len))
+        dst.write(stub.ljust(head_len, b" "))
+        while True:
+            chunk = src.read(1 << 20)
+            if not chunk:
+                break
+            ct = enc.update(padder.update(chunk))
+            if ct:
+                mac.update(ct)
+                dst.write(ct)
+            read += len(chunk)
+            if on_chunk:
+                on_chunk(read, total)
+        tail = enc.update(padder.finalize()) + enc.finalize()
+        if tail:
+            mac.update(tail)
+            dst.write(tail)
+        head = json.dumps({"app": "CWZ2", "v": 2, "salt": b64(salt), "iv": b64(iv),
+                           "mac": b64(mac.finalize()), "name": name or "资料包.zip"},
+                          ensure_ascii=False).encode("utf-8")
+        assert len(head) <= head_len
+        dst.seek(8)
+        dst.write(head.ljust(head_len, b" "))
+
+
 class Handler(LEG.Handler):
     server_version = "Workbench/" + VERSION
 
@@ -1615,7 +2313,8 @@ class Handler(LEG.Handler):
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_only", False):
+            self.wfile.write(body)
 
     # 全量恢复的请求体要带学生作品附件（base64），远大于通用 JSON 上限
     MAX_IMPORT_BODY = 96 * 1024 * 1024
@@ -1718,7 +2417,14 @@ class Handler(LEG.Handler):
         """本次请求该用哪个会话 cookie：学生端 wb_ssid，其余 wb_sid。
 
         学生端普通请求带 X-WB-Role: student 头；EventSource 无法自定义头，
-        改用 query 里的 role=student（见 student/app.js 的 SSE）。"""
+        改用 query 里的 role=student（见 student/app.js 的 SSE）。
+
+        2026-12-21：浏览器加载 <img>/<iframe>/<video> 子资源时既不能带自定义
+        请求头，URL 里也未必有 role=student。以前这类请求一律回去读 wb_sid，
+        学生端只有 wb_ssid → 会话为空 → 网页题素材接口 401 → 裂图。
+        现在：没有有效教师 cookie、但存在学生 cookie 时自动按学生端绑定，
+        后续 _bind_account() 会据此注入该教师账号的账号目录与 FEK。
+        """
         role = (self.headers.get("X-WB-Role") or "").strip().lower()
         if role != "student":
             try:
@@ -1726,7 +2432,13 @@ class Handler(LEG.Handler):
                 role = (_q.get("role") or [""])[0].strip().lower()
             except Exception:
                 pass
-        return "wb_ssid" if role == "student" else "wb_sid"
+        if role == "student":
+            return "wb_ssid"
+        jar = self.headers.get("Cookie") or ""
+        ttok = A.parse_cookie(jar, "wb_sid")
+        if (not ttok or not SESS.get(ttok)) and A.parse_cookie(jar, "wb_ssid"):
+            return "wb_ssid"
+        return "wb_sid"
 
     def _cookie_token(self, role=None):
         """按请求端别取会话令牌；学生端缺 wb_ssid 时回退读旧 wb_sid（兼容未更新的页面）。
@@ -2118,6 +2830,14 @@ class Handler(LEG.Handler):
         return self._json({"ok": True, "files": saved,
                            "attachments": ACT.attachments(task)})
 
+    def do_HEAD(self):
+        """下载器「创建任务」会先发 HEAD 探测文件名/大小，必须走同一路由且只发响应头。"""
+        self._head_only = True
+        try:
+            self.do_GET()
+        finally:
+            self._head_only = False
+
     def do_GET(self):
         self._sec_sent = False
         self._bind_account()
@@ -2175,6 +2895,9 @@ class Handler(LEG.Handler):
             # 课件在线预览闸门：图片/音视频/PDF 原样内联，Office 经 WPS 转 PDF 内联（2026-11-02）
             if path == "/cwpv" or path.startswith("/cwpv/"):
                 return self._courseware_preview_gate(path)
+            # 学生预览自己上传的作业文件（归档目录不在资料下发范围，不能直接 /cw）
+            if path == "/api/v2/student/homework-file":
+                return self._student_homework_file(qs)
             if path == "/s":
                 return self._redirect("/s/")
             if path.startswith("/s/"):
@@ -2317,9 +3040,16 @@ class Handler(LEG.Handler):
                     return self._html(self._inject_submitted_guard(_sheet), csp=False)
             # 其余交给旧服务（/vendor /icons /submit /api/enh /api/cw ...）
             return super().do_GET()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
         except Exception as e:
+            # 2026-12-22：浏览器/学生端在 TLS 握手或响应中途断开属正常网络抖动
+            # （尤其全班 SSE 重连时），此前被当成服务端 500 逐条写 journal，
+            # 上午产生 2000+ 条 SSLEOFError 日志并反复尝试回写，拖慢主线程。
+            if type(e).__name__ in ("SSLEOFError", "SSLError", "SSLZeroReturnError",
+                                    "SSLWantReadError", "SSLWantWriteError"):
+                pass
+                return
             # 只把异常写进服务端日志；回给浏览器的是一句固定的话。
             # 以前直接把异常字符串拼进响应，等于把文件路径、SQL、变量名
             # 这些内部细节送给任何能触发错误的人。
@@ -2477,6 +3207,37 @@ class Handler(LEG.Handler):
     }
     if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(tips,300)});
     else setTimeout(tips,300);
+  }catch(e){}
+})();
+</script>'''
+        # 2026-12-16：重开同一份学习单时回填上次作答，避免「交完再打开又得重写」。
+        js += r'''<script id="wbAnswersPrefill">
+(function(){
+  try{
+    var WQ=new URLSearchParams(location.search), T=WQ.get("wbT")||"";
+    if(!T)return;
+    var BASE=(WQ.get("wbBase")||"").replace(/\/+$/,"");
+    fetch((BASE||location.origin)+"/api/v2/student/sheet-answers?t="+encodeURIComponent(T))
+      .then(function(r){return r.ok?r.json():{};})
+      .then(function(j){
+        var a=(j&&j.answers)||{}; window.SHEET_ANSWERS=a;
+        Object.keys(a).forEach(function(k){
+          var want=String(a[k]||"");
+          document.querySelectorAll("[name='"+k+"'],[data-f='"+k+"']").forEach(function(el){
+            if(el.type==="file")return;
+            if(el.type==="radio"||el.type==="checkbox"){
+              el.checked=(el.value===want)||(Array.isArray(a[k])&&a[k].indexOf(el.value)>=0);
+            }else if(el.tagName==="SELECT"){
+              var hit=Array.prototype.find.call(el.options,function(o){return o.value===want||o.text===want;});
+              if(hit)el.value=hit.value;
+            }else{
+              el.value=want;
+            }
+            el.dispatchEvent(new Event("input",{bubbles:true}));
+            el.dispatchEvent(new Event("change",{bubbles:true}));
+          });
+        });
+      }).catch(function(){});
   }catch(e){}
 })();
 </script>'''
@@ -2930,7 +3691,7 @@ class Handler(LEG.Handler):
                 continue
             if str(row.get("src_id") or "") != fid:
                 continue
-            if str(row.get("class_id") or "") == str(r.get("class_id")):
+            if _student_in_class(r, row.get("class_id")):
                 allowed = True
                 break
         if not allowed:
@@ -2944,6 +3705,19 @@ class Handler(LEG.Handler):
         if not full or not os.path.isfile(full):
             return None, self._html(_tip_page("课件文件不存在",
                 "老师可能已经移动或删除了这个文件。"), 404)
+        # 2026-12-15：历史「保存到资料」的默认模板把 {{COURSE}} 原样写进了
+        # HTML。学生直接打开资料时补一次替换，避免标题露出花括号占位符。
+        if _ext_of(full) in ("html", "htm"):
+            try:
+                with open(full, "r", encoding="utf-8", errors="replace") as fh:
+                    page = fh.read()
+                if "{{COURSE}}" in page or "{{course}}" in page:
+                    folder = fid.rsplit("/", 1)[0] if "/" in fid else ""
+                    label = _html.escape(folder or "课堂")
+                    page = page.replace("{{COURSE}}", label).replace("{{course}}", label)
+                    return None, self._html(page)
+            except Exception:
+                pass
         return full, None
 
     def _task_of_course(self, course):
@@ -2957,7 +3731,7 @@ class Handler(LEG.Handler):
                 return str(t.get("task_id") or "")
         return ""
 
-    def _sheet_task_of_file(self, fid, class_id="", full=""):
+    def _sheet_task_of_file(self, fid, class_ids=None, full=""):
         """这个课件文件是不是某门课的「学习单」？→ (课程名, 活动号)。
 
         2026-11-05：学生直接打开 /cw/<学习单.html>（收藏夹、老师发的文件链接、
@@ -2991,7 +3765,7 @@ class Handler(LEG.Handler):
             if task and self._custom_page_ready(task):
                 return name, task
         # ② 没设标记：按「资料里推给本班的这条网页」认
-        mid = self._material_of_file(fid, class_id)
+        mid = self._material_of_file(fid, class_ids)
         if mid:
             row = None
             for m in STORE.table_rows("materials"):
@@ -3001,21 +3775,34 @@ class Handler(LEG.Handler):
             if row:
                 course = str(row.get("lesson") or row.get("subject") or "").strip()
                 task = self._task_of_course(course)
+                # 2026-12-15：资料推送时 lesson 记的是课程根名，但大屏收集目录
+                # 可能是「课程/子文件夹」。优先按文件所在子目录找任务，否则
+                # 学生交到根任务，大屏选嵌套目录时看不到提交。
+                folder = fid.rsplit("/", 1)[0] if "/" in fid else ""
+                if folder and folder != course:
+                    nested_task = self._task_of_course(folder)
+                    if nested_task and self._custom_page_ready(nested_task):
+                        return folder, nested_task
                 # 还得对得上「就是这一份网页」（标题/正文指纹），或者这门课
                 # 本来就只有这一份网页资料 —— 否则同课程别的 html 会被误当学习单。
                 if (task and self._custom_page_ready(task)
                         and (self._page_from_file(task, full)
-                             or self._only_html_material(fid, class_id, course))):
+                             or self._only_html_material(fid, class_ids, course))):
                     return course, task
         return "", ""
 
-    def _material_of_file(self, fid, class_id):
-        """学生在「资料」里对应这份文件的条目 id（没有就返回空串）。"""
+    def _material_of_file(self, fid, class_ids):
+        """学生在「资料」里对应这份文件的条目 id（没有就返回空串）。
+
+        class_ids 可传班级集合；兼属班学生在主班登录时也要认出推给兼属班的文件。
+        """
         want = str(fid or "").strip("/")
+        mine = ({str(x) for x in class_ids} if isinstance(class_ids, (set, list, tuple))
+                else {str(class_ids)} if class_ids not in (None, "") else set())
         for m in STORE.table_rows("materials"):
             if m.get("deleted"):
                 continue
-            if str(m.get("class_id") or "") != str(class_id or ""):
+            if str(m.get("class_id") or "") not in mine:
                 continue
             u = str(m.get("url") or "")
             if not u.startswith("/cw/"):
@@ -3046,10 +3833,10 @@ class Handler(LEG.Handler):
         if (s and s.get("role") == "student"
                 and _ext_of(full) in ("html", "htm")):
             r = student_row(s.get("student_id"))
-            course, task = self._sheet_task_of_file(
-                fid, (r or {}).get("class_id") or "", full)
+            mine_cls = _student_class_set(r)
+            course, task = self._sheet_task_of_file(fid, mine_cls, full)
             if task and r:
-                mid = self._material_of_file(fid, r.get("class_id"))
+                mid = self._material_of_file(fid, mine_cls)
                 if mid:
                     return self._redirect(
                         "/g/mat/" + urllib.parse.quote(mid, safe=""))
@@ -3149,7 +3936,7 @@ class Handler(LEG.Handler):
             if str(row.get("id")) == str(gid):
                 g = row
                 break
-        if not g or str(g.get("class_id")) != str(r.get("class_id")):
+        if not g or not _student_in_class(r, g.get("class_id")):
             return self._html(_tip_page("找不到这份导学单",
                                         "它可能已被老师收回，或者不属于你所在的班级。"), 404)
         if str(g.get("status") or "published") != "published":
@@ -3265,14 +4052,16 @@ class Handler(LEG.Handler):
         txt = norm(re.sub(r"<[^>]+>", "", body))[:40]
         return bool(txt) and txt in norm(page)
 
-    def _only_html_material(self, fid, class_id, course):
+    def _only_html_material(self, fid, class_ids, course):
         """本班这门课里，网页资料只有这一份吗？（只有一份时按学习单处理）"""
         n, hit = 0, False
         want = str(fid or "").strip("/")
+        mine = ({str(x) for x in class_ids} if isinstance(class_ids, (set, list, tuple))
+                else {str(class_ids)} if class_ids not in (None, "") else set())
         for m in STORE.table_rows("materials"):
             if m.get("deleted"):
                 continue
-            if str(m.get("class_id") or "") != str(class_id or ""):
+            if str(m.get("class_id") or "") not in mine:
                 continue
             lesson = str(m.get("lesson") or m.get("subject") or "").strip()
             if lesson and course and lesson != course:
@@ -3368,7 +4157,7 @@ class Handler(LEG.Handler):
             if str(row.get("id")) == str(push_id):
                 push = row
                 break
-        if not push or str(push.get("class_id")) != str(r.get("class_id")):
+        if not push or not _student_in_class(r, push.get("class_id")):
             return self._html(_tip_page("找不到这份学习单",
                                         "它可能已被老师收回，或者不属于你所在的班级。"), 404)
         if str(push.get("status") or "published") != "published":
@@ -3425,7 +4214,7 @@ class Handler(LEG.Handler):
                 row = m
                 break
         if (not row or row.get("deleted")
-                or str(row.get("class_id") or "") != str(r.get("class_id") or "")):
+                or not _student_in_class(r, row.get("class_id"))):
             return self._html(_tip_page("找不到这份资料",
                 "它可能已被老师收回，或者不属于你所在的班级。"), 404)
         url = str(row.get("url") or "").strip()
@@ -3458,7 +4247,19 @@ class Handler(LEG.Handler):
         # 课程收集任务：网页学习单提交后要能进数据大屏（按课程资料名找任务）
         course = str(row.get("lesson") or row.get("subject") or "").strip()
         task = ""
-        if course:
+        # 2026-12-15：资料推送只记课程根名，但文件实际在嵌套文件夹里。优先按
+        # 文件所在完整路径找任务，学生页标题与提交归属才是老师选的收集目录。
+        folder = fid.rsplit("/", 1)[0] if "/" in fid else ""
+        if folder and folder != course:
+            nested = ""
+            for t in ACT.tasks():
+                if (str(t.get("title") or "").strip() == folder
+                        or str(t.get("course") or "").strip() == folder):
+                    nested = str(t.get("task_id") or "")
+                    break
+            if nested:
+                course, task = folder, nested
+        if not task and course:
             for t in ACT.tasks():
                 if (str(t.get("title") or "").strip() == course
                         or str(t.get("course") or "").strip() == course):
@@ -3497,7 +4298,7 @@ class Handler(LEG.Handler):
             route = bool(sheet_rel and sheet_rel == fid.strip("/")) \
                 or (not sheet_rel and is_html and self._custom_page_ready(task)
                     and (self._page_from_file(task, full)
-                         or self._only_html_material(fid, r.get("class_id"), course)))
+                         or self._only_html_material(fid, _student_class_set(r), course)))
             if route:
                 push = None
                 for p in STORE.table_rows("activity_pushes"):
@@ -3568,6 +4369,38 @@ class Handler(LEG.Handler):
         out["ok"] = True
         return self._json_cors(out)
 
+    def _student_sheet_answers(self, qs):
+        """按提交票取该生这份学习单的最近一次作答，用于重开页面回填。"""
+        tok = (qs.get("t") or [""])[0] or self.headers.get("X-WB-Ticket") or ""
+        gt = get_gticket(tok)
+        if not gt:
+            return self._json_cors({"ok": False, "msg": "凭证已失效"}, 401)
+        acc = str((gt or {}).get("account") or "").strip()
+        if acc:
+            ACC.set_account(acc)
+            try:
+                ENC.set_fek(ENC.cached_account_fek(acc))
+            except Exception:
+                ENC.set_fek(None)
+        task = str(gt.get("task") or "").strip()
+        if not task or "/" in task or ".." in task or not ACT.get_task(task):
+            return self._json_cors({"ok": True, "answers": {}})
+        no = str(gt.get("no") or "").strip()
+        nm = str(gt.get("name") or "").strip()
+        rows = [x for x in (ACT.submissions(task) or [])
+                if isinstance(x, dict)
+                and (not no or str(x.get("学号") or "").strip() == no)
+                and (not nm or str(x.get("姓名") or "").strip() == nm)]
+        rows.sort(key=lambda x: str(x.get("submitted_at") or ""))
+        skip = {"学号", "姓名", "班级", "submitted_at", "_submission_id",
+                "_kind", "_ip", "按钮", "任务"}
+        ans = {}
+        if rows:
+            ans = {str(k): v for k, v in rows[-1].items()
+                   if str(k) not in skip and not str(k).startswith("_")}
+        return self._json_cors({"ok": True, "answers": ans,
+                                "last_at": rows[-1].get("submitted_at") if rows else ""})
+
     def _student_sheet_status(self, qs):
         """学生端「资料」列表：返回每条网页资料对应的学习单提交状态。
 
@@ -3608,10 +4441,25 @@ class Handler(LEG.Handler):
                 if not row:
                     out[mid] = {"submitted": False}
                     continue
-                course = str(row.get("lesson") or row.get("subject") or "").strip()
-                if course not in task_by_course:
-                    task_by_course[course] = self._task_of_course(course)
-                task = task_by_course[course]
+                # 2026-12-16：课程名经常和大屏任务名（课程/子文件夹）对不上，
+                # 直接用材料文件 id 走「这份网页是不是某门课学习单」的正式判定。
+                fid = str(row.get("url") or row.get("file") or mid or "").strip().lstrip("/")
+                if fid.startswith("cw/"):
+                    fid = fid[3:]
+                key = fid or str(row.get("lesson") or row.get("subject") or "")
+                if key not in task_by_course:
+                    try:
+                        cids = [r.get("class_id")] + list(r.get("class_ids") or [])
+                    except Exception:
+                        cids = [r.get("class_id")]
+                    try:
+                        _c, task_by_course[key] = self._sheet_task_of_file(fid, cids)
+                    except Exception:
+                        task_by_course[key] = ""
+                    if not task_by_course[key]:
+                        task_by_course[key] = self._task_of_course(
+                            str(row.get("lesson") or row.get("subject") or ""))
+                task = task_by_course[key]
                 if not task:
                     out[mid] = {"submitted": False}
                     continue
@@ -3737,12 +4585,39 @@ class Handler(LEG.Handler):
         fields.pop("__archive", None)
         # 身份以服务端签的票为准，页面自己填的一律覆盖（防冒名）
         fields.update(who)
-        # 任务类型：纯数据任务即使前端误带了文件，也在这里丢掉（不写盘、不产生 attachment）
+        # 任务类型：纯数据任务即使前端误带了文件，也在这里丢掉（不写盘、不产生 attachment）。
+        # 2026-12-18 修复：自定义学习单（snapshotHTML）把「作答摘要 + 完整答卷」作为
+        # 名为「学习单网页」的 html 文件字段上传，但这类页面用自己的按钮直接 fetch，
+        # 下发的 layout.file_buttons 未必登记到它，_accept_files 会误判成 data 任务把
+        # 文件丢掉 → 大屏「含文件 0」、学生作品区空（26108 班 48 人提交全丢）。
+        # 白名单：学习单网页快照文件一律保留，纯数据任务（无此类字段）行为不变。
+        sheet_files = [f for f in (files or [])
+                       if str(f.get("field") or "").strip() in ("学习单网页", "学习单答卷", "sheet_html")
+                       or re.search(r"学习单.*\.html?$", str(f.get("name") or ""), re.I)]
         allow_files, kind = self._accept_files(task, fields)
         ignored = 0
         if allow_files is False and files:
-            ignored = len(files)
-            files = []
+            if sheet_files:
+                # 学习单答卷快照：强制按文件任务收下，保证作品墙 / 归档能看到
+                files = sheet_files
+                kind = "file"
+                ignored = 0
+            else:
+                ignored = len(files)
+                files = []
+        # 2026-12-19：退学学生不记录小组活动 / 学习单提交（老师删掉退学标签即恢复）。
+        # 按学号查学生档案（兼属班/学号大小写都做兼容），命中 dropped 直接拒绝落库。
+        try:
+            _no = str(who.get("学号") or "").strip()
+            _dropped = any(
+                str(r.get("student_no") or r.get("no") or "").strip() == _no
+                and bool(r.get("dropped"))
+                for r in STORE.table_rows("students") if _no)
+            if _dropped:
+                return self._json_cors({"ok": False,
+                                        "msg": "该生已标记退学，不记录活动提交；请联系老师"}, 403)
+        except Exception:
+            pass
         try:
             res = ACT.add_submission(task, fields, files, ip=self._client_ip_safe(),
                                      sid=who.get("学号"), name=who.get("姓名"),
@@ -3818,6 +4693,64 @@ class Handler(LEG.Handler):
             # 学生答题提交：走票鉴权，不能用 _same_origin 挡（页面在别的端口）
             if path == "/api/v2/student/submit":
                 return self._student_submit(qs)
+            # 作业文件提交（multipart）：必须在 _v2_post 的 JSON 解析前拦截
+            if path == "/api/v2/student/homework-upload":
+                if not self._same_origin():
+                    return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
+                return self._student_homework_upload(qs)
+            # 测验答卷含文件 / 文件夹题：multipart 先解析，再交给 QuizAPI
+            if path == "/api/v2/quiz/student/submit" and \
+                    (self.headers.get("Content-Type") or "").lower().startswith("multipart/form-data"):
+                if not self._same_origin():
+                    return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except Exception:
+                    n = 0
+                if n > 100 * 1024 * 1024:
+                    return self._json({"ok": False, "msg": "文件太大（单文件上限 50MB）"}, 413)
+                fld, upl, cleanup = parse_multipart_stream(
+                    self.rfile, self.headers.get("Content-Type") or "",
+                    max_total=100 * 1024 * 1024, remaining=n)
+                try:
+                    ans = {}
+                    try:
+                        ans = json.loads(str((fld.get("answers") or ["{}"])[0] or "{}"))
+                    except Exception:
+                        ans = {}
+                    except Exception: pass
+                    body = {"pub": (fld.get("pub") or [""])[0], "answers": ans,
+                            "_files": upl, "_cleanup": cleanup}
+                    r = _quiz_api(self).post(path, body)
+                    return r if r is not None else self._json({"ok": False, "msg": "未知接口"}, 404)
+                finally:
+                    cleanup()
+            # 网页设计题素材上传（multipart）：教师专用，单文件 40MB。
+            if path == "/api/v2/quiz/web-material" and \
+                    (self.headers.get("Content-Type") or "").lower().startswith("multipart/form-data"):
+                if not self._same_origin():
+                    return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except Exception:
+                    n = 0
+                if n > 100 * 1024 * 1024:
+                    return self._json({"ok": False, "msg": "素材太大（合计上限 100MB）"}, 413)
+                fld, upl, cleanup = parse_multipart_stream(
+                    self.rfile, self.headers.get("Content-Type") or "",
+                    max_total=100 * 1024 * 1024, remaining=n)
+                try:
+                    body = {"paper": (fld.get("paper") or [""])[0],
+                            "qid": (fld.get("qid") or [""])[0], "_files": upl}
+                    r = _quiz_api(self).post(path, body)
+                    return r if r is not None else self._json({"ok": False, "msg": "未知接口"}, 404)
+                finally:
+                    cleanup()
+            # 学生删除自己已上传的作业文件（选错文件时重交）
+            if path == "/api/v2/student/homework-file-delete":
+                if not self._same_origin():
+                    return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
+                return self._student_homework_file_delete()
             if path.startswith("/api/v2/"):
                 if not self._same_origin():
                     return self._json({"ok": False, "msg": "跨站请求被拒绝"}, 403)
@@ -3827,9 +4760,12 @@ class Handler(LEG.Handler):
                 body = self.rfile.read(n) if n > 0 else b""
                 return self._act_api(path, u.query, body=body)
             return super().do_POST()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
         except Exception as e:
+            if type(e).__name__ in ("SSLEOFError", "SSLError", "SSLZeroReturnError",
+                                    "SSLWantReadError", "SSLWantWriteError"):
+                return
             eid = "%08x" % (int(time.time() * 1000) & 0xFFFFFFFF)
             sys.stderr.write("[post] %s -> [%s] %r\n" % (path, eid, e))
             try:
@@ -3841,6 +4777,34 @@ class Handler(LEG.Handler):
     # /api/v2 GET
     # ------------------------------------------------------------------
     def _v2_get(self, path, qs):
+        # 协作批改老师取发布者账号里的答卷文件：先校验该任务确实分给了当前老师，
+        # 再临时切到发布者 FEK 读文件，避免跨账号串数据。
+        if path == "/api/v2/quiz/teacher/assigned-file":
+            if not self._is_teacher():
+                return self._json({"ok": False, "msg": "未登录"}, 401)
+            me = str(ACC.current_account())
+            owner = str((qs.get("owner") or [""])[0] or "")
+            pub_id = str((qs.get("pub") or [""])[0] or "")
+            tid = str((qs.get("task") or [""])[0] or "")
+            sub = str((qs.get("sub") or [""])[0] or "")
+            q = QUIZ if (not owner or owner == me) else QUIZ.for_account(owner)
+            cfg = (q.publish(pub_id) or {}).get("grade_assign") or {}
+            hit = next((t for t in (cfg.get("tasks") or [])
+                        if str(t.get("id")) == tid and str(t.get("account")) == me), None)
+            if not hit:
+                return self._json({"ok": False, "msg": "没有分给你这份批改任务"}, 403)
+            rows_ids = [str(x) for x in (hit.get("row_ids") or [])]
+            if rows_ids and sub not in rows_ids:
+                return self._json({"ok": False, "msg": "这份答卷不在你的任务里"}, 403)
+            p = WS.paths_for(owner or me)
+            old_fek = ENC.get_fek()
+            try:
+                ENC.set_fek(ENC.cached_account_fek(owner or me))
+                api = QuizAPI(self, q, STORE, ACT, p["quiz_files"],
+                              student_row, self._class_name, notify)
+                return api.get("/api/v2/quiz/file", qs)
+            finally:
+                ENC.set_fek(old_fek)
         # 测验/检测（2.0.38）：试卷含答案，走独立鉴权接口，不进同步投影
         if path.startswith("/api/v2/quiz/"):
             r = _quiz_api(self).get(path, qs)
@@ -3921,7 +4885,8 @@ class Handler(LEG.Handler):
             # add = 允许添加该功能页；submit = 允许提交作品（练习不受影响）。
             _dg = CFG.get("design") or {}
             out["design"] = {"enabled": bool(_dg.get("enabled")),
-                             "add": bool(_dg.get("allow_add", True)),
+                             # 2026-12-15：add 与 enabled 合并为一个开关
+                             "add": bool(_dg.get("enabled")),
                              "submit": bool(_dg.get("allow_submit", True)),
                              "window": str(_dg.get("window") or "")}
             # 像素画（2.0.47）：字段与 design 一一对应，学生端同一套判断
@@ -3971,6 +4936,9 @@ class Handler(LEG.Handler):
         if path == "/api/v2/student/submitted":
             # 学习单重复提交前的「已提交过，是否重新提交」提醒（票据鉴权）
             return self._student_submitted(qs)
+        if path == "/api/v2/student/sheet-answers":
+            # 学习单重新打开时回填上次作答（票据鉴权，只给本人）
+            return self._student_sheet_answers(qs)
         if path == "/api/v2/student/sheet-status":
             # 学生端资料行旁的「已提交」状态：按学生会话直接查，不需要票
             return self._student_sheet_status(qs)
@@ -3994,8 +4962,22 @@ class Handler(LEG.Handler):
             if not t:
                 return self._json({"ok": False, "msg": "活动不存在"}, 404)
             subs = ACT.submissions(task)
+            src = t
+            # 2026-12-15：嵌套收集目录任务刚建、学生还沿用旧「课程根」学习单提交时，
+            # 新任务下没有数据。根任务有提交则在这里回退展示，避免大屏一片空白。
+            if not subs:
+                course = str(t.get("course") or t.get("title") or "").strip()
+                if "/" in course:
+                    root = course.split("/", 1)[0]
+                    for old in ACT.tasks():
+                        if (str(old.get("course") or "").strip() == root
+                                or str(old.get("title") or "").strip() == root):
+                            root_subs = ACT.submissions(str(old.get("task_id") or ""))
+                            if root_subs:
+                                subs, src = root_subs, old
+                            break
             # 资料页已删掉归档作品的学生提交，大屏不再显示（历史数据兜底）
-            subs = _act_filter_deleted_archives(t, subs)
+            subs = _act_filter_deleted_archives(src, subs)
             return self._json({"ok": True, "submissions": subs, "task_id": task,
                                "task_title": t["title"],
                                "layout": self._task_layout(task),
@@ -4092,8 +5074,10 @@ class Handler(LEG.Handler):
             # 资料共享：可选的目标教师（不含自己）
             if not self._is_teacher():
                 return self._json({"ok": False, "msg": "未登录"}, 401)
-            return self._json({"ok": True, "me": ACC.current_account(),
-                               "peers": ACCOUNTS.peers(ACC.current_account())})
+            me = ACC.current_account()
+            me_name = ACCOUNTS.nickname_of(me) or (ACCOUNTS.teacher(me) or {}).get("name") or (ACCOUNTS.teacher(me) or {}).get("username") or me
+            return self._json({"ok": True, "me": me, "me_name": me_name,
+                               "peers": ACCOUNTS.peers(me)})
         if path == "/api/v2/teacher/tt-clash":
             # 跨账号同班冲突检测（2026-11-05）：多教师账号可能教同一个班
             #（各自工作区里建了同名班级），同一时段同一班会真实撞车。
@@ -4200,6 +5184,21 @@ class Handler(LEG.Handler):
             return self._json({"ok": True, "urls": urls, "port": port,
                                "school": CFG.get("school_name") or "",
                                "account": str(acc)})
+        if path == "/api/v2/teacher/prefs":
+            # 2026-12-25：账号级界面偏好（主题色调 / 明暗模式）跨设备同步。
+            # 只存 UI 偏好，不含敏感数据，明文小文件即可，不依赖 FEK。
+            s = self._session()
+            if not s or s.get("role") != "teacher":
+                return self._json({"ok": False, "msg": "未登录"}, 401)
+            acc = str(s.get("account") or ACC.current_account() or "")
+            pf = os.path.join(DATA_DIR, "accounts", acc, "ui_prefs.json")
+            try:
+                prefs = json.load(open(pf, "r", encoding="utf-8")) if os.path.isfile(pf) else {}
+                if not isinstance(prefs, dict):
+                    prefs = {}
+            except Exception:
+                prefs = {}
+            return self._json({"ok": True, "prefs": prefs})
         if path == "/api/v2/teacher/nickname":
             # 教师称呼昵称（账号级，写 accounts.json）：设置页「称呼昵称」用。
             # 之前只存本机 localStorage，换设备/重装后昵称丢失，这里改成服务端权威。
@@ -4281,9 +5280,21 @@ class Handler(LEG.Handler):
                 pass
             return self._json({"ok": True, "courses": names})
         if path == "/api/v2/design/assets":
-            # 图片素材（2.0.41）：老师从「资料」下发给本班的图片，学生可直接插进网页。
-            # 只列图片、只列本班、只列没被收回的；地址统一走 /cw/<文件id> 闸门，
+            # 素材库（2026-12-24）：老师从「资料」下发的各种文件——图片、网页、
+            # 音频、视频、PDF/文档等，学生可直接插进网页或做多网页链接跳转。
+            # 只列本班、只列没被收回的；地址统一走 /cw/<文件id> 闸门，
             # 学生用自己的会话就能取到，导出 PNG 时前端也能内联成 dataURL。
+            def _asset_kind(nm):
+                e = _ext_of(nm)
+                if e in ("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"): return "image"
+                if e in ("html", "htm"): return "html"
+                if e in ("mp3", "wav", "ogg", "m4a", "aac", "flac"): return "audio"
+                if e in ("mp4", "webm", "ogv", "mov", "m4v"): return "video"
+                if e == "pdf": return "pdf"
+                if e == "css": return "css"
+                if e in ("js", "mjs"): return "script"
+                if e in ("txt", "md", "csv", "json", "xml", "log"): return "text"
+                return "file"
             s = self._session()
             if not s or s.get("role") not in ("student", "teacher"):
                 return self._json({"ok": False, "msg": "未登录"}, 401)
@@ -4293,10 +5304,9 @@ class Handler(LEG.Handler):
                 if not stu:
                     return self._json({"ok": False, "msg": "学生档案不存在"}, 404)
                 cid = str(stu.get("class_id") or "")
-            IMG_EXT = ("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif")
             if s["role"] == "teacher":
-                # 教师练习（2.0.41）：教师看到的应该是**课件库里全部图片**——
-                # 老师是先挑图、再下发，不能要求他"先下发给班级"才能自己用。
+                # 教师练习：教师看到的是**课件库里的全部素材**——
+                # 老师是先挑素材、再下发，不能要求他"先下发给班级"才能自己用。
                 rows = []
                 try:
                     courses, _err = LEG.CW.list_courses()
@@ -4312,8 +5322,6 @@ class Handler(LEG.Handler):
                         files = []
                     for f in files:
                         nm = str(f.get("name") or "")
-                        if _ext_of(nm) not in IMG_EXT:
-                            continue
                         # 学生交上来的作品截图（归档目录）不放进素材库：
                         # 那些是作业结果，不是可复用的图片资源，而且常是空白页。
                         if f.get("archived"):
@@ -4326,6 +5334,8 @@ class Handler(LEG.Handler):
                             "url": "/cw/" + urllib.parse.quote(fid),
                             "course": cname,
                             "date": str(f.get("mtime") or ""),
+                            "ext": _ext_of(nm), "kind": _asset_kind(nm),
+                            "size": f.get("size") or 0,
                         })
                 rows.sort(key=lambda x: (x["course"], x["title"]))
                 return self._json({"ok": True, "assets": rows, "scope": "teacher",
@@ -4346,8 +5356,6 @@ class Handler(LEG.Handler):
                 if not fid or fid in seen:
                     continue
                 title = str(m.get("title") or "").strip() or fid.rsplit("/", 1)[-1]
-                if _ext_of(title) not in IMG_EXT:
-                    continue
                 seen.add(fid)
                 rows.append({
                     "id": fid,
@@ -4355,6 +5363,8 @@ class Handler(LEG.Handler):
                     "url": "/cw/" + urllib.parse.quote(fid),
                     "course": str(m.get("lesson") or m.get("subject") or "").strip(),
                     "date": str(m.get("date") or ""),
+                    "ext": _ext_of(title), "kind": _asset_kind(title),
+                    "size": m.get("size") or 0,
                 })
             rows.sort(key=lambda x: (x["course"], x["title"]))
             return self._json({"ok": True, "assets": rows,
@@ -4754,14 +5764,21 @@ class Handler(LEG.Handler):
                          "seats": STORE.table_rows("seats")}
         tables = PJ.project(scope, ctx, tables, CFG, stats_scores=stat_rows,
                             group_src=group_src)
-        SESS.touch(self._cookie_token())
+        _tok = self._cookie_token()
+        SESS.touch(_tok)
+        _s = SESS.get(_tok)
+        _ck = None
+        if _s:
+            _hrs = float(_s.get("hours") or (8 if _s.get("role") == "student" else 12))
+            _ck = self._set_cookie(_tok, _hrs,
+                                   name=("wb_ssid" if _s.get("role") == "student" else "wb_sid"))
         return self._json({
             "ok": True, "rev": rev, "since": since, "has_more": has_more,
             "tables": tables,
             "modules": PJ.module_flags(CFG),
             "visibility": CFG.get("visibility", {}),
             "server_time": now_str(),
-        })
+        }, cookie=_ck)
 
     def _sse(self, qs):
         s = self._session()
@@ -5078,7 +6095,7 @@ class Handler(LEG.Handler):
         for row in STORE.table_rows("guides"):
             if str(row.get("id")) != gid:
                 continue
-            if str(row.get("class_id")) != str(r.get("class_id")):
+            if not _student_in_class(r, row.get("class_id")):
                 break
             items = row.get("items") or []
             if isinstance(items, str):
@@ -5203,7 +6220,9 @@ class Handler(LEG.Handler):
             ENC.set_fek(None)
             rows = []
         for r in rows:
-            if str(r.get("class_id")) != str(cid):
+            # 2026-12-15：兼属班学生在登录下拉里也要出现，否则选兼属班时
+            # 看不到自己的学号，无法登录（主班登录又会被资料闸门判串班）。
+            if not _student_in_class(r, cid):
                 continue
             out.append({"id": r.get("id"),
                         "no": str(r.get("student_no") or ""),
@@ -5354,8 +6373,142 @@ class Handler(LEG.Handler):
                            "msg": "课件库目录不存在（还没有上传过资料）"}, 404)
         return root, None
 
-    def _pack_courseware(self, jid, root, account=None):
-        """后台打包：逐文件、逐块上报进度，供前端进度条实时显示。"""
+    @staticmethod
+    def _html_used_names(html):
+        """2026-12-23：从网页代码里提取真实引用的资源文件名（小写、URL 解码）。"""
+        import html as _html
+        txt = _html.unescape(str(html or ""))
+        names = set()
+        pat = r"""(?:src|href|data-src|poster)\s*=\s*["']([^"']+)["']|url\(\s*["']?([^)"']+)["']?\s*\)"""
+        for m in re.finditer(pat, txt, re.I):
+            u = (m.group(1) or m.group(2) or "").strip()
+            if not u or re.match(r"^(data:|https?:|//|#|javascript:|mailto:|tel:)", u, re.I):
+                continue
+            u = u.split("?", 1)[0].split("#", 1)[0]
+            try:
+                u = urllib.parse.unquote(u)
+            except Exception:
+                pass
+            nm = u.replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
+            if nm:
+                names.add(nm)
+        return names
+
+    @staticmethod
+    def _makeup_dir_match(name, no_keys, name_keys):
+        """学生归档文件夹名（通常为「学号-姓名」）是否命中补考名单。"""
+        for no in no_keys:
+            if name == no or name.startswith(no + "-") or name.startswith(no + "_") or name.startswith(no + " "):
+                return True
+        if no_keys and name_keys:
+            for no in no_keys:
+                if len(no) >= 4 and no in name and any(nm in name for nm in name_keys):
+                    return True
+        if not no_keys:
+            for nm in name_keys:
+                if name.endswith("-" + nm) or name.endswith("_" + nm):
+                    return True
+        return False
+
+    def _makeup_export_dirs(self, root, makeup_pub):
+        """2026-12-25：按补考名单定位课件库里的学生归档文件夹（不按班整包导出）。"""
+        try:
+            pub = QUIZ.publish(str(makeup_pub or "")) or {}
+        except Exception:
+            return []
+        mk = ((pub.get("makeup") or {}).get("students") or [])
+        if not mk:
+            return []
+        no_keys, name_keys = set(), set()
+        for s in mk:
+            if not isinstance(s, dict):
+                continue
+            for k in ("no", "student_no", "id"):
+                v = str(s.get(k) or "").strip()
+                if v and len(v) >= 3:
+                    no_keys.add(v)
+            nm = str(s.get("name") or "").strip()
+            if nm:
+                name_keys.add(nm)
+        if not no_keys and not name_keys:
+            return []
+        out = []
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            base = os.path.basename(dirpath)
+            if self._makeup_dir_match(base, no_keys, name_keys):
+                out.append(os.path.relpath(dirpath, root).replace(os.sep, "/"))
+        return sorted(set(out))
+
+    def _courseware_pack_files(self, root, dirs, only_used=False, skip_preview=False,
+                               makeup_pub=None):
+        """统一计算导出文件清单（打包与体积预估共用，保证所见即所得）。"""
+        if makeup_pub:
+            dirs = self._makeup_export_dirs(root, makeup_pub)
+        # 父子目录同时勾选时只保留最上层，避免同一批文件被重复打包
+        dirs = sorted(set(str(d or "").strip().strip("/")
+                          for d in (dirs or []) if str(d or "").strip().strip("/")))
+        clean = []
+        for d in dirs:
+            if any(d.startswith(p + "/") for p in clean):
+                continue
+            clean.append(d)
+        targets = []
+        if clean:
+            for d in clean:
+                targets.append((os.path.join(root, d), d.strip("/") + "/"))
+        else:
+            targets.append((root, ""))
+        files = []
+        img_re = re.compile(r"\.(png|jpe?g|gif|webp|bmp|ico|svg)$", re.I)
+        for walkroot, prefix in targets:
+            if not os.path.isdir(walkroot):
+                continue
+            for dirpath, dirnames, filenames in os.walk(walkroot):
+                dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+                used_names = None
+                if only_used:
+                    used_names = set()
+                    htm_found = False
+                    for f0 in filenames:
+                        if f0.lower().endswith((".html", ".htm")):
+                            p0 = os.path.join(dirpath, f0)
+                            try:
+                                if os.path.getsize(p0) >= 8 * 1024 * 1024:
+                                    continue
+                                with open(p0, "rb") as fh:
+                                    raw = fh.read()
+                                if raw[:4] == b"WBF1":
+                                    raw = ENC.dec_file(raw)
+                                used_names |= self._html_used_names(raw.decode("utf-8", "replace"))
+                                htm_found = True
+                            except Exception:
+                                pass
+                    if not htm_found:
+                        used_names = None
+                for fn in filenames:
+                    if fn.startswith("."):
+                        continue
+                    if skip_preview and fn == "网页预览.png":
+                        continue
+                    if (only_used and used_names is not None and img_re.search(fn)
+                            and fn != "网页预览.png" and fn.lower() not in used_names):
+                        continue
+                    full = os.path.join(dirpath, fn)
+                    try:
+                        size = os.path.getsize(full)
+                    except Exception:
+                        size = 0
+                    rel = prefix + os.path.relpath(full, walkroot).replace(os.sep, "/")
+                    files.append((full, rel, size))
+        return files
+
+    def _pack_courseware(self, jid, root, account=None, dirs=None, only_used=False,
+                         skip_preview=False, encrypt_pwd=None, makeup_pub=None):
+        """后台打包：逐文件、逐块上报进度。dirs 非空时只打这些文件夹。
+        only_used=True 时按同目录网页代码自动识别实际用到的图片，跳过未引用素材。
+        makeup_pub 非空时按补考名单自动匹配学生归档文件夹。
+        """
         if account:
             ACC.set_account(account)
             ENC.set_fek(ENC.cached_account_fek(account))  # 后台线程显式注入 FEK
@@ -5363,18 +6516,7 @@ class Handler(LEG.Handler):
         os.makedirs(bdir, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         out = os.path.join(bdir, "courseware-%s.zip" % stamp)
-        files = []
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-            for fn in filenames:
-                if fn.startswith("."):
-                    continue
-                full = os.path.join(dirpath, fn)
-                try:
-                    size = os.path.getsize(full)
-                except Exception:
-                    size = 0
-                files.append((full, os.path.relpath(full, root).replace(os.sep, "/"), size))
+        files = self._courseware_pack_files(root, dirs, only_used, skip_preview, makeup_pub)
         total = sum(x[2] for x in files)
         _pack_job_set(jid, phase="packing", total=total, filesTotal=len(files),
                       done=0, filesDone=0, percent=0)
@@ -5435,8 +6577,33 @@ class Handler(LEG.Handler):
         except Exception:
             pass
         name = "资料包-%s.zip" % stamp
+        if encrypt_pwd:
+            cwz = os.path.join(bdir, "courseware-%s.cwzip" % stamp)
+            cwz_name = name[:-4] + ".cwzip"
+            try:
+                def _enc_prog(done_b, tot_b):
+                    # 2026-12-25：加密阶段单独上报真实字节进度，避免前端只能看到
+                    # 打包 40% 后直接跳到 100%（旧 percent 把加密压在 90~99 区间）。
+                    _pack_job_set(jid, phase="packing", stage="encrypting", done=total,
+                                  filesDone=n, percent=min(99, 90 + int(done_b * 9 / tot_b)),
+                                  enc_done=done_b, enc_total=tot_b,
+                                  enc_percent=min(99, int(done_b * 100 / tot_b)))
+                _cwz_stream_encrypt(out, cwz, encrypt_pwd, cwz_name, _enc_prog)
+                try:
+                    os.remove(out)
+                except Exception:
+                    pass
+                out, name = cwz, cwz_name
+            except Exception as e:
+                try:
+                    os.remove(cwz)
+                except Exception:
+                    pass
+                _pack_job_set(jid, phase="error", error="加密失败：%s" % e, errorCode=500)
+                return
         _pack_job_set(jid, phase="ready", path=out, name=name, files=n,
-                      size=os.path.getsize(out), done=total, percent=100)
+                      size=os.path.getsize(out), done=total, percent=100,
+                      encrypted=bool(encrypt_pwd))
 
     def _export_files(self):
         """兼容老调用：同步打包并直接下载。前端新流程走 start/progress/download。"""
@@ -5459,6 +6626,27 @@ class Handler(LEG.Handler):
                         ctype="application/zip", name=j["name"])
         return None
 
+    def _export_files_estimate(self):
+        """导出前按实际过滤规则预估文件数 / 体积，避免老师盲选目录。"""
+        if not self._is_teacher():
+            return self._json({"ok": False, "msg": "未登录"}, 401)
+        root, err = self._export_files_guard()
+        if err:
+            return self._json(*err)
+        body = self._read_json() or {}
+        dirs = body.get("dirs") or []
+        if not isinstance(dirs, list):
+            dirs = [dirs]
+        dirs = [str(d or "").strip().strip("/") for d in dirs if str(d or "").strip()]
+        only_used = bool(body.get("only_used"))
+        skip_preview = bool(body.get("skip_preview"))
+        makeup_pub = str(body.get("makeup_pub") or "").strip()
+        files = self._courseware_pack_files(root, dirs, only_used, skip_preview, makeup_pub)
+        total = sum(x[2] for x in files)
+        return self._json({"ok": True, "files": len(files), "bytes": total,
+                           "mb": round(total / 1048576.0, 1),
+                           "folders": len(self._makeup_export_dirs(root, makeup_pub)) if makeup_pub else 0})
+
     def _export_files_start(self):
         if not self._is_teacher():
             return self._json({"ok": False, "msg": "未登录"}, 401)
@@ -5468,10 +6656,34 @@ class Handler(LEG.Handler):
         root, err = self._export_files_guard()
         if err:
             return self._json(*err)
+        body = self._read_json() or {}
+        raw_dirs = body.get("dirs")
+        if raw_dirs is None:
+            raw_dirs = [body.get("dir") or ""]
+        if not isinstance(raw_dirs, list):
+            raw_dirs = [raw_dirs]
+        makeup_pub = str(body.get("makeup_pub") or "").strip()
+        dirs = []
+        if not makeup_pub:
+            for d in raw_dirs:
+                d = str(d or "").strip().strip("/")
+                if not d:
+                    continue
+                # 防目录穿越：只允许普通相对路径
+                if ".." in d.split("/") or d.startswith("/") or chr(92) in d:
+                    return self._json({"ok": False, "msg": "文件夹路径不合法"}, 400)
+                if not os.path.isdir(os.path.join(root, d)):
+                    return self._json({"ok": False, "msg": "文件夹不存在：" + d}, 404)
+                if d not in dirs:
+                    dirs.append(d)
+        only_used = bool(body.get("only_used") or body.get("used_only"))
+        skip_preview = bool(body.get("skip_preview"))
+        encrypt_pwd = body.get("encrypt_pwd") or None
         s = self._session()
         jid = _pack_job_new("export", s, A.parse_cookie(self.headers.get("Cookie")))
         threading.Thread(target=self._pack_courseware,
-                         args=(jid, root, (s or {}).get("account")),
+                         args=(jid, root, (s or {}).get("account"), dirs, only_used,
+                               skip_preview, encrypt_pwd, makeup_pub),
                          name="pack-courseware", daemon=True).start()
         return self._json({"ok": True, "job": jid})
 
@@ -5491,7 +6703,8 @@ class Handler(LEG.Handler):
         if not self._is_teacher():
             return None, ({"ok": False, "msg": "未登录"}, 401)
         j = _pack_job_get((qs.get("job") or [""])[0],
-                          A.parse_cookie(self.headers.get("Cookie")))
+                          A.parse_cookie(self.headers.get("Cookie")),
+                          (self._session() or {}).get("account"))
         if not j or j.get("kind") != kind:
             return None, ({"ok": False, "msg": "任务不存在或已过期，请重新操作"}, 404)
         if need_ready and j.get("phase") != "ready":
@@ -5507,12 +6720,30 @@ class Handler(LEG.Handler):
                            "done": j.get("done") or 0, "total": j.get("total") or 0,
                            "filesDone": j.get("filesDone") or 0,
                            "filesTotal": j.get("filesTotal") or 0,
-                           "error": j.get("error") or ""})
+                           "error": j.get("error") or "",
+                           "stage": j.get("stage") or "",
+                           "name": j.get("name") or "",
+                           "size": j.get("size") or 0,
+                           "enc_done": j.get("enc_done") or 0,
+                           "enc_total": j.get("enc_total") or 0,
+                           "enc_percent": j.get("enc_percent") or 0,
+                           "encrypted": bool(j.get("encrypted"))})
 
     def _export_files_download(self, qs):
         j, err = self._pack_job_reply(qs, "export", need_ready=True)
         if err:
-            return self._json(*err)
+            # 浏览器「创建任务」等外部下载器复制粘贴链接时不会带登录 Cookie，
+            # 会拿到 401 而下载失败。已就绪任务的 job id 是高熵随机凭据，
+            # 仅在 2 小时内、任务 ready 且文件仍存在时允许免登录直接下载。
+            jid = str((qs.get("job") or [""])[0] or "")
+            with PACK_JOBS_LOCK:
+                rec = _pack_ready_load().get(jid)
+            if (rec and rec.get("kind") == "export" and rec.get("phase") == "ready"
+                    and time.time() - float(rec.get("created", 0)) < PACK_READY_TTL
+                    and os.path.isfile(str(rec.get("path") or ""))):
+                j, err = rec, None
+            if err:
+                return self._json(*err)
         self._serve_abs(j["path"], download=True,
                         ctype="application/zip", name=j["name"])
         return None
@@ -5759,7 +6990,18 @@ class Handler(LEG.Handler):
     # /api/v2 POST
     # ------------------------------------------------------------------
     def _v2_post(self, path):
+        # 教师列表：前端 quizApi()/fetch 有的走 POST，GET 分发器里已有同一实现；
+        # 之前 POST 落到「未知接口」，批改分工弹窗会报「读取教师列表失败：未知接口」。
+        if path == "/api/v2/teacher/peers":
+            if not self._is_teacher():
+                return self._json({"ok": False, "msg": "未登录"}, 401)
+            me = ACC.current_account()
+            me_name = ACCOUNTS.nickname_of(me) or (ACCOUNTS.teacher(me) or {}).get("name") or (ACCOUNTS.teacher(me) or {}).get("username") or me
+            return self._json({"ok": True, "me": me, "me_name": me_name,
+                               "peers": ACCOUNTS.peers(me)})
         # 资料包导出任务：无请求体，但不能落进 _read_json 的 JSON 解析
+        if path == "/api/v2/teacher/export-files/estimate":
+            return self._export_files_estimate()
         if path == "/api/v2/teacher/export-files/start":
             return self._export_files_start()
         if path == "/api/v2/teacher/pack-cancel":
@@ -5778,6 +7020,33 @@ class Handler(LEG.Handler):
         body = self._read_json()
         if body is None:
             return          # 请求体过大，_read_json 已经回过 413 了
+        if path == "/api/v2/teacher/prefs":
+            s = self._session()
+            if not s or s.get("role") != "teacher":
+                return self._json({"ok": False, "msg": "未登录"}, 401)
+            acc = str(s.get("account") or ACC.current_account() or "")
+            pdir = os.path.join(DATA_DIR, "accounts", acc)
+            pf = os.path.join(pdir, "ui_prefs.json")
+            try:
+                cur = json.load(open(pf, "r", encoding="utf-8")) if os.path.isfile(pf) else {}
+                if not isinstance(cur, dict):
+                    cur = {}
+            except Exception:
+                cur = {}
+            for k in ("wb-theme", "wb-mode", "wb-density"):
+                if k in body and body[k] is not None:
+                    v = str(body[k]).strip()[:40]
+                    if v:
+                        cur[k] = v
+            try:
+                os.makedirs(pdir, exist_ok=True)
+                tmp = pf + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(cur, f, ensure_ascii=False)
+                os.replace(tmp, pf)
+            except Exception as e:
+                return self._json({"ok": False, "msg": "保存偏好失败：%s" % e}, 500)
+            return self._json({"ok": True, "prefs": cur})
         if path == "/api/v2/pixel/work/delete":
             # 教师端像素画作品删除：活动提交记录 + 资料归档文件一起删
             if not self._is_teacher():
@@ -5866,8 +7135,13 @@ class Handler(LEG.Handler):
             sub = str((q2.get("sub") or [body.get("sub") or ""])[0] or "").strip()
             if not sub.isdigit():
                 return self._json({"ok": False, "msg": "缺少或非法的 sub"}, 400)
+            # 2026-12-21：先清资料归档副本，再删提交记录；否则学生重交时
+            # 同名文件已存在，归档会加「第N题-网页设计_」前缀另存一份。
+            un = _act_unarchive_submission(task, sub) if task else {"removed": 0}
             ok = ACT.delete_submission(int(sub))
-            return self._json({"ok": ok, "message": "提交数据已删除" if ok else "提交数据不存在"},
+            extra = ("，并清理归档文件 %d 个" % un.get("removed")) if un.get("removed") else ""
+            return self._json({"ok": ok, "removed": un.get("removed") or 0,
+                               "message": ("提交数据已删除" + extra) if ok else "提交数据不存在"},
                               200 if ok else 404)
         # ------------------------------------------------------------------
         # 活动管理（2026-11-03 · 方案 B）：新建/改名/删除/清空/删单条
@@ -6195,6 +7469,14 @@ class Handler(LEG.Handler):
             hours = CFG["teacher"].get("session_hours", 12)
             tok = SESS.create(role, hours, account=acc_id)
             ACC.set_account(acc_id)
+            # 2026-12-23：登录后后台预热资料目录索引，1.5 万文件的首次扫描
+            # 不再卡在老师点开「资料」那一刻（写操作仍会立即清缓存）。
+            if role == "teacher":
+                try:
+                    threading.Thread(target=_cw_warm_account, args=(acc_id,),
+                                     name="cw-warm", daemon=True).start()
+                except Exception:
+                    pass
             # 2026-11-25 静态加密：登录时用明文密码解出 FEK，存会话内存态。
             # 服务重启 / 会话过期 → FEK 随之消失，必须重新登录。
             if role == "teacher":
@@ -6214,9 +7496,11 @@ class Handler(LEG.Handler):
                 hours=hours)
         if path == "/api/v2/auth/student":
             ip = A.client_ip(self)
-            # 机房/代理上网时同一个出口 IP 后面可能是整班 45 人，
-            # IP 维度只做“异常刷接口”的粗拦截；防爆破靠下面的学号维度。
-            if not A.rate_ok("s:" + ip, 120, 60):
+            # 机房/代理上网时同一个出口 IP 后面可能是整班 45 人；
+            # 2026-12-16：校内局域网集中考试，3 个考场约 165 人可能同一分钟登录，
+            # 原来的 120/min 会误伤，调到 300/min。仍只用 IP 做粗拦截，
+            # 防爆破靠下面的学号维度（10/min）与账号密码。
+            if not A.rate_ok("s:" + ip, 300, 60):
                 return self._json({"ok": False, "msg": "登录请求太多，请 1 分钟后再试"}, 429)
             # 2026-11-25 账号隔离：登录必须带入口令牌 e，只在令牌账号的
             # 工作区里找学生。改 class_id 账号前缀 / 换学号都串不到别的老师。
@@ -6667,8 +7951,9 @@ class Handler(LEG.Handler):
             d = design_cfg()
             if "enabled" in body:
                 d["enabled"] = bool(body["enabled"])
-            if "allow_add" in body:
-                d["allow_add"] = bool(body["allow_add"])
+            # 2026-12-15：教师端已移除「允许学生添加」开关；入口只认总开关，
+            # 旧客户端即便仍传 allow_add，也强制跟随 enabled，避免两开关打架。
+            d["allow_add"] = bool(d.get("enabled"))
             if "allow_submit" in body:
                 d["allow_submit"] = bool(body["allow_submit"])
             if "course" in body:
@@ -7613,6 +8898,233 @@ class Handler(LEG.Handler):
         return self._json({"ok": True, "rev": STORE.rev(), "status": status,
                            "kept_checked": status != str(body.get("status") or "submitted")})
 
+    def _student_homework_upload(self, qs):
+        """作业文件提交（2026-12-02）：学生把作业文件传给老师，服务端直接归档到
+        教师在作业里指定的资料文件夹。独立于大屏学习单提交服务（submission-system），
+        两者不共用接口 / 不共用目录，避免功能冲突。 """
+        s = self._session()
+        if not s or s["role"] != "student":
+            return self._json({"ok": False, "msg": "未登录"}, 401)
+        if not PJ.module_flags(CFG).get("homework", True):
+            return self._json({"ok": False, "msg": "老师未开放作业功能"}, 403)
+        ctype = self.headers.get("Content-Type") or ""
+        if not ctype.lower().startswith("multipart/form-data"):
+            return self._json({"ok": False, "msg": "请用表单上传文件"}, 400)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except Exception:
+            length = 0
+        if length <= 0:
+            return self._json({"ok": False, "msg": "没有收到内容"}, 400)
+        if length > 40 * 1024 * 1024:
+            return self._json({"ok": False, "msg": "文件太大（单次上限 40MB）"}, 413)
+        raw = self.rfile.read(length)
+        fields, files = parse_multipart(raw, ctype)
+        hw_id = str((fields.get("homework_id") or [""])[0] or "").strip()
+        if not hw_id:
+            return self._json({"ok": False, "msg": "缺少 homework_id"}, 400)
+        hw = STORE.get_row("homeworks", hw_id)
+        if not hw:
+            return self._json({"ok": False, "msg": "这项作业不存在"}, 404)
+        sid = s.get("student_id")
+        st = student_row(sid) or {}
+        # 2026-12-16：兼属班学生也要能交本班作业（考试账号场景：学生主班在
+        # 原班，考试时段以兼属班登录）。与名单 / 课件闸门统一口径。
+        if not _student_in_class(st, hw.get("class_id")):
+            return self._json({"ok": False, "msg": "这不是你们班的作业"}, 403)
+        if not hw.get("allow_file"):
+            return self._json({"ok": False, "msg": "这项作业不需要提交文件"}, 403)
+        if not files:
+            return self._json({"ok": False, "msg": "没有收到文件"}, 400)
+
+        # 目标资料文件夹：作业里选的 course/sub，没选就用作业课程名根目录。
+        folder = str(hw.get("file_folder") or "").replace("\\", "/").strip("/")
+        course = hw.get("subject") or ""
+        sub = ""
+        if folder and "/" in folder:
+            course, sub = folder.split("/", 1)
+        elif folder:
+            course = folder
+        safe = LEG.CW.safe_course(course) if course else ""
+        parts = [x for x in sub.split("/") if x and x != "."] if sub else []
+        if any(x == ".." for x in parts):
+            return self._json({"ok": False, "msg": "归档目录不合法"}, 400)
+        rel_dir = "/".join([safe] + [LEG.CW.safe_name(x) for x in parts]) if safe else ""
+        dst_dir = LEG.CW.abs_of(rel_dir) if rel_dir else None
+        if not dst_dir:
+            return self._json({"ok": False, "msg": "归档目录无效，请让老师重新设置作业文件夹"}, 400)
+        # 按「班级 / 学号-姓名」分目录，与资料页其它归档口径一致
+        cls_row = STORE.get_row("classes", str(hw.get("class_id") or "")) or {}
+        cls_name = LEG.CW._safe_folder(str(cls_row.get("name") or ""), "未分班")
+        no = str(st.get("student_no") or st.get("no") or st.get("sid") or "")
+        nm = str(st.get("name") or "")
+        stu_dir_name = LEG.CW._student_folder(no, nm, "")
+        final_dir = os.path.normpath(os.path.join(dst_dir, cls_name, stu_dir_name))
+        try:
+            if os.path.commonpath([os.path.normpath(dst_dir), final_dir]) != os.path.normpath(dst_dir):
+                return self._json({"ok": False, "msg": "归档路径越界"}, 400)
+        except ValueError:
+            return self._json({"ok": False, "msg": "归档路径越界"}, 400)
+
+        saved = []
+        try:
+            os.makedirs(final_dir, exist_ok=True)
+        except Exception as e:
+            return self._json({"ok": False, "msg": "建归档目录失败：%s" % e}, 500)
+        # 2026-12-16：文件夹提交。multipart 文件名带 webkitRelativePath，
+        # 这里逐段清洗后保留子目录；总大小仍受上面 40MB 限制。
+        for f in files[:200]:
+            try:
+                raw = str(f.get("name") or "file").replace("\\", "/").strip("/")
+                segs = []
+                unsafe = False
+                for seg in raw.split("/"):
+                    if seg in ("", "."):
+                        continue
+                    if seg == "..":
+                        unsafe = True
+                        break
+                    s = LEG.CW.safe_name(LEG.CW.fix_filename(seg, max_len=120))
+                    if s and s != ".":
+                        segs.append(s)
+                if unsafe or not segs:
+                    continue
+                name = segs.pop()
+                file_dir = os.path.join(final_dir, *segs)
+                if os.path.commonpath([os.path.normpath(final_dir),
+                                       os.path.normpath(file_dir)]) != os.path.normpath(final_dir):
+                    continue
+                os.makedirs(file_dir, exist_ok=True)
+                blob = f.get("data") or b""
+                if not blob:
+                    continue
+                # 静态加密：按当前账号 FEK 落盘（学生会话已按所属教师账号绑定 FEK）
+                try:
+                    if ENC.get_fek() and blob[:4] != b"WBF1":
+                        blob = ENC.enc_file(blob)
+                except Exception:
+                    pass
+                target, _renamed = LEG.CW._unique_target(file_dir, name)
+                with open(target, "wb") as fh:
+                    fh.write(blob)
+                saved.append({"name": os.path.basename(target),
+                              "rel": LEG.CW.rel_of(target)})
+            except Exception as e:
+                saved.append({"name": f.get("name") or "?", "error": str(e)[:60]})
+        if not saved:
+            return self._json({"ok": False, "msg": "文件内容为空，未保存"}, 400)
+        # 更新作业提交记录：标记已交 + 记下上传文件
+        try:
+            rid = int(float(hw_id)) * 100000 + int(float(sid))
+        except Exception:
+            rid = "hw%s-%s" % (hw_id, sid)
+        old = STORE.get_row("homework_records", rid) or {}
+        row = dict(old)
+        row.pop("_rev", None)
+        row.update({
+            "id": rid, "homework_id": hw_id, "student_id": sid,
+            "status": "submitted", "type": old.get("type") or "practice",
+            "note": old.get("note") or "",
+            "files": [x["rel"] for x in saved if x.get("rel")],
+            "updated_at": now_str(),
+        })
+        STORE.upsert("homework_records", row, "student")
+        STORE.audit("student:%s" % sid, "homework-upload",
+                    "%s %d 文件" % (hw_id, len(saved)))
+        notify()
+        return self._json({"ok": True, "files": saved, "rev": STORE.rev()})
+
+    def _student_homework_file(self, qs):
+        """学生预览自己已上传的作业文件：只认提交记录里登记的 rel 路径。"""
+        s = self._session()
+        if not s or s.get("role") != "student":
+            return self._json({"ok": False, "msg": "未登录"}, 401)
+        hw_id = str((qs.get("homework_id") or [""])[0] or "").strip()
+        rel = str((qs.get("rel") or [""])[0] or "").strip()
+        if not hw_id or not rel:
+            return self._json({"ok": False, "msg": "缺少文件参数"}, 400)
+        sid = s.get("student_id")
+        try:
+            rid = int(float(hw_id)) * 100000 + int(float(sid))
+        except Exception:
+            rid = "hw%s-%s" % (hw_id, sid)
+        rec = STORE.get_row("homework_records", rid)
+        if not rec or str(rec.get("student_id")) != str(sid):
+            return self._json({"ok": False, "msg": "找不到你的提交记录"}, 404)
+        if rel not in [str(x or "") for x in (rec.get("files") or [])]:
+            return self._json({"ok": False, "msg": "这个文件不在你的提交里"}, 403)
+        full = LEG.CW.abs_of(rel, must_exist=True)
+        if not full or not os.path.isfile(full):
+            return self._json({"ok": False, "msg": "文件已不存在"}, 404)
+        import mimetypes
+        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        try:
+            with open(full, "rb") as fh:
+                body = fh.read()
+        except OSError:
+            return self._json({"ok": False, "msg": "文件读取失败"}, 500)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Disposition", "inline")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _student_homework_file_delete(self):
+        """学生删除自己已上传的作业文件：选错文件时直接在作业详情里删掉重交。"""
+        s = self._session()
+        if not s or s.get("role") != "student":
+            return self._json({"ok": False, "msg": "未登录"}, 401)
+        body = self._read_json() or {}
+        hw_id = str(body.get("homework_id") or "").strip()
+        rels = body.get("files") or []
+        if isinstance(rels, str):
+            rels = [rels]
+        rels = [str(x or "").strip() for x in rels if str(x or "").strip()]
+        if not hw_id or not rels:
+            return self._json({"ok": False, "msg": "没有要删除的文件"}, 400)
+        sid = s.get("student_id")
+        try:
+            rid = int(float(hw_id)) * 100000 + int(float(sid))
+        except Exception:
+            rid = "hw%s-%s" % (hw_id, sid)
+        rec = STORE.get_row("homework_records", rid)
+        if not rec or str(rec.get("student_id")) != str(sid):
+            return self._json({"ok": False, "msg": "找不到你的提交记录"}, 404)
+        old = [str(x or "") for x in (rec.get("files") or []) if str(x or "")]
+        remove = set(rels) & set(old)
+        if not remove:
+            return self._json({"ok": False, "msg": "这些文件不在你的提交里"}, 403)
+        for rel in remove:
+            full = LEG.CW.abs_of(rel, must_exist=True)
+            if not full or not os.path.isfile(full):
+                continue
+            try:
+                os.remove(full)
+                # 顺手清掉空掉的子目录（保留课程/作业/班级/学生目录）
+                d = os.path.dirname(full)
+                base = os.path.normpath(LEG.CW.abs_of(rel) or d)
+                for _ in range(4):
+                    if not os.path.isdir(d) or os.listdir(d):
+                        break
+                    os.rmdir(d)
+                    d = os.path.dirname(d)
+            except OSError:
+                pass
+        left = [x for x in old if x not in remove]
+        row = dict(rec)
+        row.pop("_rev", None)
+        row.update({"files": left,
+                    "status": "submitted" if left else "missing",
+                    "updated_at": now_str()})
+        STORE.upsert("homework_records", row, "student")
+        STORE.audit("student:%s" % sid, "homework-file-delete",
+                    "%s %d 文件" % (hw_id, len(remove)))
+        notify()
+        return self._json({"ok": True, "deleted": len(remove),
+                           "files": left, "rev": STORE.rev()})
+
     # ---------------------------------------------------------------
     # 课堂签到：学生端「一键签到」→ 写考勤 → 教师端座位表实时看到
     # ---------------------------------------------------------------
@@ -8029,6 +9541,9 @@ class Handler(LEG.Handler):
         """
         if not self._checkin_enabled():
             return False, "老师已关闭课堂签到"
+        # 2026-12-19：退学学生不再记录考勤（老师删掉退学标签即恢复）。
+        if (st or {}).get("dropped"):
+            return False, "该生已标记退学，不记录考勤"
         # 2.1.7（#1 无课签到）：本班当天课表一条课都没有 → 不落考勤。
         # 之前只卡周末、工作日无条件放行，于是「切到没排课的班」照样签成功。
         # 放在落库核心里，登录自动签到与手动签到一律拦；口径与前端 checkin_ok 一致。
@@ -8828,7 +10343,8 @@ def absent_sweep_once():
     n = 0
     for cls in lesson_cls:
         stus = [r for r in STORE.table_rows("students")
-                if not r.get("deleted") and str(r.get("class_id")) == cls]
+                if not r.get("deleted") and not r.get("dropped")
+                and str(r.get("class_id")) == cls]
         for st in stus:
             sid = st.get("id")
             rid = "ck%s-%s-%s" % (sid, d, period)
@@ -9009,8 +10525,38 @@ def main():
     # 默认 request_queue_size=5：50 台设备同时建 HTTPS 连接时，listen 队列
     # 直接溢出，客户端收到 Connection reset（现场 50 并发实测 38/50 失败）。
     # 必须在 bind/listen 之前改类属性，事后改实例已经来不及。
+    #
+    # 2026-12-21：TLS 握手必须放到请求线程里做。
+    # 原实现用 wrap_socket(do_handshake_on_connect=True)，accept() 会在主线程
+    # 同步等 TLS 握手；只要有一个客户端连上却发不完 ClientHello（学生断网、
+    # 浏览器预连接、异常中断），主线程就卡死，整台服务 75 秒无响应并被
+    # 启动器判定卡死重启。现场日志里大量 SSLEOFError 正是这个现象。
+    # 现在 listen socket 只做 TCP accept，握手交给每个请求线程，并限制 8 秒，
+    # 单个坏连接不再堵住所有人。
     class WorkbenchHTTPServer(ThreadingHTTPServer):
         request_queue_size = 512
+        daemon_threads = True
+        tls_ctx = None
+
+        def process_request_thread(self, request, client_address):
+            # 同端口同时支持 HTTPS（浏览器）与明文 HTTP（第三方下载器免自签证书）：
+            # 只看首字节区分 TLS ClientHello(0x16) 与明文 HTTP 请求方法。
+            if self.tls_ctx is not None:
+                try:
+                    request.settimeout(8)
+                    first = request.recv(1, socket.MSG_PEEK)
+                    if first and first[0] == 0x16:
+                        request = self.tls_ctx.wrap_socket(
+                            request, server_side=True, do_handshake_on_connect=False)
+                        request.do_handshake()
+                    request.settimeout(None)
+                except Exception:
+                    try:
+                        request.close()
+                    except Exception:
+                        pass
+                    return
+            super().process_request_thread(request, client_address)
 
     try:
         httpd = WorkbenchHTTPServer((args.bind, port), Handler)
@@ -9031,8 +10577,10 @@ def main():
             _ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             _ctx.load_cert_chain(os.path.join(_cert_dir, "server.crt"),
                                  os.path.join(_cert_dir, "server.key"))
-            httpd.socket = _ctx.wrap_socket(httpd.socket, server_side=True)
-            print("[workbench] HTTPS 已启用（内置自签证书，浏览器首次需点「继续访问」）")
+            # 握手在 WorkbenchHTTPServer.process_request_thread() 里按连接做，带 8 秒超时；
+            # 监听 socket 保持明文 TCP，按首字节分流 TLS / HTTP，供下载器免证书直连。
+            httpd.tls_ctx = _ctx
+            print("[workbench] HTTPS 已启用（内置自签证书；同端口兼容明文 HTTP 下载）")
         except Exception as e:
             # 证书缺失/损坏不能让整个服务起不来——退回 HTTP，截图功能不可用但其他功能正常
             print("[workbench] HTTPS 启用失败，退回 HTTP：%s" % e)

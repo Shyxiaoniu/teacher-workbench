@@ -113,6 +113,127 @@ def parse_multipart(raw, ctype):
     return fields, files
 
 
+def parse_multipart_stream(rfile, ctype, max_total=None, chunk=64 * 1024, remaining=None):
+    """流式解析 multipart：文件 part 边读边写临时文件，不整份入内存。
+    返回 (fields, files, cleanup)；files 项为 {field,name,mime,path,size}。
+    remaining 传 Content-Length，用于受限读取（SSL 尾部不足一块会阻塞）。"""
+    import os, re, tempfile
+    fields, files, tmps = {}, [], []
+
+    def cleanup():
+        for p in tmps:
+            try:
+                os.unlink(p)
+            except Exception:
+                pass
+
+    m = re.search(r'boundary=(?:"([^"]+)"|([^;\s]+))', ctype or "", re.I)
+    if not m:
+        return fields, files, cleanup
+    boundary = ("--" + str(m.group(1) or m.group(2))).encode("ascii")
+    delim = b"\r\n" + boundary
+    total = [0]
+    left = [int(remaining) if remaining is not None else -1]
+
+    def rd(n):
+        if left[0] == 0:
+            return b""
+        if left[0] > 0:
+            n = min(n, left[0])
+        c = rfile.read(n)
+        if left[0] > 0:
+            left[0] -= len(c)
+        return c
+
+    def read_headers(buf):
+        k = buf.find(b"\r\n\r\n")
+        if k < 0:
+            return None, buf
+        return bytes(buf[:k]), bytearray(buf[k + 4:])
+
+    buf = bytearray()
+    while boundary not in buf:
+        c = rfile.readline(256)
+        if not c or len(buf) > 8192:
+            return fields, files, cleanup
+        buf.extend(c)
+        if left[0] > 0:
+            left[0] -= len(c)
+    k = buf.find(boundary)
+    buf = buf[k + len(boundary):]
+
+    while True:
+        while bytes(buf[:2]) == b"\r\n":
+            del buf[:2]
+        if bytes(buf[:2]) == b"--":
+            break
+        hdr, buf = read_headers(buf)
+        while hdr is None:
+            c = rd(chunk)
+            if not c:
+                cleanup(); return fields, files, cleanup
+            buf.extend(c)
+            hdr, buf = read_headers(buf)
+        head_txt = hdr.decode("utf-8", "replace")
+        dm = re.search(r'name="([^"]*)"', head_txt)
+        name = dm.group(1) if dm else ""
+        fm = re.search(r'filename="([^"]*)"', head_txt)
+        fname = fix_filename(fm.group(1), max_len=200) if fm else None
+        mime_m = re.search(r'Content-Type:\s*([^\r\n]+)', head_txt, re.I)
+        mime = mime_m.group(1).strip() if mime_m else "application/octet-stream"
+
+        if fname is not None:
+            fd, tmppath = tempfile.mkstemp(prefix="wbup_", dir=tempfile.gettempdir())
+            tmps.append(tmppath)
+            fh = os.fdopen(fd, "wb")
+            written = 0
+            while True:
+                idx = buf.find(delim)
+                if idx >= 0:
+                    piece = bytes(buf[:idx])
+                    if piece:
+                        fh.write(piece); written += len(piece); total[0] += len(piece)
+                    del buf[:idx + len(delim)]
+                    break
+                keep = len(delim) - 1
+                if len(buf) > keep:
+                    piece = bytes(buf[:len(buf) - keep])
+                    fh.write(piece); written += len(piece); total[0] += len(piece)
+                    del buf[:len(buf) - keep]
+                    if max_total and total[0] > max_total:
+                        fh.close(); break
+                c = rd(chunk)
+                if not c:
+                    fh.close(); break
+                buf.extend(c)
+            fh.close()
+            if max_total and total[0] > max_total:
+                cleanup(); return {}, [], cleanup
+            files.append({"field": name, "name": fname, "mime": mime,
+                          "path": tmppath, "size": written})
+        else:
+            vbuf = bytearray()
+            while True:
+                idx = buf.find(delim)
+                if idx >= 0:
+                    vbuf.extend(buf[:idx]); del buf[:idx + len(delim)]; break
+                keep = len(delim) - 1
+                if len(buf) > keep:
+                    vbuf.extend(buf[:len(buf) - keep]); del buf[:len(buf) - keep]
+                c = rd(chunk)
+                if not c:
+                    break
+                buf.extend(c)
+            val = bytes(vbuf).decode("utf-8", "replace")
+            # 与 parse_multipart 契约一致：字段值一律是列表
+            if name in fields:
+                cur = fields[name]
+                fields[name] = (cur if isinstance(cur, list) else [cur]) + [val]
+            else:
+                fields[name] = [val]
+    return fields, files, cleanup
+
+
 class ActivityStore(object):
     """活动与提交的 SQLite 存储。与工作台共用同一个库文件（WAL）。"""
 

@@ -14,7 +14,7 @@ import os, sys, json, zipfile, shutil, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.dirname(ROOT)
-BASELINE_ZIP = os.path.join(ROOT, "dist", "班级工作台2.1.38-261202.zip")  # runtime 基线
+BASELINE_ZIP = os.path.join(ROOT, "dist", "班级工作台2.1.42-261207.zip")  # runtime 基线（三平台齐全）
 
 cfg = json.load(open(os.path.join(ROOT, "version.json"), encoding="utf-8"))
 ver = cfg["version"]

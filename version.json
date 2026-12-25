@@ -1,10 +1,11 @@
 {
-  "version": "2.1.42",
-  "date": "2026-12-07",
+  "version": "2.1.43",
+  "date": "2026-12-25",
   "notes": [
-    "修复 50 台设备同时访问就卡顿/连接被重置：监听队列从默认 5 提升到 512；JSON/HTML 大响应按需 gzip",
-    "保留 2.1.41 的应用内更新入口脚本保护，避免更新后服务起不来"
+    "问卷星风格试卷编辑器 + 整卷导入 + 答案导入 + 流式上传；批改分工与缺考原因备注、补考名单与补考班独立批改导出",
+    "提交状态按资料库真实数据文件与客观题提交记录混合判定；资料包导出实时字节级进度与断点续传",
+    "弹窗锁背景滚动、窗口边缘拖拽缩放（松手不误关）、大屏轮询保持滚动位置、主题跨设备同步"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.42/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.42-261207.zip",
-  "sha256": "7fc5bdd4b19a0c37d7b36677573bc3e8f56b01f90347daaf99744d864184cd0a"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.43/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.43-261225.zip",
+  "sha256": "b53e129071fd4d4f5697de209d045935f5ae748f0576caf54acbfc3886e287d4"
 }

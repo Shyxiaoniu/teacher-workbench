@@ -103,7 +103,9 @@ h1{font-size:22px;margin-bottom:8px}
   <div class="card">
     <h1>📷 截图工具</h1>
     <div class="sub">点一下选截图方式 → 拖动框选 → 裁剪 / 批注 / 复制 → 保存<br>
-      按 <b>Alt + A</b> 可直接截取当前页面，不用选共享窗口</div>
+      按 <b>Alt + A</b> 可直接截取当前页面，不用选共享窗口<br>
+      <b>想要清晰：</b>先把浏览器缩放设回 100%，截图时尽量选「整个屏幕」而不是缩小的窗口 —— 
+      清晰度取决于共享画面的原始像素，截完在框选页会显示实际分辨率</div>
     <button class="btn primary big" id="shotBtn">📷 截图</button>
     <div class="shot-menu" id="shotMenu" style="display:none">
       <button type="button" class="sm-item" data-mode="page"><b>⚡ 当前页面</b><span>不弹共享窗口，直接截这一页（推荐）</span></button>
@@ -347,15 +349,18 @@ h1{font-size:22px;margin-bottom:8px}
     var stream=null,video=null;
     try{
       setStatus(mode==='page'?'正在截取当前页面…':'正在请求屏幕共享…');
+      /* 2026-12-16：原只写 frameRate:1，浏览器按低预设给视频轨，文字发虚。
+         申请 4K ideal + 保留帧率限制，Chrome/Edge 会尽量按高分辨率编码。 */
+      var vcon={frameRate:1,width:{ideal:3840},height:{ideal:2160}};
       try{
         stream=await navigator.mediaDevices.getDisplayMedia(mode==='page'
-          ? {video:{frameRate:1},audio:false,preferCurrentTab:true,selfBrowserSurface:'include'}
-          : {video:{frameRate:1},audio:false});
+          ? {video:vcon,audio:false,preferCurrentTab:true,selfBrowserSurface:'include'}
+          : {video:vcon,audio:false});
       }catch(e){
         /* 老浏览器不认 preferCurrentTab：退回原生选择器，至少还能截 */
         if(mode!=='page')throw e;
         setStatus('浏览器不支持直截，请选「当前标签页」…');
-        stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1},audio:false});
+        stream=await navigator.mediaDevices.getDisplayMedia({video:vcon,audio:false});
       }
       setStatus('画面已捕获…');
       video=document.createElement('video');
@@ -443,6 +448,12 @@ h1{font-size:22px;margin-bottom:8px}
   /* 第二步：全屏铺满画面，直接拖框选 */
   function showCapture(){
     var vw=window.innerWidth,vh=window.innerHeight;
+    var tip=document.querySelector('.cap-tip');
+    if(tip){
+      var low=Math.max(fullImage.width,fullImage.height)<1600;
+      tip.textContent='在画面上拖拽框选要保留的区域 · 原始 '+fullImage.width+'×'+fullImage.height+' 像素'
+        +(low?'（偏低：请把浏览器缩放设为 100%，并共享「整个屏幕」）':'')+' · Esc 取消';
+    }
     capCanvas.width=vw;capCanvas.height=vh;
     capCtx.fillStyle='#000';capCtx.fillRect(0,0,vw,vh);
     dispScale=Math.min(vw/fullImage.width,vh/fullImage.height);

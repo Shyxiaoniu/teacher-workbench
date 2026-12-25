@@ -69,22 +69,98 @@ def _docx_image(z, target):
     return ""
 
 
+ANS_MARK = "[[ANS]]"
+ANS_END = "[[/ANS]]"
+
+
+def _answer_color(color_node):
+    """判断 w:color / w:highlight 是否是「老师用别的颜色标答案」。
+
+    默认黑/自动/白不算；正文主题色（text1/background1）也不算，否则 Word
+    只要显式写了默认字体颜色，整段题干都会被当成答案。
+    """
+    if color_node is None:
+        return False
+    val = str(color_node.get(W + "val") or color_node.get(W + "themeColor") or "").strip().lower()
+    theme = str(color_node.get(W + "themeColor") or "").strip().lower()
+    if not val or val in ("auto", "000000", "ffffff", "none", "default"):
+        return False
+    if theme in ("text1", "background1", "dark1", "light1", "none", "default"):
+        return False
+    # highlight 只有 none/default 是没标；yellow / green 等都算标记
+    if color_node.tag == W + "highlight" and val not in ("none", "default"):
+        return True
+    return color_node.tag == W + "color"
+
+
+def _mark_answer_run(txt):
+    """把一个「被标色」的文字片段包上答案标记，但不能破坏试卷结构。
+
+    真实试卷里老师常用红字标 *正确选项*，而那个 run 往往连选项字母一起
+    标了色，比如「C.移动互联网」「A.设备的虚拟身份」。如果把 [[ANS]] 直接
+    套在字母前面（[[ANS]]C.移动互联网[[/ANS]]），导入器的选项正则就认不出
+    「C.」是一个选项，选项会串到上一题/下一题，整份卷子解析全乱。
+
+    同理，分节标题（一、单项选择题（共15题…））也常被整段标色，套上标记后
+    分节正则失效，题型/分值识别跟着错。
+
+    所以这里做两件事：
+      1. 看起来是分节标题的 run，不标记（它本来也不是答案）；
+      2. 以「字母+标点」开头的 run，只标记字母后面的答案正文，字母留在标记外。
+    """
+    s = str(txt or "").strip()
+    # 分节标题：一、单选题（共15题…）/ 单项选择题 / 二、判断题 等
+    # 注意「单项选择」「多项选择」里「单选/多选」并不连续，用更宽松的字样匹配
+    if s and len(s) <= 60 \
+            and re.match(r"^\s*(?:[一二三四五六七八九十]+[、.．]|[（(][一二三四五六七八九十]+[)）])?", s) \
+            and re.search(r"(选择|判断|填空|简答|综合|图片|连线|单选|多选)", s) \
+            and re.search(r"(题|共\s*\d+|\d+\s*分)", s):
+        return txt
+    # 选项 run：把标记挪到「A.」之后，字母与标点保持裸奔供结构解析识别
+    m = re.match(r"^(\s*[A-Ha-h]\s*[.、．)）:：])(.*)$", txt, re.S)
+    if m:
+        return m.group(1) + ANS_MARK + m.group(2) + ANS_END
+    return ANS_MARK + txt + ANS_END
+
+
+def _para_runs(p, z, rels, mark=False):
+    """段落 → (文本, 图片列表)。
+
+    mark=True 时，把「非默认颜色 / 高亮」的文字包上 [[ANS]]…[[/ANS]]，
+    供试卷导入器识别「用颜色标出来的答案」。按 w:r 边界处理，保证颜色
+    只包住真正被标色的那几个字，不会把整道题都染成答案。
+    """
+    plain, marked, imgs = [], [], []
+    for run in p.iter(W + "r"):
+        chunks = []
+        for node in run.iter():
+            if node.tag == W + "t":
+                chunks.append(node.text or "")
+            elif node.tag == W + "tab":
+                chunks.append("\t")
+            elif node.tag == W + "br":
+                chunks.append("\n")
+            elif node.tag == A + "blip":
+                rid = node.get(R + "embed")
+                url = _docx_image(z, rels.get(rid) or "") if rid else ""
+                if url:
+                    imgs.append(url)
+        txt = "".join(chunks)
+        if not txt:
+            continue
+        plain.append(txt)
+        colored = False
+        rpr = run.find(W + "rPr")
+        if rpr is not None:
+            colored = _answer_color(rpr.find(W + "color")) or \
+                      _answer_color(rpr.find(W + "highlight"))
+        marked.append(_mark_answer_run(txt) if (mark and colored) else txt)
+    return ("".join(marked) if mark else "".join(plain)), imgs
+
+
 def _para_text(p, z, rels):
     """段落 → (纯文本, [图片 dataURL])。图片按出现顺序单独收集。"""
-    parts, imgs = [], []
-    for node in p.iter():
-        if node.tag == W + "t":
-            parts.append(node.text or "")
-        elif node.tag == W + "tab":
-            parts.append("\t")
-        elif node.tag == W + "br":
-            parts.append("\n")
-        elif node.tag == A + "blip":
-            rid = node.get(R + "embed")
-            url = _docx_image(z, rels.get(rid) or "") if rid else ""
-            if url:
-                imgs.append(url)
-    return "".join(parts), imgs
+    return _para_runs(p, z, rels, mark=False)
 
 
 def read_docx(blob):
@@ -106,12 +182,12 @@ def read_docx(blob):
     if body is None:
         return {"ok": False, "msg": "Word 正文为空"}
 
-    paragraphs, tables = [], []
+    paragraphs, marked_paragraphs, tables, marked_tables = [], [], [], []
 
-    def cell_text(tc):
+    def cell_text(tc, mark=False):
         chunks = []
         for p in tc.findall(W + "p"):
-            t, imgs = _para_text(p, z, rels)
+            t, imgs = _para_runs(p, z, rels, mark=mark)
             s = t.strip()
             for u in imgs:
                 s = (s + "\n" if s else "") + "![图](%s)" % u
@@ -120,7 +196,7 @@ def read_docx(blob):
         # 单元格里可能还有嵌套表格：按行拼成文本
         for sub in tc.findall(W + "tbl"):
             for tr in sub.findall(W + "tr"):
-                cells = [cell_text(tc2) for tc2 in tr.findall(W + "tc")]
+                cells = [cell_text(tc2, mark) for tc2 in tr.findall(W + "tc")]
                 if any(c.strip() for c in cells):
                     chunks.append(" | ".join(cells))
         return "\n".join(chunks)
@@ -130,16 +206,23 @@ def read_docx(blob):
         for child in list(container):
             if child.tag == W + "p":
                 t, imgs = _para_text(child, z, rels)
+                tm, _ = _para_runs(child, z, rels, mark=True)
                 s = t.strip()
+                sm = tm.strip()
                 for u in imgs:
-                    s = (s + "\n" if s else "") + "![图](%s)" % u
+                    tail = "\n![图](%s)" % u
+                    s += tail
+                    sm += tail
                 paragraphs.append(s)
+                marked_paragraphs.append(sm)
             elif child.tag == W + "tbl":
-                rows = []
+                rows, mrows = [], []
                 for tr in child.findall(W + "tr"):
                     rows.append([cell_text(tc) for tc in tr.findall(W + "tc")])
+                    mrows.append([cell_text(tc, True) for tc in tr.findall(W + "tc")])
                 if rows:
                     tables.append(rows)
+                    marked_tables.append(mrows)
             elif child.tag == W + "sdt":
                 sc = child.find(W + "sdtContent")
                 if sc is not None:
@@ -147,8 +230,9 @@ def read_docx(blob):
 
     walk(body)
 
-    text = "\n".join(p for p in paragraphs if p)
+    text = "\n".join(p for p in marked_paragraphs if p)
     return {"ok": True, "paragraphs": paragraphs, "tables": tables,
+            "marked_paragraphs": marked_paragraphs, "marked_tables": marked_tables,
             "text": text, "degraded": False}
 
 
@@ -163,8 +247,48 @@ def _col_index(ref):
     return int(m.group(2)), col - 1
 
 
+def _xlsx_answer_color(color_node):
+    """xlsx 字体色是否为答案标记。Excel 的 rgb 常带 FF alpha，如 FFFF0000。"""
+    if color_node is None:
+        return False
+    rgb = str(color_node.get("rgb") or "").strip()
+    if rgb:
+        v = rgb[-6:].lower()
+        return v not in ("000000", "ffffff", "ffffff00")
+    theme = str(color_node.get("theme") or "").strip()
+    if theme and theme not in ("0", "1"):
+        return True
+    indexed = str(color_node.get("indexed") or "").strip()
+    if indexed and indexed not in ("8", "9", "0", "1"):
+        return True
+    return False
+
+
+def _xlsx_style_flags(z):
+    """cell style 序号 → 是否用非默认字体色标记答案。"""
+    try:
+        root = ET.fromstring(z.read("xl/styles.xml"))
+    except Exception:
+        return []
+    fonts = []
+    ff = root.find(S + "fonts")
+    if ff is not None:
+        for font in ff.findall(S + "font"):
+            fonts.append(_xlsx_answer_color(font.find(S + "color")))
+    out = []
+    xf = root.find(S + "cellXfs")
+    if xf is not None:
+        for cell in xf.findall(S + "xf"):
+            try:
+                fid = int(cell.get("fontId") or 0)
+            except (TypeError, ValueError):
+                fid = 0
+            out.append(bool(fonts[fid]) if fid < len(fonts) else False)
+    return out
+
+
 def read_xlsx(blob):
-    """解析 .xlsx 第一个工作表 → {ok, rows, degraded}"""
+    """解析 .xlsx 第一个工作表 → {ok, rows, marked_rows, degraded}"""
     try:
         z = zipfile.ZipFile(io.BytesIO(blob))
     except Exception as e:
@@ -208,8 +332,9 @@ def read_xlsx(blob):
         except Exception as e:
             return {"ok": False, "msg": "工作表解析失败（%s）" % e}
 
-    grid = {}
+    grid, color_grid = {}, {}
     max_r = max_c = -1
+    styles = _xlsx_style_flags(z)
     for c in sheet.iter(S + "c"):
         r, ci = _col_index(c.get("r"))
         if r is None:
@@ -229,6 +354,11 @@ def read_xlsx(blob):
         elif c.find(S + "is") is not None:
             val = "".join(x.text or "" for x in c.iter(S + "t"))
         grid[(r, ci)] = val
+        try:
+            si = int(c.get("s") or 0)
+        except (TypeError, ValueError):
+            si = 0
+        color_grid[(r, ci)] = bool(styles[si]) if si < len(styles) else False
         max_r, max_c = max(max_r, r), max(max_c, ci)
 
     # 合并单元格：把左上角的值铺到整个区域（老师常把"题干"跨列合并）
@@ -242,19 +372,28 @@ def read_xlsx(blob):
         if None in (r1, c1, r2, c2):
             continue
         val = grid.get((r1, c1), "")
+        flag = color_grid.get((r1, c1), False)
         for rr in range(r1, r2 + 1):
             for cc in range(c1, c2 + 1):
                 grid.setdefault((rr, cc), val)
+                color_grid.setdefault((rr, cc), flag)
 
-    rows = []
+    rows, marked_rows = [], []
     for r in range(1, max_r + 1):
         row = [grid.get((r, c), "") for c in range(0, max_c + 1)]
+        mrow = []
+        for c in range(0, max_c + 1):
+            v = str(grid.get((r, c), "") or "").strip()
+            if v and color_grid.get((r, c), False):
+                v = ANS_MARK + v + ANS_END
+            mrow.append(v)
         if any(str(x).strip() for x in row):
             rows.append([str(x).strip() for x in row])
+            marked_rows.append(mrow)
     if not rows:
         return {"ok": False, "msg": "第一个工作表是空的"}
-    return {"ok": True, "rows": rows, "sheet": sheet_name,
-            "degraded": False, "header_hint": rows[0]}
+    return {"ok": True, "rows": rows, "marked_rows": marked_rows,
+            "sheet": sheet_name, "degraded": False, "header_hint": rows[0]}
 
 
 def extract_doc_text(blob):

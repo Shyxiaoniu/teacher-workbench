@@ -38,7 +38,7 @@
     /* 常驻吸底栏必须跟署名/备案号一起重建：登录后 document.body.innerHTML
        会被整体替换，只写在 index.html 里的那一分会丢（2026-11-28 踩过）。 */
     '<div class="wb-bottom-bar" aria-hidden="true"></div>' +
-    '<span class="af-credit corner-credit" title="班级工作台 · 设计者">🐮 牛老师设计</span>' +
+    '<span class="af-credit corner-credit" title="班级工作台 · 设计者">' + '<a class="repo-ic" href="https://gitee.com/shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="Gitee 仓库">' + '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#c71c23" d="M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296Z"/></svg></a>' + '<a class="repo-ic" href="https://github.com/Shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="GitHub 仓库">' + '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.79 23.4c.6.12.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.54-1.38-1.33-1.75-1.33-1.75-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.62-2.8 5.64-5.48 5.93.43.37.82 1.1.82 2.22v3.29c0 .32.21.7.82.58A12 12 0 0 0 12 .3z"/></svg></a>' + '🐮 牛老师设计</span>' +
     '<span class="beian-foot"></span>';
   var WD = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
   /* 学生自己「添加」H5 网页设计页签的标记：老师开放 + 学生点过入口卡才为 1。
@@ -268,7 +268,7 @@
          只是让本页把缓存作废，重新按会话班级拉一次可见测验。 */
       S.es.addEventListener('quiz', function () {
         S.quiz.list = null;
-        if (S.view === 'quiz') render();
+        if (S.view === 'quiz') render(); else paintNav();
       });
       /* 被踢下线（2026-11-17 单设备登录 / 老师重置密码）：
          服务端在断开 SSE 前会发一个 kick 事件，这里立刻回到登录页并说明原因。
@@ -854,6 +854,16 @@
     if (id === 'today' || id === 'homework') {
       var n = pendingCount();
       if (n > 0) return '<span class="bdg">' + n + '</span>';
+    }
+    /* 2026-12-16：测验入口也显示「可做」数量，跟今日/作业一致。 */
+    if (id === 'quiz') {
+      var pubs = (S.quiz.list && S.quiz.list.publishes) || [];
+      var qn = pubs.filter(function (p) {
+        return p.open && (p.allow_multiple
+          ? (Number(p.attempts) < Number(p.max_attempts))
+          : !Number(p.attempts));
+      }).length;
+      if (qn > 0) return '<span class="bdg">' + qn + '</span>';
     }
     return '';
   }
@@ -1441,19 +1451,24 @@
      不会被 SSE / 10 秒轮询触发的 render() 整块重建 DOM 清空答案 ——
      打字冒险岛 P-026 那个「闪退」就是这么来的。
      试卷与可见班级全部由服务端按会话判定，前端不传 class_id。 */
+  /* 列表拉取抽出来：进入测验页要拉，启动后也要拉一次给侧栏角标计数 */
+  function quizLoadList() {
+    if (S.quiz.list || S.quiz.loading) return;
+    S.quiz.loading = true;
+    api('/api/v2/quiz/student/list').then(function (j) {
+      S.quiz.loading = false;
+      S.quiz.list = j.ok ? j : { ok: false, publishes: [], msg: j.msg || '读取失败' };
+      paintNav();
+      if (S.view === 'quiz') render();
+    }).catch(function () {
+      S.quiz.loading = false;
+      S.quiz.list = { ok: false, publishes: [], msg: '连不上老师电脑，请确认在同一 Wi-Fi' };
+      paintNav();
+      if (S.view === 'quiz') render();
+    });
+  }
   function vQuiz() {
-    if (!S.quiz.list && !S.quiz.loading) {
-      S.quiz.loading = true;
-      api('/api/v2/quiz/student/list').then(function (j) {
-        S.quiz.loading = false;
-        S.quiz.list = j.ok ? j : { ok: false, publishes: [], msg: j.msg || '读取失败' };
-        if (S.view === 'quiz') render();
-      }).catch(function () {
-        S.quiz.loading = false;
-        S.quiz.list = { ok: false, publishes: [], msg: '连不上老师电脑，请确认在同一 Wi-Fi' };
-        if (S.view === 'quiz') render();
-      });
-    }
+    quizLoadList();
     var d = S.quiz.list;
     var head = '<div class="card"><div class="note" style="margin:0">'
       + '这里只显示<b>老师下发给本班</b>的测验，班级按你的登录身份自动匹配。'
@@ -1481,7 +1496,9 @@
         + ' · 已交 ' + (p.attempts || 0) + ' 次</div>'
         + last
         + (can ? '<button class="btn" style="width:auto;margin-top:10px" data-quiz="' + esc(p.id) + '">开始检测 →</button>'
-               : '<div class="note" style="margin-top:10px;color:var(--ink3)">' + esc(why) + '</div>')
+               : ((Number(p.attempts) > 0 && p.allow_review)
+                    ? '<button class="btn" style="width:auto;margin-top:10px" data-quiz="' + esc(p.id) + '">查看试卷 →</button>'
+                    : '<div class="note" style="margin-top:10px;color:var(--ink3)">' + esc(why) + '</div>'))
         + '</div>';
     }).join('');
     return head + '<div class="cols2">' + rows + '</div>'
@@ -1491,7 +1508,7 @@
   window.quizRefreshList = quizRefreshList;
   function quizOpen(id) {
     if (!id) return;
-    openNewTab('/s/quiz.html?pub=' + encodeURIComponent(id));
+    openNewTab('/s/quiz.html?pub=' + encodeURIComponent(id) + '&v=2.1.42-20261218a');
   }
   window.quizOpen = quizOpen;
 
@@ -1548,41 +1565,198 @@
   }
 
   /* ---------------- 作业详情 / 提交 ---------------- */
+  function hwSelectedItems() {
+    var out = [];
+    (window.__hwPlainFiles || []).forEach(function (f, i) {
+      out.push({ kind: 'p', i: i, file: f, name: f.name || '文件' });
+    });
+    (window.__hwFolderFiles || []).forEach(function (f, i) {
+      out.push({ kind: 'd', i: i, file: f, name: f.webkitRelativePath || f.name || '文件' });
+    });
+    return out;
+  }
+  function hwRefreshSelected() {
+    var items = hwSelectedItems();
+    var parts = [];
+    if ((window.__hwPlainFiles || []).length) parts.push(window.__hwPlainFiles.length + ' 个文件');
+    if ((window.__hwFolderFiles || []).length) {
+      parts.push('1 个文件夹（' + window.__hwFolderFiles.length + ' 个文件）');
+    }
+    var nm = $('#hwPickSummary');
+    if (nm) nm.textContent = parts.length ? '已选择：' + parts.join(' + ') : '尚未选择文件或文件夹';
+    var box = $('#hwSelectedList');
+    if (!box) return;
+    box.innerHTML = items.length
+      ? '<div style="margin-top:7px;border:1px solid var(--line);border-radius:8px;padding:7px;max-height:180px;overflow:auto">' +
+        '<b style="font-size:12px">待提交预览（✕ 可删除）</b>' +
+        items.map(function (x) {
+          var img = /\.(png|jpe?g|gif|webp)$/i.test(x.name)
+            ? '<img src="' + URL.createObjectURL(x.file) + '" style="width:36px;height:36px;object-fit:cover;border-radius:5px">'
+            : '<span style="font-size:19px">📄</span>';
+          return '<div style="display:flex;align-items:center;gap:7px;margin-top:5px">' + img +
+            '<span style="flex:1;font-size:11.5px;word-break:break-all">' + esc(x.name) + '</span>' +
+            '<button class="btn line" style="width:auto;padding:2px 7px" onclick="hwRemoveSelected(\'' + x.kind + '\',' + x.i + ')">✕</button></div>';
+        }).join('') + '</div>'
+      : '';
+  }
+  window.hwFilesPicked = function () {
+    var fi = $('#hwFiles');
+    window.__hwPlainFiles = fi && fi.files ? Array.prototype.slice.call(fi.files) : [];
+    hwRefreshSelected();
+  };
+  window.hwFolderPicked = function () {
+    var fi = $('#hwFolderFiles');
+    var picked = fi && fi.files ? Array.prototype.slice.call(fi.files) : [];
+    window.__hwFolderFiles = (window.__hwFolderFiles || []).concat(picked);
+    if (fi) fi.value = '';
+    hwRefreshSelected();
+  };
+  window.hwRemoveSelected = function (kind, i) {
+    if (kind === 'p') {
+      (window.__hwPlainFiles || []).splice(i, 1);
+      var fi = $('#hwFiles'); if (fi) fi.value = '';
+    } else {
+      (window.__hwFolderFiles || []).splice(i, 1);
+    }
+    hwRefreshSelected();
+  };
+
   function openHw(id) {
     var h = homeworks().filter(function (x) { return String(x.id) === String(id); })[0];
     if (!h) return;
     var rec = recordOf(h);
     var done = rec && ['submitted', 'checked', 'done', 'practice'].indexOf(rec.status) >= 0;
+    window.__hwFolderFiles = [];
+    window.__hwPlainFiles = [];
+    /* 2026-12-16：作业说明固定成一张卡，哪怕老师没填也明确显示；
+       老师从资料选的说明文件 / 作业资料都放在同一张卡里，学生一眼能找到。 */
+    var refHtml = '';
+    if (h.note_refs && h.note_refs.length) {
+      refHtml += h.note_refs.map(function (r) {
+        if (r.type === 'file' && r.url) {
+          return '<div style="margin-top:6px"><a href="' + esc(r.url) +
+            '" target="_blank" rel="noopener" style="color:var(--brand)">📎 ' + esc(r.name || '资料') + '</a></div>';
+        }
+        return '<div style="margin-top:6px;font-size:12.5px;color:var(--ink3)">📁 ' + esc(r.name || '') + '</div>';
+      }).join('');
+    }
+    if (h.files && h.files.length) {
+      refHtml += h.files.map(function (f) {
+        var url = String(f.url || ('/cw/' + encodeURIComponent(f.id || '')));
+        return '<div style="margin-top:6px"><a href="' + esc(url) +
+          '" target="_blank" rel="noopener" style="color:var(--brand)">📎 ' + esc(f.name || '资料') + '</a></div>';
+      }).join('');
+    }
+    var noteHtml = '<div class="card" style="margin:12px 0;box-shadow:none">' +
+      '<b>📝 作业说明</b>' +
+      '<div style="font-size:13.6px;color:var(--ink2);margin-top:6px;white-space:pre-wrap">' +
+      (h.note ? esc(h.note) : '<span class="dim">老师暂未填写作业说明</span>') + '</div>' +
+      refHtml + '</div>';
+    /* 已上传文件：缩略预览 + 删除（选错可删掉重交） */
+    var uploadedHtml = (rec.files && rec.files.length) ? '<div style="margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px">' +
+      '<b style="font-size:12.5px">已上传（点开预览 · ✕ 删除后重交）</b>' +
+      rec.files.map(function (rel) {
+        var url = '/api/v2/student/homework-file?role=student&homework_id=' + encodeURIComponent(h.id) +
+          '&rel=' + encodeURIComponent(rel);
+        var base = String(rel || '').split('/').pop();
+        var thumb = /\.(png|jpe?g|gif|webp)$/i.test(base)
+          ? '<img src="' + esc(url) + '" style="width:40px;height:40px;object-fit:cover;border-radius:5px">'
+          : '<span style="font-size:22px">📄</span>';
+        return '<div style="display:flex;align-items:center;gap:8px;margin-top:6px">' + thumb +
+          '<a href="' + esc(url) + '" target="_blank" rel="noopener" style="flex:1;font-size:12px;word-break:break-all">' + esc(rel) + '</a>' +
+          '<button class="btn line" style="width:auto;padding:3px 8px" onclick="window.hwDelFile(' +
+          esc(JSON.stringify(rel)) + ')">✕ 删除</button></div>';
+      }).join('') + '</div>' : '';
+    window.hwDelFile = function (rel) {
+      if (!confirm('删除这个文件并重新提交？')) return;
+      api('/api/v2/student/homework-file-delete', {
+        method: 'POST',
+        body: JSON.stringify({ homework_id: h.id, files: [rel] })
+      }).then(function (j) {
+        if (!j.ok) { toast(j.msg || '删除失败'); return; }
+        toast('已删除，可重新选择文件提交');
+        hideSheet();
+        return pull(S.rev, false).then(function () { render(); setTimeout(function () { openHw(h.id); }, 0); });
+      }).catch(function () { toast('网络不通，删除没有成功'); });
+    };
+    /* 提交文件与提交文件夹两个按钮同款、并排居中 */
+    var fileHtml = h.allow_file ? '<div class="card" style="margin:12px 0;box-shadow:none">' +
+      '<b>📎 提交文件 / 文件夹</b>' +
+      '<div style="font-size:12.5px;color:var(--ink3);margin:5px 0 8px">' +
+      '老师要求上传文件；提交后会自动归档到老师的资料文件夹，保留文件夹里的子目录。</div>' +
+      uploadedHtml +
+      '<div style="display:flex;gap:10px;justify-content:center">' +
+      '<label class="btn line" style="flex:1;text-align:center;text-decoration:none;cursor:pointer;margin:0">' +
+      '📄 选择文件<input type="file" id="hwFiles" multiple style="display:none" onchange="hwFilesPicked()"></label>' +
+      '<label class="btn line" style="flex:1;text-align:center;text-decoration:none;cursor:pointer;margin:0">' +
+      '📁 选择文件夹<input type="file" id="hwFolderFiles" webkitdirectory directory multiple ' +
+      'style="display:none" onchange="hwFolderPicked()"></label></div>' +
+      '<div id="hwPickSummary" style="font-size:12px;color:var(--brand);text-align:center;margin-top:7px">尚未选择文件或文件夹</div>' +
+      '<div id="hwSelectedList"></div>' +
+      '<div style="height:9px"></div>' +
+      '<button class="btn" id="hwUpload" style="width:100%">' +
+      (rec.files && rec.files.length ? '追加上传文件 / 文件夹' : '上传文件 / 文件夹并提交') + '</button>' +
+      '</div>' : '';
+    /* 2026-12-16：按牛哥要求去掉「给老师留言 / 确认提交」。
+       上传文件 / 文件夹成功后服务端已自动标记已交，不需要再点一次确认。 */
+    var actionHtml = done
+      ? '<div class="card" style="margin:12px 0;box-shadow:none"><b style="color:var(--brand)">' +
+        esc(stTxt(rec.status)) + '</b>' +
+        '<div style="font-size:13px;color:var(--ink3);margin-top:4px">' +
+        (rec.status === 'submitted' ? '老师已收到，批改后这里会显示结果' : '老师已收到你的作业') +
+        (rec.updated_at ? '<br>提交时间：' + esc(String(rec.updated_at).slice(0, 16)) : '') + '</div></div>'
+      : '';
     var html = '<div class="sh"><b>' + esc(h.title || h.subject || '作业') + '</b>' +
       '<button class="x" id="shClose">×</button></div>' +
       '<div class="note">' + esc(h.subject || '') + (h.due ? ' · 截止 ' + esc(h.due) : '') + '</div>' +
-      (h.note ? '<div style="font-size:13.6px;color:var(--ink2);margin:10px 0">' + esc(h.note) + '</div>' : '') +
-      (done ? '<div class="card" style="margin:12px 0;box-shadow:none"><b style="color:var(--brand)">' +
-        esc(stTxt(rec.status)) + '</b>' +
-        '<div style="font-size:13px;color:var(--ink3);margin-top:4px">' +
-        esc(rec.note || (rec.status === 'submitted'
-          ? '老师已收到，批改后这里会显示结果'
-          : '老师已收到你的作业')) +
-        (rec.updated_at ? '<br>提交时间：' + esc(String(rec.updated_at).slice(0, 16)) : '') + '</div></div>'
-        : '<label>给老师留言（选填）</label><textarea id="hwNote" rows="3" placeholder="例如：写在作业本第 12 页"></textarea>' +
-          '<div style="height:12px"></div><button class="btn" id="hwSend">确认提交</button>');
+      noteHtml + fileHtml + actionHtml;
     showSheet(html);
+    hwRefreshSelected();
     var c = $('#shClose'); if (c) c.onclick = hideSheet;
-    var s = $('#hwSend');
-    if (s) s.onclick = function () {
-      s.disabled = true; s.textContent = '提交中…';
-      api('/api/v2/student/submission', {
-        method: 'POST',
-        body: JSON.stringify({ homework_id: h.id, status: 'submitted', note: ($('#hwNote') || {}).value || '' })
-      }).then(function (j) {
-        if (!j.ok) { toast(j.msg || '提交失败，请再试一次'); s.disabled = false; s.textContent = '确认提交'; return; }
-        hideSheet();
-        toast('提交成功！老师已收到，批改后状态会更新');
-        return pull(S.rev, false).then(render);
-      }).catch(function () {
-        s.disabled = false; s.textContent = '确认提交';
-        toast('网络不通，提交没有成功，请再试一次');
+    var up = $('#hwUpload');
+    if (up) up.onclick = function () {
+      var files = (window.__hwPlainFiles || []).concat(window.__hwFolderFiles || []);
+      if (!files.length) { toast('请先选择要上传的文件或文件夹'); return; }
+      var total = files.reduce(function (a, f) { return a + (f.size || 0); }, 0);
+      if (total > 40 * 1024 * 1024) { toast('文件合计超过 40MB，请分次上传'); return; }
+      up.disabled = true; up.textContent = '上传中…';
+      var fd = new FormData();
+      fd.append('homework_id', String(h.id));
+      /* 文件夹提交：带上 webkitRelativePath，服务端按子目录归档；普通文件用原名 */
+      files.forEach(function (f) {
+        fd.append('file', f, (f.webkitRelativePath && f.webkitRelativePath.indexOf('/') > 0)
+          ? f.webkitRelativePath : f.name);
       });
+      /* 必须带 X-WB-Role: student，否则服务端按教师 cookie(wb_sid) 读会话 → 401 */
+      fetch('/api/v2/student/homework-upload', {
+        method: 'POST', body: fd, credentials: 'same-origin',
+        headers: { 'X-WB-Role': 'student' }
+      })
+        .then(function (r) {
+          /* 服务重启会清掉内存会话：旧页面还在，点上传就报「未登录」。
+             明确提示并回登录页，别让老师学生以为文件传丢了。 */
+          if (r.status === 401) return { ok: false, expired: true, msg: '登录已过期，请重新登录' };
+          return r.json().catch(function () { return {}; });
+        })
+        .then(function (j) {
+          if (j.expired) {
+            toast('登录已过期，正在回到登录页…');
+            setTimeout(function () { location.reload(); }, 1200);
+            return;
+          }
+          if (!j.ok) { toast(j.msg || '上传失败'); up.disabled = false; up.textContent = '上传文件并提交'; return; }
+          toast('已提交 ' + (j.files || []).length + ' 个文件，老师会在资料文件夹里看到');
+          window.__hwPlainFiles = [];
+          window.__hwFolderFiles = [];
+          var fi0 = $('#hwFiles'); if (fi0) fi0.value = '';
+          var fd0 = $('#hwFolderFiles'); if (fd0) fd0.value = '';
+          hideSheet();
+          return pull(S.rev, false).then(render);
+        })
+        .catch(function () {
+          up.disabled = false; up.textContent = '上传文件并提交';
+          toast('网络不通，文件没有上传成功');
+        });
     };
   }
 
@@ -2372,6 +2546,11 @@
      - 只在登录态计时（S.me 存在且未被踢）；用时间戳差值判断，浏览器后台节流 setInterval 也不影响。
      - 阈值可用 localStorage wb-idle-min（单位分钟）覆盖，默认 30，方便现场调试。 */
   function setupIdleLogout() {
+    /* 2026-12-22：全天考试（上午一场、下午一场连续进行）中，学生在座位上
+       等待或思考超过 30 分钟没有鼠标/键盘动作是常态，此前会直接调用
+       /api/v2/auth/logout 强制退出、需要重新登录，耽误考试。
+       与教师端保持一致：取消空闲强制退出；会话安全由服务端绝对过期兜底。 */
+    return;
     if (window.__wbIdleOn) return;
     window.__wbIdleOn = true;
     var last = Date.now();
@@ -2449,6 +2628,7 @@
         render();
         watch();
         loadNow();     // 服务端当前节次：签到卡节数以服务端为准
+        quizLoadList(); // 测验角标：启动就拉一次，不必先点进测验页
         /* 2026-12-03：老师设了「首次登录改密」→ 用学生端自带改密面板，
            不再是单独的全屏 setpwd 页；面板里的关闭键先藏起来，改完才放行走。 */
         if (S.forcePwdChange) {

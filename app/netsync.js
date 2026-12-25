@@ -441,6 +441,8 @@
     setTimeout(function () {
       NetSync.pendingRender = false;
       try {
+        /* 2026-12-16：资料页正在操作时延后整页重绘，别把勾选 / 拖拽 / 推送打断 */
+        if (typeof window.cwDeferSyncRender === 'function' && window.cwDeferSyncRender()) return;
         /* 2026-11-29 牛哥：学生签到只写 attendance（积分联动再写 morality_records）。
            座位页收到这类变更时只更新座位卡考勤状态 + 统计条，不整页重绘 ——
            整页重绘会滚动跳动、冲掉正在填的面板、闪烁，体验很差。

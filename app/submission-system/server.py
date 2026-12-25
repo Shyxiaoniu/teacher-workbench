@@ -21,6 +21,7 @@ import mimetypes
 import time
 import uuid
 import base64
+import gzip
 import shutil
 import threading
 from html import escape as html_escape
@@ -644,14 +645,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send_json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        # 2026-12-23：课件列表 1.5 万条 ~4.5MB，gzip 后 ~250KB，加载快一个数量级。
+        try:
+            enc = str(self.headers.get("Accept-Encoding") or "").lower()
+            if len(body) > 120000 and "gzip" in enc:
+                body = gzip.compress(body, compresslevel=1)
+                gz = True
+            else:
+                gz = False
+        except Exception:
+            gz = False
         self.send_response(code)
         self._cors()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_only", False):
+            self.wfile.write(body)
 
     def _send_text(self, text, ctype="text/plain; charset=utf-8", code=200):
         body = text.encode("utf-8") if isinstance(text, str) else text
@@ -665,7 +680,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_only", False):
+            self.wfile.write(body)
 
     def _read_body(self, limit=MAX_JSON_BODY, drain_cap=0):
         """读取请求体，带大小上限。
@@ -1199,6 +1215,8 @@ class Handler(BaseHTTPRequestHandler):
         arg = lambda k, d="": (qs.get(k) or [d])[0]
 
         if path == "/api/cw/config":
+            if arg("fresh") == "1":
+                CW.cw_cache_clear()
             cfg = CW.load_cfg()
             root = CW.root_dir()
             okw, wmsg = CW.ensure_root(root)
@@ -1217,6 +1235,8 @@ class Handler(BaseHTTPRequestHandler):
             courses, err = CW.list_courses()
             return self._send_json({"ok": not err, "courses": courses or [], "msg": err or ""})
         if path == "/api/cw/list":
+            if arg("fresh") == "1":
+                CW.cw_cache_clear()
             course = arg("course")
             files = CW.list_files(course) if course else CW.all_files()[0]
             # 该课程被「设为学习单」的网页文件 id（前端据此打标 + 大屏预选）
@@ -1376,7 +1396,8 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
             return self._send_json({"ok": False,
                                     "msg": "文件太大（单个上限 %s）" % CW.human_size(CW.MAX_UPLOAD)}, 413)
-        res = CW.save_stream(course, name, self.rfile, length, sub=arg("sub"))
+        res = CW.save_stream(course, name, self.rfile, length, sub=arg("sub"),
+                             overwrite=arg("overwrite") in ("1", "true", "yes"))
         return self._send_json(res, 200 if res.get("ok") else 400)
 
     def _cw_post(self, path, u, data):
@@ -1391,6 +1412,7 @@ class Handler(BaseHTTPRequestHandler):
         ok, why = self._cw_allowed()
         if not ok:
             return self._send_json({"ok": False, "msg": why, "need_login": True}, 403)
+        CW.cw_cache_clear()   # 任何写操作后目录扫描缓存立即失效
 
         # 会弹窗 / 打开资源管理器 / 动磁盘的，需要桌面环境
         if path == "/api/cw/open":
@@ -1536,14 +1558,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
             self.send_header("Content-Length", str(length))
             if download:
+                disp = name or os.path.basename(full)
+                ascii_name = os.path.basename(full).encode("ascii", "ignore").decode("ascii").replace('"', "")
+                if not ascii_name:
+                    ascii_name = "download" + os.path.splitext(disp)[1]
                 self.send_header("Content-Disposition",
-                                 "attachment; filename*=UTF-8''" + urllib.parse.quote(name or os.path.basename(full)))
+                                 "attachment; filename*=UTF-8''" + urllib.parse.quote(disp) + '; filename="' + ascii_name + '"')
             self.end_headers()
             try:
                 with open(full, "rb") as f:
                     if enc_on:
                         import enc_ctx as _ENC
                         for chunk in _ENC.dec_file_stream(f, start, length):
+                            if getattr(self, "_head_only", False):
+                                break
                             self.wfile.write(chunk)
                     else:
                         f.seek(start)
@@ -1551,6 +1579,8 @@ class Handler(BaseHTTPRequestHandler):
                         while remain > 0:
                             chunk = f.read(min(65536, remain))
                             if not chunk:
+                                break
+                            if getattr(self, "_head_only", False):
                                 break
                             self.wfile.write(chunk)
                             remain -= len(chunk)
@@ -1563,17 +1593,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(size))
         if download:
+            disp = name or os.path.basename(full)
+            ascii_name = os.path.basename(full).encode("ascii", "ignore").decode("ascii").replace('"', "")
+            if not ascii_name:
+                ascii_name = "download" + os.path.splitext(disp)[1]
             self.send_header("Content-Disposition",
-                             "attachment; filename*=UTF-8''" + urllib.parse.quote(name or os.path.basename(full)))
+                             "attachment; filename*=UTF-8''" + urllib.parse.quote(disp) + '; filename="' + ascii_name + '"')
         self.end_headers()
         try:
             with open(full, "rb") as f:
                 if enc_on:
                     import enc_ctx as _ENC
                     for chunk in _ENC.dec_file_stream(f):
+                        if getattr(self, "_head_only", False):
+                            break
                         self.wfile.write(chunk)
                 else:
-                    shutil.copyfileobj(f, self.wfile, 65536)
+                    if not getattr(self, "_head_only", False):
+                        shutil.copyfileobj(f, self.wfile, 65536)
         except Exception:
             pass
 

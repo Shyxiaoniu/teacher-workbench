@@ -69,6 +69,9 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.6px;backgrou
 """
 
 LOGO = '<div class="logo">班</div>'
+# 2026-12-23：登录 / 管理员 / 忘记密码等公共页显式声明教师端「班」图标，
+# 不再落到 /favicon.ico 的「无 Referer 默认学生图标」分支。
+ICON_DATA_URI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMzRDODlCIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzFGQTk3QyIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9InVybCgjYmcpIi8+CiAgPHRleHQgeD0iMjQ2IiB5PSIyNTIiIGZvbnQtZmFtaWx5PSItYXBwbGUtc3lzdGVtLCAnUGluZ0ZhbmcgU0MnLCAnTWljcm9zb2Z0IFlhSGVpJywgJ0hlaXRpIFNDJywgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIzMDAiIGZvbnQtd2VpZ2h0PSI3MDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJjZW50cmFsIiBmaWxsPSIjRkZGRkZGIj7niZs8L3RleHQ+CiAgPGNpcmNsZSBjeD0iNDA0IiBjeT0iNDA0IiByPSI2NCIgZmlsbD0iI0M2M0MyQyIvPgogIDx0ZXh0IHg9IjQwNCIgeT0iNDEwIiBmb250LWZhbWlseT0iLWFwcGxlLXN5c3RlbSwgJ1BpbmdGYW5nIFNDJywgJ01pY3Jvc29mdCBZYUhlaScsICdIZWl0aSBTQycsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNzIiIGZvbnQtd2VpZ2h0PSI3MDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJjZW50cmFsIiBmaWxsPSIjRkZGRkZGIj7luIg8L3RleHQ+Cjwvc3ZnPg=="
 
 
 # 公安备案 / ICP 备案信息（2026-11-28 改为按访问域名动态判定）：
@@ -81,13 +84,13 @@ def _page(title, body, extra_head="", host=""):
     return """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>%s</title><style>%s</style>%s</head>
-<body><div class="wrap">%s</div>%s</body></html>""" % (title, BASE_CSS, extra_head, body,
+<title>%s</title><link rel="icon" type="image/svg+xml" href="%s"><style>%s</style>%s</head>
+<body><div class="wrap">%s</div>%s</body></html>""" % (title, ICON_DATA_URI, BASE_CSS, extra_head, body,
                                                       BEIAN.foot(host))
 
 
 LOGIN_BODY = """
-<div class="card" style="max-width:420px;margin:7vh auto 0">
+<div class="card" style="max-width:420px;margin:7vh auto 0;position:relative">
   <div class="brand">__LOGO__<div><div style="font-weight:750;font-size:15px">班级工作台</div>
   <div style="font-size:12px;color:#849690">多教师账号</div></div></div>
   <div style="display:flex;gap:8px;margin:4px 0 16px">
@@ -112,6 +115,11 @@ LOGIN_BODY = """
   <div class="tip" style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
     <span>学生入口 <code>/s/</code></span>
     <button id="helpBtn" type="button" class="qbtn" aria-label="查看登录页说明">？</button>
+  </div>
+  <div style="position:absolute;right:14px;bottom:8px;display:flex;align-items:center;gap:6px;font-size:11px;color:#849690">
+    <a href="https://gitee.com/shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="Gitee 仓库" style="display:inline-flex"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#c71c23" d="M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296Z"/></svg></a>
+    <a href="https://github.com/Shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="GitHub 仓库" style="display:inline-flex;color:#44514c"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+    <span>🐮 牛老师设计</span>
   </div>
 </div>
 <script>

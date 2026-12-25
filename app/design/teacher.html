@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>网页 · 教师管理</title>
-<link rel="stylesheet" href="/design/design.css?v=2.0.68">
+<link rel="stylesheet" href="/design/design.css?v=2.0.69">
 </head>
 <body>
 <div class="tc-app">
@@ -48,17 +48,15 @@
     <!-- 左：权限与归档 -->
     <div class="card">
       <h2>学生端权限</h2>
-      <div class="sw-row">
-        <div class="t"><b>允许学生添加这个功能页</b>
-          <span>「今日」页出现入口卡，点一次加入导航</span></div>
-        <button class="sw on" id="swAdd"></button>
-      </div>
+      <!-- 2026-12-15：牛哥要求去掉「允许学生添加」开关。入口只由顶部
+           功能总开关控制，避免两个开关互相矛盾（像素画早已这么处理）。 -->
       <div class="sw-row">
         <div class="t"><b>允许学生提交作品</b>
           <span>关掉只能练习与保存草稿</span></div>
         <button class="sw on" id="swSubmit"></button>
       </div>
 
+      <div id="quizSyncNote" class="hint" style="display:none;background:rgba(15,110,86,.08);border:1px solid rgba(15,110,86,.25);border-radius:8px;padding:9px 11px;margin-top:16px;line-height:1.7"></div>
       <h2 style="margin-top:18px">归档与大屏</h2>
       <p class="hint">作品进 <b>资料/课程/班级/学号-姓名/</b>，文件名带学号姓名前缀。</p>
       <div class="fld">
@@ -222,7 +220,25 @@
   }
   function paintAll() {
     paintSwitch($('#swMain'), CFG.enabled);
-    paintSwitch($('#swAdd'), CFG.allow_add);
+    /* 测验网页题：归档课程 / 大屏名 / 提交次数同步自测验发布，避免两处重复配置 */
+    (function () {
+      var note = $('#quizSyncNote');
+      if (!note) return;
+      if (CFG.synced_from === 'quiz') {
+        note.style.display = '';
+        note.innerHTML = '🌐 已同步测验「' + esc(CFG.sync_title || '') + '」的设置：'
+          + '归档课程 / 大屏窗口名 / 提交次数都取自测验发布，'
+          + '请到测验的发布设置里修改，这里改了学生端也不会用。';
+        ['inpCourse','inpWindow','inpMax'].forEach(function (id) {
+          var el = document.getElementById(id); if (el) el.disabled = true;
+        });
+      } else {
+        note.style.display = 'none';
+        ['inpCourse','inpWindow','inpMax'].forEach(function (id) {
+          var el = document.getElementById(id); if (el) el.disabled = false;
+        });
+      }
+    })();
     paintSwitch($('#swSubmit'), CFG.allow_submit);
     $('#swTxt').textContent = CFG.enabled ? '已开启' : '已关闭';
     var pill = $('#pill');
@@ -300,7 +316,8 @@
       window: $('#inpWindow').value.trim(),
       intro: $('#inpIntro').value,
       max_submit: Math.max(0, Math.min(parseInt($('#inpMax').value, 10) || 0, 20)),
-      allow_add: $('#swAdd').classList.contains('on'),
+      // 入口只认功能总开关：保存时让 allow_add 跟随 enabled
+      allow_add: !!CFG.enabled,
       allow_submit: $('#swSubmit').classList.contains('on')
     }, extra || {});
     if (!body.course) { toast('归档课程不能为空', 'err'); return Promise.resolve(false); }
@@ -337,7 +354,6 @@
         load();
       }).catch(function () { toast('连不上服务器', 'err'); });
     };
-    $('#swAdd').onclick = function () { this.classList.toggle('on'); };
     $('#swSubmit').onclick = function () { this.classList.toggle('on'); };
     $('#btnSave').onclick = function () { save(); };
     $('#btnRefresh').onclick = function () { load(); toast('已刷新'); };

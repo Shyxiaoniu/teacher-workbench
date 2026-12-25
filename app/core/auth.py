@@ -266,9 +266,11 @@ class Sessions(object):
                 return None
             # 2026-11-25：教师会话「用着就续期」——只要还有请求进来就把到期时间
             # 往后顺延一个会话周期，避免老师上着课/改着作业突然被踢回登录页。
-            # 学生会话仍保持绝对过期（8h），防止学生端长期挂机占用。
-            if s.get("role") == "teacher":
-                s["exp"] = time.time() + float(s.get("hours", 12)) * 3600
+            # 2026-12-22：学生端同样改为滑动续期。全天考试时同一台机上午/下午
+            # 连续换人使用，只要还在操作就不会中途掉线；完全无人使用超过一个
+            # 会话周期（默认 8h）仍会自动过期，不永久挂机。
+            if s.get("role") in ("teacher", "student"):
+                s["exp"] = time.time() + float(s.get("hours", 12 if s.get("role") == "teacher" else 8)) * 3600
             return s
 
     def drop(self, token):

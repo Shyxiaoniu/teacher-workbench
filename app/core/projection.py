@@ -26,7 +26,9 @@ STUDENT_DROP_FIELDS = {
     "students": {"parent_name", "phone1", "phone2", "wechat", "parent_committee_role",
                  "parent_committee_note", "contacted", "note", "email", "address"},
     "classes": {"note"},
-    "homeworks": {"note"},
+    # 作业说明是老师写给学生的题目要求，必须下发；2026-12-16 前误把
+    # note 当成教师私密备注裁掉，学生端一直显示「老师暂未填写作业说明」。
+    "homeworks": set(),
     "scores": {"note"},
     "morality_records": {"reason", "source", "batch_id", "operator", "teacher"},
     "attendance": {"reason"},

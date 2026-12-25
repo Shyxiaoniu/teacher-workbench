@@ -150,12 +150,12 @@ html[data-mode="dark"] .ds-intro{border-color:rgba(239,159,39,.25)}
 .cmp-lbl span{font-weight:400;letter-spacing:0;margin-left:5px}
 .cmp-code{
   flex:1;margin:0;padding:14px 16px;overflow:auto;min-height:0;
-  font:13.5px/1.75 var(--mono);tab-size:2;white-space:pre-wrap;overflow-wrap:break-word;
+  font:13.5px/1.75 var(--mono);tab-size:4;white-space:pre-wrap;overflow-wrap:break-word;
   color:var(--ink2);cursor:default;
 }
 .code-hl{
   position:absolute;inset:0;margin:0;padding:14px 16px;overflow:auto;
-  font:13.5px/1.75 var(--mono);tab-size:2;
+  font:13.5px/1.75 var(--mono);tab-size:4;
   white-space:pre-wrap;overflow-wrap:break-word;
   color:var(--ink);pointer-events:none;scrollbar-width:none;
 }
@@ -163,11 +163,36 @@ html[data-mode="dark"] .ds-intro{border-color:rgba(239,159,39,.25)}
 .code-pane textarea{
   position:absolute;inset:0;width:100%;height:100%;resize:none;border:none;outline:none;
   background:transparent;color:transparent;caret-color:var(--brand);
-  font:13.5px/1.75 var(--mono);padding:14px 16px;tab-size:2;
+  font:13.5px/1.75 var(--mono);padding:14px 16px;tab-size:4;
   white-space:pre-wrap;overflow-wrap:break-word;overflow:auto;
 }
 .code-pane textarea::selection{background:rgba(180,91,51,.22);color:transparent}
 .code-pane textarea::placeholder{color:var(--ink3)}
+/* 2026-12-24：行号栏（只放清晰行号）+ 标签行内折叠箭头（VSCode 风格） */
+.ds-fold-gutter{
+  position:absolute;left:0;top:0;bottom:0;width:42px;padding:14px 0;z-index:2;
+  overflow:hidden;background:var(--card-2);border-right:1px solid var(--line);
+  font:12px/1.75 var(--mono);color:var(--ink2);user-select:none;
+}
+.ds-fold-gutter .fl{
+  height:23.625px;display:flex;align-items:center;justify-content:flex-end;
+  padding:0 9px 0 2px;white-space:nowrap;opacity:.9;
+}
+.ds-fold-gutter .fl.foldable{cursor:pointer}
+.ds-fold-gutter .fl.foldable:hover{background:var(--brand-soft);color:var(--brand);opacity:1}
+.ds-fold-gutter .fl.folded{background:var(--brand-soft);color:var(--brand);opacity:1}
+#hlHtml,#edHtml{padding-left:68px;white-space:pre;overflow-wrap:normal}
+.ds-fold-marks{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none}
+.ds-fold-marks-in{position:relative;min-height:100%;width:100%;pointer-events:none}
+.ds-fold-caret{
+  position:absolute;width:18px;height:23.625px;padding:0;border:none;border-radius:4px;
+  background:transparent;color:var(--ink2);font:13px/1 var(--mono);
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:auto;cursor:pointer;user-select:none;
+}
+.ds-fold-caret:hover{background:var(--brand-soft);color:var(--brand)}
+.ds-fold-caret.closed{color:var(--brand);font-weight:700}
+.fold-line{background:rgba(15,110,86,.10);border-radius:4px}
 /* 普通文本模式：textarea 显示文字、高亮层让位 */
 .ds-code.plain .code-hl{display:none}
 .ds-code.plain .code-pane textarea{color:var(--ink)}
@@ -249,6 +274,8 @@ body.ds-resizing .code-pane textarea{pointer-events:none}
 .ds-pv-head b{font-size:13px;font-weight:600;color:var(--ink2)}
 /* 浏览器标签式标题（2026-11-28）：iframe srcdoc 的 <title> 只会落在浏览器标签上，
    学生写代码时看不到。这里把当前文档标题读出来贴在预览头部，改代码即刻同步。 */
+/* 2026-12-24：title 内容只在地址栏显示一次，隐藏重复的标签 chip */
+.ds-pv-head .pv-title{display:none!important}
 .ds-pv-head .pv-title{display:inline-flex;align-items:center;gap:5px;max-width:38%;min-width:0;
   padding:3px 9px;border:1px solid var(--line);border-radius:7px;
   background:var(--card-2);color:var(--ink2);font-size:11.5px;font-weight:600;
@@ -256,6 +283,15 @@ body.ds-resizing .code-pane textarea{pointer-events:none}
 .ds-pv-head .pv-title::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;
   background:var(--brand,#b45b33)}
 .ds-pv-head .pv-title.empty{color:var(--ink3);font-weight:400}
+.ds-pv-head .pv-title{cursor:pointer}
+.ds-pv-head .pv-title.hl{outline:2px solid var(--brand,#b45b33);outline-offset:2px;background:var(--brand-soft,#FBEAE0)}
+/* 浏览器式地址栏（2026-12-18）：与 title 标签同步显示，点击 title 标签会高亮这里 */
+.ds-pv-head .pv-addr{flex:1;min-width:80px;max-width:46%;padding:3px 10px;border:1px solid var(--line);
+  border-radius:7px;background:var(--card-2);color:var(--ink3);font-size:11.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:outline-color .2s,background .2s}
+.ds-pv-head .pv-addr.hl{outline:2px solid var(--brand,#b45b33);outline-offset:2px;background:var(--brand-soft,#FBEAE0);color:var(--ink)}
+.ds-body.ds-quiz-mode .ds-pv-head .pv-title{max-width:26%}
+.ds-body.ds-quiz-mode .ds-pv-head .pv-addr{max-width:30%}
 .ds-pv-head .size{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
 .ds-stage{flex:1;overflow:auto;padding:16px 16px 26px;min-height:0;background:
   radial-gradient(rgba(180,91,51,.10) 1px, transparent 1px) 0 0/16px 16px,
@@ -355,6 +391,19 @@ html[data-mode="dark"] .ds-kb.open{box-shadow:-12px 0 30px rgba(0,0,0,.5)}
   object-fit:cover;object-position:center top;background:var(--card-2);
 }
 .img-card .th.bad{opacity:.22}
+/* 非图片素材（网页/音频/视频/PDF等）：用类型徽标替代缩略图 */
+.img-card .asset-ic{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:5px;background:linear-gradient(135deg,var(--card-2),var(--card));
+  color:var(--brand);
+}
+.img-card .asset-ic b{
+  font:700 14px/1 var(--mono);letter-spacing:.4px;padding:9px 10px;border-radius:9px;
+  background:var(--card);border:1px solid var(--line);
+}
+.img-card .asset-ic small{font-size:10.5px;color:var(--ink3)}
+.img-grid.list .img-card .asset-ic b{font-size:10px;padding:4px 5px;border-radius:5px}
+.img-grid.list .img-card .asset-ic small{display:none}
 .img-card .nm{
   display:block;padding:6px 8px;font-size:11.5px;line-height:1.45;color:var(--ink2);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -635,3 +684,10 @@ html[data-mode="dark"] .tc-tabs button.on:after{background:var(--card-2)}
   transform:translate(-50%,-50%)!important}
 /* 2.0.66：夜间品牌色被提亮，主按钮 / 新图角标上的白字换成深色墨字 */
 html[data-mode="dark"] :is(.btn.primary,.img-card .tag-new,.img-grid.list .tag-new){color:#1A100C}
+/* 预览头部：当前打开的网页素材文件名 + 返回主页面按钮（测验与普通模式通用） */
+.ds-pv-head .pv-cur-file{display:none;align-items:center;gap:4px;max-width:210px;
+  padding:2px 8px;border-radius:20px;background:var(--brand-soft,#f0e7e4);
+  color:var(--brand,#b23c2e);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds-pv-head .pv-cur-file.on{display:inline-flex}
+.ds-pv-head #pvBack{display:none}
+.ds-pv-head #pvBack.on{display:inline-flex}
