@@ -5130,11 +5130,19 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .td-quick { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .td-quick-title { flex:1; min-width:180px; font-size:13.5px; }
 .td-quick-tip { font-size:13px; color:var(--text-secondary); flex:1; min-width:200px; }
-.td-set-sec { display:flex; flex-direction:column; gap:9px; }
-.td-set-sec + .td-set-sec { margin-top:16px; padding-top:14px; border-top:1px solid var(--border); }
+.td-add-btn { display:inline-flex; align-items:center; gap:5px; padding:7px 15px;
+  font-size:13px; font-weight:600; border-radius:9px; }
+.td-add-btn .ico { stroke:#fff; }
+.td-set-sec { display:flex; flex-direction:column; gap:6px; }
+.td-set-sec + .td-set-sec { margin-top:12px; padding-top:11px; border-top:1px solid var(--border); }
+.td-set-sec .hwp-row { margin-bottom:0; }
+.td-set-sec .hwp-lbl { margin-bottom:3px; }
 .td-set-h { font-size:13px; font-weight:700; color:var(--text-primary);
   display:flex; align-items:center; gap:6px; }
 .td-set-h svg { color:var(--brand-primary); flex:none; }
+.td-set-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; }
+@media (max-width:680px) { .td-set-grid { grid-template-columns:1fr; } }
+.td-set-grid .hwp-row { min-width:0; }
 .td-toolbar {
   display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:12px;
 }
@@ -10139,109 +10147,8 @@ function quoteInit(skipFetch) {
 }
 window.quoteInit = quoteInit;
 
-/** 问候与好句设置浮窗：问候语自定义 + 好句三来源 + 更换频率 */
-function openGreetSetting() {
-  const c = quoteCfg();
-  const body = `
-  <div style="width:100%;max-width:340px;box-sizing:border-box;padding-right:8px">
-    <div class="field">
-      <label>问候语 / 好句字体</label>
-      <div class="font-picker">
-        ${GREET_FONTS.map(f=>`
-          <button type="button" class="fp-item${greetFont()===f.id?' on':''}"
-            data-font="${f.id}" style="font-family:${f.stack}"
-            onclick="pickGreetFont('${f.id}')">${f.name}</button>`).join('')}
-      </div>
-      <div class="font-preview" style="margin-top:8px">
-        <span class="fp-greet" id="qsGreetPrev" style="font-family:var(--font-art)">${esc(greetingFull())}</span>
-      </div>
-    </div>
-    <div class="field">
-      <label>好句来源</label>
-      <select id="qsMode" style="width:100%;padding:11px 12px;border:1px solid var(--border);
-        border-radius:var(--radius);background:var(--bg-surface);color:var(--text-primary)">
-        <option value="online"${c.mode==='online'?' selected':''}>在线好句（多源自动换）</option>
-        <option value="local"${c.mode==='local'?' selected':''}>内置语录（离线可用）</option>
-        <option value="custom"${c.mode==='custom'?' selected':''}>自定义（用下面这段）</option>
-      </select>
-    </div>
-    <div class="field">
-      <label>好句内容与字号<span class="qs-count" id="qsCount">0/60</span></label>
-      <div class="qs-tools">
-        <select id="qsWholeSize" title="整句的基准字号">
-          <option value="13">整句 13px</option>
-          <option value="15.5" selected>整句 15.5px（默认）</option>
-          <option value="18">整句 18px</option>
-          <option value="21">整句 21px</option>
-          <option value="24">整句 24px</option>
-        </select>
-        <select id="qsSelSize" title="选中文字后单独设置的字号">
-          <option value="12">12px</option>
-          <option value="14">14px</option>
-          <option value="16" selected>16px</option>
-          <option value="18">18px</option>
-          <option value="21">21px</option>
-          <option value="24">24px</option>
-          <option value="28">28px</option>
-          <option value="32">32px</option>
-        </select>
-        <button type="button" class="btn btn-ghost" onclick="qsApplySize()">应用到选中</button>
-        <button type="button" class="btn btn-ghost" onclick="qsClearSize()">清除选中字号</button>
-      </div>
-      <div id="qsCustom" class="qs-rich" contenteditable="true" spellcheck="false"
-        data-ph="写一句给自己打气的话；选中几个字可以单独调大小"></div>
-      <div class="qs-prev">
-        <span class="qs-prev-t">预览（与侧栏好句一致）</span>
-        <span class="gs-main" id="qsQuotePrev"></span>
-      </div>
-      <div class="imp-tip" style="margin-top:6px">字号对「在线 / 内置 / 自定义」三种来源都生效；选中文字调的字号只作用于这一段。</div>
-    </div>
-    <div class="field">
-      <label>更换频率</label>
-      <select id="qsInterval" style="width:100%;padding:11px 12px;border:1px solid var(--border);
-        border-radius:var(--radius);background:var(--bg-surface);color:var(--text-primary)">
-        <option value="0"${c.interval===0?' selected':''}>每次打开换一句</option>
-        <option value="30"${c.interval===30?' selected':''}>每 30 分钟</option>
-        <option value="60"${c.interval===60?' selected':''}>每 1 小时</option>
-        <option value="180"${c.interval===180?' selected':''}>每 3 小时</option>
-        <option value="1440"${c.interval===1440?' selected':''}>每天一次</option>
-      </select>
-    </div>
-    <div style="display:flex;gap:8px;margin-top:16px">
-      <button class="btn" style="flex:1" onclick="quoteRefreshNow()">立即换一句</button>
-      <button class="btn btn-primary" style="flex:1" onclick="saveGreetSetting()">保存</button>
-    </div>
-  </div>`;
-  /* 2.1.20：浮窗加宽 + 内容自适应，右侧留足呼吸空间（原来 340px 内容
-     塞进 360px 浮窗，被 30px 内边距和滚动条挤得贴住右边框）。 */
-  showFloat('问候语设置', body, { width: 416 });
-
-  /* 编辑器初始化（2026-11-05）：浮窗是同步渲染的，这里可以直接拿到节点。
-     · 内容用「富文本 → 没有就退回纯文本」，字号用上次保存的整句基准值
-     · input / keyup 实时刷新下方预览；mouseup 把字号下拉切到选区当前值
-     · 不设 maxlength（contenteditable 不可靠），改在保存时校验 60 字 */
-  const ed = document.getElementById('qsCustom');
-  if (ed) {
-    ed.innerHTML = c.html ? quoteCleanHtml(c.html) : esc(c.custom);
-    ed.style.fontSize = c.size + 'px';
-    const whole = document.getElementById('qsWholeSize');
-    if (whole) {
-      whole.value = String(c.size);
-      /* 值不在预设里（老数据/手改）就补一个选项，别让下拉显示成空白 */
-      if (whole.value !== String(c.size)) {
-        const o = document.createElement('option');
-        o.value = String(c.size); o.textContent = '整句 ' + c.size + 'px';
-        whole.appendChild(o); whole.value = String(c.size);
-      }
-      whole.onchange = function () { qsSetBase(this.value); };
-    }
-    ed.addEventListener('input', qsPreview);
-    ed.addEventListener('keyup', qsSyncSelSize);
-    ed.addEventListener('mouseup', qsSyncSelSize);
-    qsPreview();
-    qsSyncSelSize();
-  }
-}
+/** 2026-12-27：好句卡点编辑不再弹窗，直接跳到系统设置 →「问候语和好句」页签 */
+function openGreetSetting() { userPopGo('greet'); }
 window.openGreetSetting = openGreetSetting;
 
 /* ---------- 好句编辑：字号（2026-11-05） ----------
@@ -10769,7 +10676,7 @@ function settingsScrollTo(sec) {
     greet: 'greet', nick: 'avatar', avatar: 'avatar',
     data: 'data', update: 'update', pwd: 'account', account: 'account',
     '外观设置': 'appearance', '外观主题': 'appearance', '外观与字号': 'appearance',
-    '问候语': 'greet', '问候与好句': 'greet', '头像设置': 'avatar',
+    '问候语和好句': 'greet', '问候语': 'greet', '问候与好句': 'greet', '头像设置': 'avatar',
     '本地资料': 'avatar', '数据与备份': 'data', '数据导入 / 导出': 'data',
     '软件更新': 'update', '账号与安全': 'account'
   };
@@ -13112,17 +13019,15 @@ async function goToApp(returnTo) {
            「班级」下拉（page-toolbar），顶栏也不再放全局搜索 —— 找人在
            学生页 / 座位页各自的页内搜索框里做。侧栏只留导航。 -->
 
-      <!-- 好句：完整展示不截断，文字独占整行；整卡可点去设置，铅笔直接开编辑浮窗 -->
+      <!-- 好句：完整展示不截断，文字独占整行；整卡或铅笔都直接跳到设置页「问候语和好句」 -->
       <div class="greet-side" id="greetBar" role="button" tabindex="0"
-        aria-label="问候语设置" title="点击去设置里改字体 / 好句"
-        onclick="if(!(window.getSelection && String(window.getSelection())))location.hash='#settings'"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();location.hash='#settings';}"
+        aria-label="问候语和好句设置" title="点击去设置里改字体 / 好句"
+        onclick="if(!(window.getSelection && String(window.getSelection())))userPopGo('greet')"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();userPopGo('greet');}"
         >
         <div class="gs-row">
-          ${quoteCardHtml()}          <!-- 铅笔角标：必须自己吃掉点击（pointer-events 见 .gs-edit），
-               否则事件冒泡到整卡只做 location.hash='#settings' ——
-               已经在设置页时 hash 不变、什么都不发生，看起来就是「点了没反应」。 -->
-          <span class="gs-edit" role="button" tabindex="0" title="编辑问候语与好句"
+          ${quoteCardHtml()}          <!-- 铅笔角标必须自己吃掉点击，避免冒泡到整卡重复跳转 -->
+          <span class="gs-edit" role="button" tabindex="0" title="编辑问候语和好句"
             onclick="event.stopPropagation();openGreetSetting()"
             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openGreetSetting();}"
             >${icon('pen',14)}</span>
@@ -13195,11 +13100,11 @@ async function goToApp(returnTo) {
             <button type="button" class="sup-q" onclick="setMode('light')">☀ 浅色</button>
             <button type="button" class="sup-q" onclick="setMode('dark')">🌙 夜间</button>
             <button type="button" class="sup-q" onclick="userPopGo('appearance')">Aa 字号</button>
-            <button type="button" class="sup-q" onclick="userPopGo('greet')">✎ 问候语</button>
+            <button type="button" class="sup-q" onclick="userPopGo('greet')">✎ 问候语和好句</button>
           </div>
           <!-- 名称与顺序都与右侧系统设置页签保持一致，方便快速定位 -->
           <button type="button" class="sup-item" onclick="userPopGo('appearance')">外观设置</button>
-          <button type="button" class="sup-item" onclick="userPopGo('greet')">问候语</button>
+          <button type="button" class="sup-item" onclick="userPopGo('greet')">问候语和好句</button>
           <button type="button" class="sup-item" onclick="userPopGo('avatar')">头像设置</button>
           <button type="button" class="sup-item" onclick="userPopGo('data')">数据与备份</button>
           <button type="button" class="sup-item" onclick="userPopGo('update')">软件更新</button>
@@ -16765,27 +16670,28 @@ function openTodoSettings(opts) {
             placeholder="写一件要做的事" value="${esc(d.title || '')}"
             onkeydown="todoNewKey(event)">
         </div>
-        <div class="hwp-row">
-          <label class="hwp-lbl" for="tdNDate">日期</label>
-          <input type="date" id="tdNDate" class="fl-inp" style="width:auto" value="${esc(d.date || curDate())}">
-          <span class="td-quick-dates">
-            <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${curDate()}')">今天</button>
-            <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${ymdLocal(new Date(Date.now()+86400000))}')">明天</button>
-            <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${ymdLocal(new Date(Date.now()+7*86400000))}')">下周</button>
-          </span>
-        </div>
-        <div class="hwp-row">
-          <label class="hwp-lbl">优先级</label>
-          <div class="td-pri-pick">
-            ${['high','mid','low'].map(p => `<button type="button"
-              class="td-pri-btn${d.priority === p ? ' on p-' + p : ''}" data-pri="${p}"
-              onclick="todoPickPri(this, '${p}')">${esc(labelOf('todo_priority', p))}</button>`).join('')}
+        <div class="td-set-grid">
+          <div class="hwp-row">
+            <label class="hwp-lbl" for="tdNDate">日期</label>
+            <input type="date" id="tdNDate" class="fl-inp" style="width:auto" value="${esc(d.date || curDate())}">
+            <span class="td-quick-dates">
+              <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${curDate()}')">今天</button>
+              <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${ymdLocal(new Date(Date.now()+86400000))}')">明天</button>
+            </span>
           </div>
-          <label class="hwp-lbl" for="tdNCat" style="margin-left:8px">分类</label>
-          <select id="tdNCat" class="fl-inp" style="width:auto">
-            ${TODO_CATS.map(c => `<option value="${c}"${d.category === c ? ' selected' : ''}>${
-              esc(labelOf('todo_category', c))}</option>`).join('')}
-          </select>
+          <div class="hwp-row">
+            <label class="hwp-lbl">优先级</label>
+            <div class="td-pri-pick">
+              ${['high','mid','low'].map(p => `<button type="button"
+                class="td-pri-btn${d.priority === p ? ' on p-' + p : ''}" data-pri="${p}"
+                onclick="todoPickPri(this, '${p}')">${esc(labelOf('todo_priority', p))}</button>`).join('')}
+            </div>
+            <label class="hwp-lbl" for="tdNCat" style="margin-left:6px">分类</label>
+            <select id="tdNCat" class="fl-inp" style="width:auto">
+              ${TODO_CATS.map(c => `<option value="${c}"${d.category === c ? ' selected' : ''}>${
+                esc(labelOf('todo_category', c))}</option>`).join('')}
+            </select>
+          </div>
         </div>
         <div class="hwp-row" style="align-items:flex-start">
           <label class="hwp-lbl">重复</label>
@@ -16800,8 +16706,9 @@ function openTodoSettings(opts) {
         </div>
         <div class="hwp-row" style="align-items:flex-start">
           <label class="hwp-lbl" for="tdNNote">备注</label>
-          <textarea id="tdNNote" class="fl-inp" rows="2" style="flex:1"
-            placeholder="补充说明，如「周四下午」「找教务处拿表」">${esc(d.note || '')}</textarea>
+          <textarea id="tdNNote" class="fl-inp" rows="2" style="flex:1;min-height:52px;resize:none;overflow:hidden"
+            placeholder="补充说明，如「周四下午」「找教务处拿表」"
+            oninput="todoAutoGrow(this)">${esc(d.note || '')}</textarea>
         </div>
       </div>
       <div class="td-set-sec" id="tdRemindSec">
@@ -16813,8 +16720,6 @@ function openTodoSettings(opts) {
           <label class="hwp-lbl" for="tdNRemindTime">时间</label>
           <input type="time" id="tdNRemindTime" class="fl-inp" style="width:auto"
             value="${esc(rc.time || '07:30')}" onchange="todoRemindTime(this.value)">
-        </div>
-        <div class="tt-set-row">
           <button class="btn btn-sm" type="button" style="width:auto"
             onclick="askNotifyPermission()">开启系统通知</button>
           <button class="btn btn-sm" type="button" style="width:auto"
@@ -16826,7 +16731,7 @@ function openTodoSettings(opts) {
       </div>
     </div>`;
   showFloat('待办设置', body, {
-    width: 560,
+    width: 700, noResize: true,
     footer: `<button class="btn btn-primary" type="button" onclick="todoSaveNew()">保存并添加</button>
       <button class="btn btn-ghost" type="button" onclick="todoCloseSettings()">取消</button>
       <span class="ff-hint">提醒设置即时生效</span>`
@@ -16840,8 +16745,16 @@ function openTodoSettings(opts) {
   } else {
     setTimeout(() => { const el = document.getElementById('tdNTitle'); if (el) el.focus(); }, 40);
   }
+  todoAutoGrow(document.getElementById('tdNNote'));
 }
 window.openTodoSettings = openTodoSettings;
+/** 备注框随内容自增高，不出现内层滚动条 */
+function todoAutoGrow(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.max(52, el.scrollHeight) + 'px';
+}
+window.todoAutoGrow = todoAutoGrow;
 /** 兼容旧入口（设置页旧锚点、浏览器书签） */
 function openTodoRemindSettings() { openTodoSettings({ focus: 'remind' }); }
 window.openTodoRemindSettings = openTodoRemindSettings;
@@ -40883,13 +40796,13 @@ const DEMO_RENDER = {
 
   // ---- 设置 ----
   settings() {
-    /* 2026-12-27：学期与周次搬进「课表 → 课表设置」，待办提醒搬进「待办 → 提醒设置」；
-       外观主题 + 外观与字号合并为「外观设置」，问候与好句改名「问候语」；
+    /* 2026-12-27：学期与周次搬进「课表 → 课表设置」，待办提醒搬进「待办设置」弹窗；
+       外观主题 + 外观与字号合并为「外观设置」，问候与好句改名「问候语和好句」；
        页签顺序与左下角用户菜单名称/顺序保持完全一致。 */
     const _tab = setSettingsTabCurrent();
     const _SETTINGS_TABS = [
       ['appearance', 'sun',     '外观设置'],
-      ['greet',      'pen',     '问候语'],
+      ['greet',      'pen',     '问候语和好句'],
       ['avatar',     'user',    '头像设置'],
       ['data',       'box',     '数据与备份'],
       ['update',     'refresh', '软件更新'],
@@ -40959,7 +40872,7 @@ const DEMO_RENDER = {
 
     <div class="set-pane${_tab === 'greet' ? ' on' : ''}" data-pane="greet" data-set="greet">
     <div class="card" style="margin-bottom:14px">
-      <div class="set-sec-title">问候语</div>
+      <div class="set-sec-title">问候语和好句</div>
       <div class="set-line">
         <span class="set-k">字体</span>
         <div class="font-picker">
@@ -41439,8 +41352,8 @@ const DEMO_RENDER = {
       <div class="td-quick" style="justify-content:space-between">
         <div class="td-quick-tip">新建待办、设置重复与提醒，都在「待办设置」窗口里完成
           <span class="dim" style="font-size:11.5px">（快捷键 N）</span></div>
-        <button class="btn btn-primary" type="button" style="width:auto;padding:8px 18px;font-size:13px"
-          onclick="openTodoSettings()">${icon('plus', 14)} 添加待办</button>
+        <button class="btn btn-primary btn-sm td-add-btn" type="button"
+          onclick="openTodoSettings()">${icon('plus', 13)} 添加待办</button>
       </div>
     </div>
 
