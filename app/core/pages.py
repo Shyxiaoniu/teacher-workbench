@@ -80,6 +80,10 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.6px;backgrou
 .login-tabs button:hover:not(.on){color:#0F6E56;background:#E4F1EC}
 .login-head h1{font-size:20px;margin:0 0 4px}
 .login-head .sub{font-size:13px;margin:0}
+/* 「忘记密码？」等高占位：切换角色只显隐内容，不插入/移除元素，页面零跳动 */
+.login-forgot{margin-top:14px;font-size:13px;text-align:center;line-height:22px;min-height:22px;
+  visibility:hidden;pointer-events:none}
+.login-forgot.show{visibility:visible;pointer-events:auto}
 .login-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   margin-top:16px;padding-top:14px;border-top:1px solid rgba(15,110,86,.1);
   font-size:11.5px;color:#849690;line-height:1.5}
@@ -142,7 +146,7 @@ LOGIN_BODY = """
     <div class="err" id="err">__MSG__</div>
     <button style="width:100%;margin-top:6px" id="btn">进入管理控制台</button>
   </form>
-  <div id="forgotWrap" style="margin-top:14px;font-size:13px;text-align:center;display:none">
+  <div id="forgotWrap" class="login-forgot">
     <a href="/teacher/forgot" style="color:#0F6E56;text-decoration:none">忘记密码？</a>
   </div>
   <!-- 备份恢复入口在 2.0.19 已移到「登录后 → 教师端 系统设置 → 数据与备份」：
@@ -169,7 +173,7 @@ function lgSet(r){
     ? '管理教师账号与班级数据。'
     : '教师账号由管理员创建，用分配到的账号登录。';
   document.getElementById('btn').textContent=r==='admin'?'进入管理控制台':'进入教师工作台';
-  document.getElementById('forgotWrap').style.display=r==='teacher'?'':'none';
+  document.getElementById('forgotWrap').classList.toggle('show', r==='teacher');
   document.getElementById('err').textContent='';
 }
 document.getElementById('tabAdmin').onclick=function(){lgSet('admin');};

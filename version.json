@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272235",
+  "version": "V2.1-2612272239",
   "date": "2026-12-27",
   "notes": [
-    "登录页排版美化：角色切换改分段按钮、标题不重复，学生入口与仓库/署名规整成底部一行；备案链接改柔和灰绿无下划线；全站署名规范为 Designed by Mr. Niu"
+    "登录页切换管理员/教师时「忘记密码？」改为等高占位显隐，卡片高度与按钮位置全程不变，消除页面突然跳动"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272235/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272235.zip",
-  "sha256": "cd659381ee22ffbd32746958a7466008b4dec82e41a7d6fba8b6dad84baf1afc"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272239/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272239.zip",
+  "sha256": "bada9c494dbed674275ddb72f4de378c277dc007d1549c70c2be954808f705d0"
 }
