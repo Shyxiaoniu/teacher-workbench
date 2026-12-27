@@ -5,18 +5,23 @@
 > 给班主任和任课老师用的一套**班级工作台**：教师端与学生端共用一个网页入口，
 > 数据全部存在自己的服务器上，不依赖任何第三方云服务。
 
-当前版本：**2.1.44**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
+当前版本：**V2.0-2612272004**（版本号唯一代码源：`app/server.py` 的 `VERSION`）
+
+> **版本号规则（2026-12-27 起）**：主版本号固定为 `V2.0`（除非明确另行变更），
+> 每次发行追加时间戳，格式为 `V<版本>-<YYMMDDHHmm>`，如 `V2.0-2612272004`；
+> 离线包文件名同步为 `班级工作台V2.0-2612272004.zip`，Gitee 发行版标签与之一致。
+> 在线更新检测按 Gitee `version.json` 与发行版的时间戳判断新旧，时间戳越新即为新版本。
 
 > 各版本的更新历史（2.1 / 2.0.75 ~ 2.0.13）已移到 **[CHANGELOG.md](CHANGELOG.md)**，
 > 本文件只保留当前使用说明。
 
 ## 下载离线安装包（解压即用，无需装环境）
 
-**2.1.44 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
+**V2.0-2612272004 最新版**（内置三平台 Python 运行时 + 全套程序，约 40 MB；Windows / macOS / Linux 无需装 Python，离线可用）：
 
 > **https://gitee.com/shyxiaoniu/teacher-workbench/releases**
 
-浏览器打开后下载**最新版本**的离线包（页面里 `班级工作台2.1.xx-xxxxxx.zip` 那个），
+浏览器打开后下载**最新版本**的离线包（页面里 `班级工作台V2.0-YYMMDDHHmm.zip` 那个），
 **不用登录 Gitee**、国内满速。链接固定不变，以后每次发版都从这个页面下最新版。
 下载后解压，双击根目录的 `启动工作台.bat`（Windows）/ `启动工作台.command`（macOS）/ `启动工作台.sh`（Linux）即可。
 
@@ -33,7 +38,7 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 > 本文件是项目的**唯一说明文档**，整合了原先分散在 `docs/` 与 `app/` 下的全部说明。
 
-### 2.1.44 新增能力速览
+### V2.0-2612272004 新增能力速览
 
 - **资料包全量导出**：默认导出所选文件夹内的全部文件（含未引用素材），保留「只打包网页代码实际用到的图片」可选项；打包完成会提示读取失败的文件数；
 - **全平台年级分类**：导入名单、新建/编辑班级、批量建班均可选年级（常用下拉 + 自定义），老班级按班名自动推断（如 901→九年级、七(6)班→七年级）；教师端年级 + 班级两级联动覆盖资料、大屏、作业、测验与推送；资料页目录树和文件夹卡片按年级展示层归类，**不改变服务器物理路径**，学生端链接与归档照常；
@@ -566,10 +571,10 @@ Ubuntu 20.04+ 自带 `python3`，标准库够用，**不需要 apt 装任何东�
 
 ```bash
 sudo mkdir -p /opt/workbench
-unzip -q 班级工作台2.1.44-261227.zip -d /tmp/wb
-sudo cp -a /tmp/wb/班级工作台2.1.44-261227/. /opt/workbench/
+unzip -q 班级工作台V2.0-2612272004.zip -d /tmp/wb
+sudo cp -a /tmp/wb/班级工作台V2.0-2612272004/. /opt/workbench/
 # 连 unzip 都没有？用自带的 python3 解：
-# python3 -c "import zipfile;zipfile.ZipFile('班级工作台2.1.44-261227.zip').extractall('/tmp/wb')"
+# python3 -c "import zipfile;zipfile.ZipFile('班级工作台V2.0-2612272004.zip').extractall('/tmp/wb')"
 ```
 
 2. 先前台试跑一次（Ctrl+C 停）：
@@ -769,9 +774,9 @@ docker compose up -d --no-build
 
 | # | 文件 | 位置 |
 |---|---|---|
-| 1 | `app/server.py` | `VERSION = "2.1.44"` —— **唯一代码源** |
-| 2 | `.env.example` | `IMAGE_TAG=2.1.44` |
-| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-2.1.44}`（init 与 workbench **两处**） |
+| 1 | `app/server.py` | `VERSION = "V2.0-2612272004"` —— **唯一代码源** |
+| 2 | `.env.example` | `IMAGE_TAG=V2.0-2612272004` |
+| 3 | `docker-compose.yml` | `image: …:${IMAGE_TAG:-V2.0-2612272004}`（init 与 workbench **两处**） |
 | 4 | `README.md` | 文首「当前版本」 |
 | 5 | `version.json` | 随发版手工同步 |
 
@@ -893,7 +898,7 @@ GitHub 镜像也靠它），不能当成普通构建产物忽略掉。
 mirror/                                  ← 任意 http 服务能访问到的目录
 ├── version.json                          ← 从仓库根目录同步
 └── dist/
-    └── 班级工作台2.1.44-261227.zip        ← version.json 里 zip 指向的那个包
+    └── 班级工作台V2.0-2612272004.zip        ← version.json 里 zip 指向的那个包
 ```
 
 > 仓库里的 `version.json` 的 `zip` 是**完整 Gitee Release 直链**，在线更新直接下载它。

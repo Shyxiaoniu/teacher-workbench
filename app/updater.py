@@ -97,13 +97,31 @@ class UpdateError(Exception):
 
 
 # ---------------------------------------------------------------------------
-# 版本号比较：'2.0' vs '2.1.3'，逐段按数字比；解析不了的按 0 处理
+# 版本号比较（2026-12-27 起）：
+#   · 发行版本固定主号 V2.0，完整版本号 = V2.0-<YYMMDDHHmm>（如 V2.0-2612272004）
+#   · 带时间戳的版本一律以 10 位时间戳为准，保证 Gitee 发行版按时间先后检测更新，
+#     且老安装（2.1.44 等无时间戳版本）能顺滑升级到 V2.0-<时间戳>
+#   · 无时间戳的老版本仍按主版本号逐段数字比较，兼容旧版更新源
 # ---------------------------------------------------------------------------
-def vtuple(v):
+_TS_VER_RE = re.compile(r"^[vV]?(\d+(?:\.\d+)*)(?:-(\d{10}))?$")
+
+
+def _ver_parts(v):
+    s = str(v or "").strip()
+    m = _TS_VER_RE.match(s)
+    if m:
+        base = tuple(int(x) for x in m.group(1).split("."))
+        return base, int(m.group(2)) if m.group(2) else 0
     try:
-        return tuple(int(x) for x in re.findall(r"\d+", str(v))[:4]) or (0,)
+        return tuple(int(x) for x in re.findall(r"\d+", s)[:4]) or (0,), 0
     except Exception:
-        return (0,)
+        return (0,), 0
+
+
+def vtuple(v):
+    """排序键：时间戳版本 = (2, 时间戳, 主版本号)；老版本 = (1, 主版本号...)。"""
+    base, ts = _ver_parts(v)
+    return (2, ts, base) if ts else (1,) + base
 
 
 def is_newer(remote, local):
@@ -370,7 +388,7 @@ class Updater:
                         self.state["manifest"] = {}
                         self.state["phase"] = "idle"
                         self.state["last_error"] = (
-                            "发现 v%s，但安装包下载地址不可达（404/403）。"
+                            "发现 %s，但安装包下载地址不可达（404/403）。"
                             "请等待发行版附件上传完成，或用离线包更新。" % m.get("version"))
                         try:
                             self._save_state()
@@ -381,7 +399,7 @@ class Updater:
                                 "relation": "package_unreachable"}
                 if rv > lv:
                     self.state["phase"] = "available"
-                    self.state["msg"] = "发现新版本 v%s" % m.get("version")
+                    self.state["msg"] = "发现新版本 %s" % m.get("version")
                     r = {"ok": True, "has_update": True, "manifest": m,
                          "local_version": self.version, "relation": "remote_newer"}
                 elif rv == lv:
@@ -393,7 +411,7 @@ class Updater:
                     # 本机比更新源新（常见于本地修了补丁、更新源还没发版）：
                     # 不能说成「已是最新版本 v旧号」，那会让人以为更新倒退了。
                     self.state["phase"] = "idle"
-                    self.state["msg"] = ("本机 v%s 高于更新源 v%s（更新源未同步）"
+                    self.state["msg"] = ("本机 %s 高于更新源 %s（更新源未同步）"
                                          % (self.version, m.get("version")))
                     r = {"ok": True, "has_update": False, "manifest": m,
                          "local_version": self.version, "relation": "local_newer"}
@@ -606,7 +624,7 @@ class Updater:
             # 一个不存在的 Gitee 地址。
             manifest_url = self.state.get("manifest_url") or self._manifest_url(uc)
             if r.get("relation") == "local_newer":
-                raise UpdateError("本机 v%s 高于更新源 v%s，更新源未同步，无需（也不会）降级。"
+                raise UpdateError("本机 %s 高于更新源 %s，更新源未同步，无需（也不会）降级。"
                                   % (self.version, m.get("version")))
             if not is_newer(m.get("version"), self.version):
                 raise UpdateError("当前已是最新版本，无需更新。")
@@ -776,7 +794,7 @@ class Updater:
         # 先把 submission-system/data（学生提交作品）挪进保护区，避免随代码换装丢失
         sheltered = self._shelter_submission_data()
         self._set_prog("install", 60, "备份当前版本…")
-        bdir = os.path.join(self.dir, "backup-v%s-%d" % (self.version, int(time.time())))
+        bdir = os.path.join(self.dir, "backup-%s-%d" % (self.version, int(time.time())))
         os.makedirs(bdir, exist_ok=True)
         keep = {"data", "__pycache__"}
         moved = []
@@ -850,7 +868,7 @@ class Updater:
             self.state["phase"] = "restart_pending"
             self.state["backup"] = {"dir": bdir, "from_version": self.version,
                                     "ts": int(time.time())}
-            self.state["msg"] = "已安装 v%s，重启服务后生效" % v_in_pkg
+            self.state["msg"] = "已安装 %s，重启服务后生效" % v_in_pkg
             self._save_state()
         pending = {"from": self.version, "to": v_in_pkg,
                    "ts": int(time.time()), "zip": src or os.path.basename(dl)}
@@ -950,7 +968,7 @@ class Updater:
                 pass
             self.state["backup"] = None
             self.state["phase"] = "idle"
-            self.state["msg"] = "已回滚到 v%s，重启服务后生效" % b.get("from_version")
+            self.state["msg"] = "已回滚到 %s，重启服务后生效" % b.get("from_version")
             self._save_state()
             return {"ok": True, "msg": self.state["msg"], "version": b.get("from_version")}
 

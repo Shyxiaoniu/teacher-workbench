@@ -19,7 +19,9 @@ BASELINE_ZIP = os.path.join(ROOT, "dist", "班级工作台2.1.42-261207.zip")  #
 cfg = json.load(open(os.path.join(ROOT, "version.json"), encoding="utf-8"))
 ver = cfg["version"]
 date = cfg.get("date", "")[2:].replace("-", "")  # 2026-12-03 -> 261203
-top = "班级工作台%s-%s" % (ver, date)
+# 2026-12-27 起版本号自带时间戳（V2.0-2612272004），包目录/文件名直接用
+# 「班级工作台V2.0-2612272004」，不再重复拼 -YYMMDD；老版本保持原命名。
+top = ("班级工作台%s" % ver) if re.search(r"-\d{10}$", ver) else ("班级工作台%s-%s" % (ver, date))
 out = "/tmp/%s.zip" % top
 
 # 1) runtime 兜底：源工作区没有（.gitignore 忽略）就从基线包提取
