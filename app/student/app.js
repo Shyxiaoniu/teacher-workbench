@@ -2353,13 +2353,18 @@
   }
 
   function showLogin(msg) {
+    /* 2026-12-27 牛哥要求：年级 → 班级 → 手输学号 → 自动识别姓名 → 账号密码登录。
+       不再拉全班学号列表，避免学生看到别人的学号后冒名登录误操作。 */
     document.body.innerHTML =
       '<div class="login"><div class="logo">班</div><h1>进入班级</h1>' +
-      '<p>选班级、选自己的学号，再输密码。名单来自老师的工作台，不用手打。</p>' +
-      '<label>班级</label><select id="cls"><option value="">加载中…</option></select>' +
-      '<label>学号</label><select id="stu" disabled><option value="">请先选班级</option></select>' +
-      '<label>姓名</label><input id="nm" readonly placeholder="选学号后自动带出">' +
-      '<label>密码</label><input id="pwd" type="password" autocomplete="current-password" placeholder="老师给你的密码">' +
+      '<p>先选年级和班级，再输入自己的学号，确认姓名后输入密码登录。</p>' +
+      '<label>年级</label><select id="grade"><option value="">加载中…</option></select>' +
+      '<label>班级</label><select id="cls" disabled><option value="">请先选年级</option></select>' +
+      '<label>学号</label><input id="no" inputmode="numeric" autocomplete="username" placeholder="输入自己的学号">' +
+      /* 只读展示姓名：不参与 Tab 聚焦，也不显示输入光标（2026-12-27） */
+      '<label>姓名</label><input id="nm" readonly tabindex="-1" onfocus="this.blur()" '
+      + 'style="cursor:default;caret-color:transparent" placeholder="输入学号后自动识别">' +
+      '<label>密码</label><input id="pwd" type="password" autocomplete="current-password" placeholder="请输入密码">' +
       '<div class="err" id="err">' + esc(msg || '') + '</div>' +
       '<button class="btn" id="go">进入</button>' +
       '<div class="empty" style="font-size:13px;padding-top:16px">' +
@@ -2368,11 +2373,21 @@
       FOOT_HTML +
       '</div>';
 
-    var cls = $('#cls'), stu = $('#stu'), nm = $('#nm');
+    var gradeSel = $('#grade'), cls = $('#cls'), noInp = $('#no'), nm = $('#nm');
+    var allClasses = [], matched = null, lookupTimer = null;
+    var GRADE_ORDER = ['一年级','二年级','三年级','四年级','五年级','六年级',
+                       '七年级','八年级','九年级','高一','高二','高三'];
+    function clearMatch() {
+      matched = null;
+      nm.value = '';
+      nm.placeholder = '输入学号后自动识别';
+    }
     function loadClasses() {
       if (!entryE()) {
+        gradeSel.innerHTML = '<option value="">需要老师发的新入口</option>';
         cls.innerHTML = '<option value="">需要老师发的新入口</option>';
-        stu.disabled = true;
+        cls.disabled = true;
+        noInp.disabled = true;
         $('#err').textContent = '请打开老师发的学生入口链接或二维码进入（旧入口已失效）';
         return;
       }
@@ -2381,91 +2396,137 @@
           $('#err').textContent = j.msg || '名单加载失败，稍后再试';
           return;
         }
-        if (!j.classes || !j.classes.length) {
-          cls.innerHTML = '<option value="">还没有班级，等老师建班</option>';
+        allClasses = j.classes || [];
+        if (!allClasses.length) {
+          gradeSel.innerHTML = '<option value="">还没有班级，等老师建班</option>';
           $('#err').textContent = '老师的班级还没建好，稍后再试';
           return;
         }
-        cls.innerHTML = '<option value="">请选择班级</option>' + j.classes.map(function (c) {
-          return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+        var gs = [];
+        allClasses.forEach(function (c) {
+          var g = c.grade || '未分年级';
+          if (gs.indexOf(g) < 0) gs.push(g);
+        });
+        gs.sort(function (a, b) {
+          var ia = GRADE_ORDER.indexOf(a), ib = GRADE_ORDER.indexOf(b);
+          if (ia >= 0 && ib >= 0) return ia - ib;
+          if (ia >= 0) return -1;
+          if (ib >= 0) return 1;
+          return String(a).localeCompare(String(b), 'zh-Hans-CN');
+        });
+        gradeSel.innerHTML = '<option value="">请选择年级</option>' + gs.map(function (g) {
+          return '<option value="' + esc(g) + '">' + esc(g) + '</option>';
         }).join('');
-        if (j.classes.length === 1) {
-          cls.value = j.classes[0].id;
-          loadStudents(j.classes[0].id);
+        gradeSel.disabled = false;
+        if (gs.length === 1) {
+          gradeSel.value = gs[0];
+          loadClassesOfGrade(gs[0]);
         }
       }).catch(function () {
         $('#err').textContent = '连不上老师电脑，确认在同一 Wi-Fi';
       });
     }
-    loadClasses();
-
-    function loadStudents(cid) {
-      stu.disabled = true;
-      stu.innerHTML = '<option value="">加载中…</option>';
-      api('/api/v2/public/students?class_id=' + encodeURIComponent(cid)
-        + '&e=' + encodeURIComponent(entryE())).then(function (j) {
-        if (!j.ok) {
-          stu.innerHTML = '<option value="">' + esc(j.msg || '名单加载失败') + '</option>';
-          $('#err').textContent = j.msg || '名单加载失败';
-          return;
-        }
-        var list = (j.students || []);
-        if (!list.length) {
-          stu.innerHTML = '<option value="">这个班还没有学生</option>';
-          return;
-        }
-        stu.innerHTML = '<option value="">请选择你的学号</option>' + list.map(function (x) {
-          /* 2026-11-04 牛哥要求：下拉里只显示学号、不显示姓名（名单不互相可见）；
-             选中后姓名自动匹配到下面只读的「姓名」框里。 */
-          return '<option value="' + esc(x.id) + '" data-name="' + esc(x.name) + '">' +
-            esc(x.no || '（无学号）') + '</option>';
-        }).join('');
-        stu.disabled = false;
-      });
+    function loadClassesOfGrade(g) {
+      clearMatch();
+      noInp.value = '';
+      noInp.disabled = true;
+      var list = allClasses.filter(function (c) { return (c.grade || '未分年级') === g; });
+      cls.innerHTML = '<option value="">请选择班级</option>' + list.map(function (c) {
+        return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+      }).join('');
+      cls.disabled = !list.length;
+      if (list.length === 1) {
+        cls.value = list[0].id;
+        noInp.disabled = false;
+      }
     }
-
+    function lookupNo() {
+      var cid = cls.value, no = noInp.value.trim();
+      clearMatch();
+      if (!cid || !no) return Promise.resolve(null);
+      $('#err').textContent = '';
+      nm.placeholder = '正在识别姓名…';
+      return api('/api/v2/public/student-lookup?class_id=' + encodeURIComponent(cid)
+        + '&no=' + encodeURIComponent(no) + '&e=' + encodeURIComponent(entryE()))
+        .then(function (j) {
+          if (j && j.ok && j.student) {
+            matched = j.student;
+            nm.value = j.student.name || '';
+            nm.placeholder = '输入学号后自动识别';
+            return matched;
+          }
+          nm.placeholder = (j && j.msg) ? j.msg : '这个班没找到该学号';
+          return null;
+        }).catch(function () {
+          nm.placeholder = '识别失败，稍后再试';
+          return null;
+        });
+    }
+    gradeSel.onchange = function () {
+      if (gradeSel.value) loadClassesOfGrade(gradeSel.value);
+      else {
+        clearMatch();
+        cls.innerHTML = '<option value="">请先选年级</option>';
+        cls.disabled = true;
+        noInp.disabled = true;
+      }
+    };
     cls.onchange = function () {
-      nm.value = '';
-      if (cls.value) loadStudents(cls.value);
-      else { stu.innerHTML = '<option value="">请先选班级</option>'; stu.disabled = true; }
+      clearMatch();
+      noInp.value = '';
+      noInp.disabled = !cls.value;
+      if (cls.value) setTimeout(function () { try { noInp.focus(); } catch (e) {} }, 0);
     };
-    stu.onchange = function () {
-      var o = stu.options[stu.selectedIndex];
-      nm.value = o ? (o.getAttribute('data-name') || '') : '';
-    };
+    noInp.addEventListener('input', function () {
+      clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(lookupNo, 300);
+    });
 
     var submit = function () {
       var err = $('#err');
+      if (!gradeSel.value) { err.textContent = '请选择年级'; return; }
       if (!cls.value) { err.textContent = '请选择班级'; return; }
-      if (!stu.value) { err.textContent = '请选择你的学号'; return; }
+      var no = noInp.value.trim();
+      if (!no) { err.textContent = '请输入自己的学号'; return; }
       var pwd = $('#pwd').value;
       if (!pwd) { err.textContent = '请输入密码'; return; }
       var btn = $('#go');
       btn.disabled = true; btn.textContent = '正在进入…';
-      api('/api/v2/auth/student', {
-        method: 'POST',
-        body: JSON.stringify({ class_id: cls.value, student_id: stu.value,
-                               password: pwd, e: entryE() })
-      }).then(function (j) {
-        if (!j.ok) {
-          err.textContent = j.msg || '进入失败';
+      var go = function (hit) {
+        if (!hit) {
+          err.textContent = nm.placeholder || '这个班没找到这个学号，检查年级、班级或学号';
           btn.disabled = false; btn.textContent = '进入';
           return;
         }
-        /* 2.0.75：每次登录都从折叠态开始，清掉上一人/上次手动展开的记忆 */
-        try { localStorage.removeItem(SU_FOLD_KEY); } catch (e) {}
-        /* 2026-12-03：强制改密也先进主界面，由启动流程弹自带改密面板 */
-        if (j.must_change) location.reload();
-        /* 2.1.8：用初始密码登录且未被强制改密时，带标记进去弹「建议改密码」。 */
-        else if (j.suggest_pwd) location.href = sUrl('suggestpwd=1');
-        else location.reload();
-      }).catch(function () {
-        err.textContent = '连不上老师电脑，确认在同一 Wi-Fi';
-        btn.disabled = false; btn.textContent = '进入';
-      });
+        api('/api/v2/auth/student', {
+          method: 'POST',
+          body: JSON.stringify({ class_id: cls.value, student_id: hit.id, no: no,
+                                 password: pwd, e: entryE() })
+        }).then(function (j) {
+          if (!j.ok) {
+            err.textContent = j.msg || '进入失败';
+            btn.disabled = false; btn.textContent = '进入';
+            return;
+          }
+          /* 2.0.75：每次登录都从折叠态开始，清掉上一人/上次手动展开的记忆 */
+          try { localStorage.removeItem(SU_FOLD_KEY); } catch (e) {}
+          /* 2026-12-03：强制改密也先进主界面，由启动流程弹自带改密面板 */
+          if (j.must_change) location.reload();
+          /* 2.1.8：用初始密码登录且未被强制改密时，带标记进去弹「建议改密码」。 */
+          else if (j.suggest_pwd) location.href = sUrl('suggestpwd=1');
+          else location.reload();
+        }).catch(function () {
+          err.textContent = '连不上老师电脑，确认在同一 Wi-Fi';
+          btn.disabled = false; btn.textContent = '进入';
+        });
+      };
+      /* 输入完直接点「进入」时，防抖可能还没跑完，这里立即核对一次学号 */
+      if (matched && String(matched.no) === no) go(matched);
+      else lookupNo().then(go);
     };
     $('#go').onclick = submit;
     $('#pwd').addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    loadClasses();
   }
 
   function showChangePwd(isFirst) {
@@ -2671,4 +2732,62 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+})();
+
+/* 2026-12-27：全平台密码框小眼睛（已有则不重复） */
+(function(){
+  var EYE_OFF = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3Cline x1='4' y1='20' x2='20' y2='4'/%3E%3C/svg%3E\")";
+  var EYE_ON  = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F6E56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E\")";
+  function initPwdEye(inp){
+    if(!inp || inp.nodeType !== 1 || inp.tagName !== 'INPUT' || inp.dataset.wbEyeDone) return;
+    /* 2026-12-27：已有小眼睛（页面自带或浏览器原生）就不再重复添加。
+       current-password / new-password 由浏览器提供原生眼睛；
+       其余密码框（无 autocomplete / autocomplete=off）才由本脚本补唯一一个。 */
+    if(inp.dataset.wbEyeSkip === '1') return;
+    var host = inp.parentElement || inp.closest('div,label,form') || document;
+    if(host.querySelector('button[title*="密码"],[aria-label*="密码"],.pwd-eye,[class*="eye"],[data-eye]')) return;
+    /* 浏览器对 current-password / new-password 凭据框自带原生小眼睛，一律跳过，保证全平台每处只留一个 */
+    if(inp.autocomplete === 'current-password' || inp.autocomplete === 'new-password') return;
+    inp.dataset.wbEyeDone = '1';
+    var cs = window.getComputedStyle(inp);
+    var pr = parseFloat(cs.paddingRight) || 0;
+    inp.style.paddingRight = (pr < 30 ? 34 : pr + 26) + 'px';
+    inp.style.backgroundImage = EYE_OFF;
+    inp.style.backgroundRepeat = 'no-repeat';
+    inp.style.backgroundPosition = 'right 9px center';
+    inp.style.backgroundSize = '18px 18px';
+    if(!inp.title) inp.title = '点右侧小眼睛可显示 / 隐藏密码';
+  }
+  function inEye(e, inp){
+    var r = inp.getBoundingClientRect();
+    return e.clientX >= r.right - 36 && e.clientX <= r.right
+        && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
+  function scanPwdEyes(){
+    document.querySelectorAll('input[type="password"]').forEach(initPwdEye);
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone && inEye(e, t)){
+      e.preventDefault(); e.stopPropagation();
+      var show = t.type === 'password';
+      t.type = show ? 'text' : 'password';
+      t.style.backgroundImage = show ? EYE_ON : EYE_OFF;
+    }
+  }, true);
+  document.addEventListener('mousemove', function(e){
+    var t = e.target;
+    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone)
+      t.style.cursor = inEye(e, t) ? 'pointer' : '';
+  });
+  if(window.MutationObserver){
+    var pending = false;
+    new MutationObserver(function(){
+      if(pending) return; pending = true;
+      setTimeout(function(){ pending = false; scanPwdEyes(); }, 60);
+    }).observe(document.documentElement, {childList:true, subtree:true});
+  }
+  if(document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', scanPwdEyes);
+  else scanPwdEyes();
 })();

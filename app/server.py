@@ -1554,7 +1554,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "2.1.43"
+VERSION = "2.1.44"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -1876,6 +1876,57 @@ def _split_acc_id(v):
         a, _, r = s.partition("|")
         return a.strip(), r.strip()
     return "", s
+
+
+# ----------------------------------------------------------------------
+# 年级分类（2026-12-27）：与教师端 JS 的 WB_GRADE_LIST/WB_GRADE_ALIAS 对齐
+# ----------------------------------------------------------------------
+WB_GRADE_LIST = ("一年级", "二年级", "三年级", "四年级", "五年级", "六年级",
+                 "七年级", "八年级", "九年级", "高一", "高二", "高三")
+WB_GRADE_ALIAS = {
+    "一": "一年级", "二": "二年级", "三": "三年级", "四": "四年级", "五": "五年级",
+    "六": "六年级", "七": "七年级", "八": "八年级", "九": "九年级",
+    "1": "一年级", "2": "二年级", "3": "三年级", "4": "四年级", "5": "五年级",
+    "6": "六年级", "7": "七年级", "8": "八年级", "9": "九年级",
+    "1年级": "一年级", "2年级": "二年级", "3年级": "三年级", "4年级": "四年级",
+    "5年级": "五年级", "6年级": "六年级", "7年级": "七年级", "8年级": "八年级",
+    "9年级": "九年级", "初一": "七年级", "初二": "八年级", "初三": "九年级",
+}
+
+
+def _norm_grade(v):
+    s = re.sub(r"\s+", "", str(v if v is not None else "").strip())
+    if not s:
+        return ""
+    if s in WB_GRADE_LIST:
+        return s
+    if s in WB_GRADE_ALIAS:
+        return WB_GRADE_ALIAS[s]
+    m0 = re.match(r"^(初一|初二|初三|高一|高二|高三)", s)
+    if m0:
+        return WB_GRADE_ALIAS.get(m0.group(1), m0.group(1))
+    m1 = re.match(r"^([一二三四五六七八九1-9])(?:年级|年|\(|（|班)", s)
+    if m1:
+        return WB_GRADE_ALIAS.get(m1.group(1), m1.group(1))
+    m2 = re.match(r"^([1-9])(?:年级|班)", s)
+    if m2:
+        return WB_GRADE_ALIAS.get(m2.group(1), "")
+    return s
+
+
+def _guess_grade(name):
+    s = str(name or "").strip()
+    if not s:
+        return ""
+    g = _norm_grade(s)
+    if g in WB_GRADE_LIST:
+        return g
+    m = re.match(r"^([789])\d{2}$", s)
+    return WB_GRADE_ALIAS.get(m.group(1), "") if m else ""
+
+
+def _class_grade(c):
+    return _norm_grade((c or {}).get("grade")) or _guess_grade((c or {}).get("name")) or "未分年级"
 
 
 def _student_class_set(row):
@@ -2365,8 +2416,80 @@ class Handler(LEG.Handler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+# ----------------------------------------------------------------------
+# 2026-12-27：全平台密码框「小眼睛」显示/隐藏密码
+# 不改动输入框 DOM 结构，用 background-image 画眼睛 + 事件委托判断右侧点击区，
+# 因此对任意布局（登录页、弹窗、表格、改密页）零侵入；MutationObserver 覆盖动态弹窗。
+# ----------------------------------------------------------------------
+    PWD_EYE_JS = r"""
+(function(){
+  var EYE_OFF = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3Cline x1='4' y1='20' x2='20' y2='4'/%3E%3C/svg%3E\")";
+  var EYE_ON  = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F6E56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E\")";
+  function initPwdEye(inp){
+    if(!inp || inp.nodeType !== 1 || inp.tagName !== 'INPUT' || inp.dataset.wbEyeDone) return;
+    /* 2026-12-27：已有小眼睛（页面自带或浏览器原生）就不再重复添加。
+       current-password / new-password 由浏览器提供原生眼睛；
+       其余密码框（无 autocomplete / autocomplete=off）才由本脚本补唯一一个。 */
+    if(inp.dataset.wbEyeSkip === '1') return;
+    var host = inp.parentElement || inp.closest('div,label,form') || document;
+    if(host.querySelector('button[title*="密码"],[aria-label*="密码"],.pwd-eye,[class*="eye"],[data-eye]')) return;
+    /* 浏览器对 current-password / new-password 凭据框自带原生小眼睛，一律跳过，保证全平台每处只留一个 */
+    if(inp.autocomplete === 'current-password' || inp.autocomplete === 'new-password') return;
+    inp.dataset.wbEyeDone = '1';
+    var cs = window.getComputedStyle(inp);
+    var pr = parseFloat(cs.paddingRight) || 0;
+    inp.style.paddingRight = (pr < 30 ? 34 : pr + 26) + 'px';
+    inp.style.backgroundImage = EYE_OFF;
+    inp.style.backgroundRepeat = 'no-repeat';
+    inp.style.backgroundPosition = 'right 9px center';
+    inp.style.backgroundSize = '18px 18px';
+    if(!inp.title) inp.title = '点右侧小眼睛可显示 / 隐藏密码';
+  }
+  function inEye(e, inp){
+    var r = inp.getBoundingClientRect();
+    return e.clientX >= r.right - 36 && e.clientX <= r.right
+        && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
+  function scanPwdEyes(){
+    document.querySelectorAll('input[type="password"]').forEach(initPwdEye);
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone && inEye(e, t)){
+      e.preventDefault(); e.stopPropagation();
+      var show = t.type === 'password';
+      t.type = show ? 'text' : 'password';
+      t.style.backgroundImage = show ? EYE_ON : EYE_OFF;
+    }
+  }, true);
+  document.addEventListener('mousemove', function(e){
+    var t = e.target;
+    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone)
+      t.style.cursor = inEye(e, t) ? 'pointer' : '';
+  });
+  if(window.MutationObserver){
+    var pending = false;
+    new MutationObserver(function(){
+      if(pending) return; pending = true;
+      setTimeout(function(){ pending = false; scanPwdEyes(); }, 60);
+    }).observe(document.documentElement, {childList:true, subtree:true});
+  }
+  if(document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', scanPwdEyes);
+  else scanPwdEyes();
+})();
+"""
+    PWD_EYE_SCRIPT = "<script>" + PWD_EYE_JS + "</script>"
+
     def _html(self, html, code=200, csp=True):
         self._sec_sent = False
+        # 2026-12-27：所有服务端渲染页面（登录/锁屏/管理/控制台等）的密码框统一补小眼睛
+        if ('type="password"' in html or "type='password'" in html) \
+                and "dataset.wbEyeDone" not in html:
+            if "</body>" in html:
+                html = html.replace("</body>", self.PWD_EYE_SCRIPT + "</body>", 1)
+            else:
+                html = html + self.PWD_EYE_SCRIPT
         # 2026-12-02：学生票页面（/g/act、/g/mat 跳过去的学习单）统一在这里补
         # 「已提交过，是否重新提交」提醒。此前只在 /submit/custom.html 注入，
         # 而大屏发放 / 资料推送打开的是 push.url 指向的页面，根本没注入 → 提醒失效。
@@ -4933,6 +5056,8 @@ class Handler(LEG.Handler):
             return self._public_classes(qs)
         if path == "/api/v2/public/students":
             return self._public_students(qs)
+        if path == "/api/v2/public/student-lookup":
+            return self._public_student_lookup(qs)
         if path == "/api/v2/student/submitted":
             # 学习单重复提交前的「已提交过，是否重新提交」提醒（票据鉴权）
             return self._student_submitted(qs)
@@ -6180,6 +6305,7 @@ class Handler(LEG.Handler):
                     return 10 ** 9  # 未设顺序的排最后
             rows.append({"id": "%s|%s" % (tid, cid),
                          "name": c.get("name", "班级"),
+                         "grade": _class_grade(c),
                          "acc": str(tid),
                          "_so": _so(c.get("sort_order"))})
         # 2.1.7：班级下拉顺序统一按班级页设定的 sort_order（未设的排最后，再按名称兜底）。
@@ -6229,6 +6355,47 @@ class Handler(LEG.Handler):
                         "name": str(r.get("name") or "")})
         out.sort(key=lambda x: (x["no"] or "", x["name"]))
         return self._json({"ok": True, "students": out})
+
+    def _public_student_lookup(self, qs):
+        """2026-12-27：学生登录时手输学号，只回传该学号对应姓名用于确认身份。
+        不再提供全班学号列表，避免学生看到别人的学号冒名登录。
+        仅按入口令牌绑定账号 + 所选班级精确查找；不返回密码/联系方式。
+        """
+        tid = ET.verify((qs.get("e") or [""])[0])
+        if not tid:
+            return self._json({"ok": False, "need_entry": True,
+                               "msg": "请用老师发的新入口链接进入（旧链接已失效）"}, 403)
+        want_acc, cid = _split_acc_id((qs.get("class_id") or [""])[0])
+        if not cid:
+            return self._json({"ok": False, "msg": "请先选择年级和班级"}, 400)
+        if want_acc and str(want_acc) != str(tid):
+            return self._json({"ok": False, "msg": "这个班级不属于当前入口，请重新打开老师发来的链接"}, 403)
+        no = str((qs.get("no") or [""])[0] or "").strip()
+        if not no:
+            return self._json({"ok": False, "msg": "请输入学号"}, 400)
+        rows = []
+        try:
+            ACC.set_account(tid)
+            old_fek = ENC.get_fek()
+            ENC.set_fek(ENC.cached_account_fek(tid))
+            try:
+                rows = STORE.table_rows("students")
+            finally:
+                ENC.set_fek(old_fek)
+        except Exception:
+            ENC.set_fek(None)
+            rows = []
+        for r in rows:
+            if not _student_in_class(r, cid):
+                continue
+            if str(r.get("student_no") or "").strip() != no:
+                continue
+            return self._json({"ok": True, "student": {
+                "id": r.get("id"),
+                "no": no,
+                "name": str(r.get("name") or ""),
+            }})
+        return self._json({"ok": False, "msg": "这个班没有这个学号，检查一下年级、班级或学号"}, 404)
 
     def _console(self):
         if not self._is_teacher():
@@ -6521,6 +6688,10 @@ class Handler(LEG.Handler):
         _pack_job_set(jid, phase="packing", total=total, filesTotal=len(files),
                       done=0, filesDone=0, percent=0)
         n = done = 0
+        # 2026-12-27：全量导出时任何单个文件读取失败都不能悄悄丢掉，
+        # 记下来随 ready 返回给前端提示，保证老师知道哪些文件没进包。
+        failed = 0
+        failed_names = []
         try:
             with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
                 for full, rel, size in files:
@@ -6546,7 +6717,9 @@ class Handler(LEG.Handler):
                     except PackCancelled:
                         raise
                     except Exception:
-                        pass
+                        failed += 1
+                        if len(failed_names) < 10:
+                            failed_names.append(rel)
         except PackCancelled:
             _pack_job_set(jid, phase="cancelled", error="已取消导出", percent=0)
             try:
@@ -6603,7 +6776,8 @@ class Handler(LEG.Handler):
                 return
         _pack_job_set(jid, phase="ready", path=out, name=name, files=n,
                       size=os.path.getsize(out), done=total, percent=100,
-                      encrypted=bool(encrypt_pwd))
+                      encrypted=bool(encrypt_pwd), failed=failed,
+                      failed_names=failed_names)
 
     def _export_files(self):
         """兼容老调用：同步打包并直接下载。前端新流程走 start/progress/download。"""
