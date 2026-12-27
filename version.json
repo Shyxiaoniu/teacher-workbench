@@ -1,9 +1,9 @@
 {
-  "version": "2.1.45",
+  "version": "V2.1-2612272106",
   "date": "2026-12-27",
   "notes": [
-    "修复老版本在线更新误判：12-27 曾改用 V2.0-时间戳发行号，导致 2.1.44 及更早客户端拒绝更新。本版统一回归 2.1.x 线性递增版本号，所有历史版本均可直接在线升级，后续继续按 2.1.x 递增，无需过渡版"
+    "发行号统一为 V2.1-时间戳，2.1.44 及更早客户端可直接在线更新到本版，无需过渡版；内置时间戳比较器，后续按时间戳正常检测更新"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/v2.1.45/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B02.1.45-261227.zip",
-  "sha256": "c42beefe26d0c3b3cac643a2521f09e0515f7090fedcb3a031c25356831b6774"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272106/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272106.zip",
+  "sha256": "35e1c09bfbaf3dd49effce615f505d10e2e2a71af88f00eee2b16f876882b867"
 }
