@@ -5909,7 +5909,7 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .wb-grade-cls-nm { font-size:13px; font-weight:600; color:var(--text-primary); }
 .wb-grade-cls-sel { max-width:132px; padding:4px 8px; font-size:12px; }
 .wb-grade-add { display:flex; align-items:center; gap:8px; margin-top:12px; }
-.wb-grade-add .fl-inp { flex:1; min-width:0; }
+.wb-grade-add .fl-inp { flex:1; min-width:0; margin:0; }
 .wb-grade-add .hwp-lbl { margin:0; flex:none; }
 .cls-grade-bar.warn .btn { flex:none; }
 /* 按钮内描边图标跟随文字色，且图标与文字保持同一行（夜色主题下固定深色描边会看不见） */
@@ -34612,6 +34612,50 @@ function goClassHub(tab) {
 }
 window.goClassHub = goClassHub;
 /* ---- 年级设置（2026-12-27：先设年级，再建班；已有班级直接在窗口内归年级） ---- */
+/** 班级页年级提示条 / 工具栏入口：渲染与局部刷新共用，避免整页重建 */
+function wbGradeBarHtml(grades) {
+  return `<div class="cls-grade-bar${grades.length ? '' : ' warn'}">`
+    + (grades.length
+      ? `<span>已设置年级：</span>${grades.map(x => `<span class="cls-grade-chip">${esc(x)}</span>`).join('')}`
+      : `<span>请先设置年级</span><button class="btn btn-primary btn-sm" type="button"
+          style="width:auto;display:inline-flex;align-items:center;gap:5px;justify-content:center"
+          onclick="openGradeSettings()">${icon('gear', 13)} 设置年级</button>`)
+    + '</div>';
+}
+window.wbGradeBarHtml = wbGradeBarHtml;
+function wbGradeToolBtnHtml(grades) {
+  return grades.length
+    ? `<button class="btn" style="width:auto;padding:8px 18px;font-size:13px;
+        display:inline-flex;align-items:center;gap:5px;justify-content:center"
+        onclick="openGradeSettings()">${icon('gear', 13)} 年级设置</button>`
+    : '';
+}
+window.wbGradeToolBtnHtml = wbGradeToolBtnHtml;
+/** 年级变更后只原地更新提示条、工具栏入口、卡片年级标签与顶部下拉，
+ *  不调用 renderContent() 整页重建（否则设置年级时页面会闪一下像重新加载） */
+function wbGradeRefreshUI() {
+  dbPersistSoon();
+  const grades = wbConfiguredGrades();
+  const bar = document.querySelector('#content .cls-grade-bar');
+  if (bar) bar.outerHTML = wbGradeBarHtml(grades);
+  const tools = document.querySelector('#content .cls-tools');
+  if (tools) {
+    const old = [...tools.querySelectorAll('button')].find(b => b.textContent.includes('年级设置'));
+    if (old) old.remove();
+    if (grades.length) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = wbGradeToolBtnHtml(grades);
+      const first = tools.querySelector('button');
+      tools.insertBefore(wrap.firstElementChild, first ? first.nextSibling : null);
+    }
+  }
+  (classList() || []).forEach(c => {
+    const tag = document.querySelector('#content .cls-card[data-sort-id="' + c.id + '"] .cls-grade-tag');
+    if (tag) tag.textContent = wbGradeOf(c);
+  });
+  mountTopWidgets();
+}
+window.wbGradeRefreshUI = wbGradeRefreshUI;
 function openGradeSettings() {
   const grades = wbConfiguredGrades();
   const classes = classList() || [];
@@ -34681,11 +34725,11 @@ function wbGradeAdd() {
   if (!hasClasses) {
     state.currentGrade = g;
     closeFloat();
-    renderContent();
+    wbGradeRefreshUI();
     openClassDialog();
   } else {
     openGradeSettings();
-    renderContent();
+    wbGradeRefreshUI();
   }
   toast(`已添加年级「${g}」`);
 }
@@ -34702,7 +34746,7 @@ function wbAssignClassGrade(cid) {
   dbT('students').forEach(s => { if (String(s.class_id) === String(c.id)) s.grade = g; });
   dbSet('students', dbT('students'));
   openGradeSettings();
-  renderContent();
+  wbGradeRefreshUI();
   toast(`「${c.name}」已设为「${g}」`);
 }
 window.wbAssignClassGrade = wbAssignClassGrade;
@@ -34716,7 +34760,7 @@ function wbAssignAllToGrade(g) {
   dbT('students').forEach(s => { if (ids.has(String(s.class_id))) s.grade = g; });
   dbSet('students', dbT('students'));
   openGradeSettings();
-  renderContent();
+  wbGradeRefreshUI();
   toast(`已将 ${ids.size} 个班级设为「${g}」`);
 }
 window.wbAssignAllToGrade = wbAssignAllToGrade;
@@ -34733,7 +34777,7 @@ async function wbGradeDel(g) {
   dbSet('students', dbT('students'));
   if (state.currentGrade === g) state.currentGrade = 'all';
   openGradeSettings();
-  renderContent();
+  wbGradeRefreshUI();
   toast(`已删除年级「${g}」`);
 }
 window.wbGradeDel = wbGradeDel;
@@ -34753,7 +34797,7 @@ async function wbGradeRename(oldG) {
   dbSet('students', dbT('students'));
   if (state.currentGrade === oldG) state.currentGrade = g;
   openGradeSettings();
-  renderContent();
+  wbGradeRefreshUI();
   toast(`已改为「${g}」`);
 }
 window.wbGradeRename = wbGradeRename;
@@ -40957,22 +41001,14 @@ const DEMO_RENDER = {
       </div>`;
     }).join('');
     return `
-    <div class="cls-grade-bar${cfgGrades.length ? '' : ' warn'}">
-      ${cfgGrades.length
-        ? `<span>已设置年级：</span>${cfgGrades.map(x => `<span class="cls-grade-chip">${esc(x)}</span>`).join('')}`
-        : `<span>请先设置年级</span><button class="btn btn-primary btn-sm" type="button"
-            style="width:auto;display:inline-flex;align-items:center;gap:5px;justify-content:center"
-            onclick="openGradeSettings()">${icon('gear', 13)} 设置年级</button>`}
-    </div>
+    ${wbGradeBarHtml(cfgGrades)}
     <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       班级名 / 教室点一下就能改。${hq('cls', '导入名单格式 · 清空座位会删什么')}
     </div>
     <div class="cls-tools">
       <button class="btn btn-primary" style="width:auto;padding:8px 18px;font-size:13px"
         onclick="openClassDialog()">＋ 新建班级</button>
-      ${cfgGrades.length ? `<button class="btn" style="width:auto;padding:8px 18px;font-size:13px;
-        display:inline-flex;align-items:center;gap:5px;justify-content:center"
-        onclick="openGradeSettings()">${icon('gear', 13)} 年级设置</button>` : ''}
+      ${wbGradeToolBtnHtml(cfgGrades)}
       <button class="btn" style="width:auto;padding:8px 18px;font-size:13px"
         onclick="openExportAllClasses()">导出全部班级 ▾</button>
       <span class="grp-sort inline" title="按班级名称自动升序 / 降序；手动模式可拖拽或用卡片 ↑↓ 调整">
