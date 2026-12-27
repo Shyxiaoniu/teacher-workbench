@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272353",
-  "date": "2026-12-27",
+  "version": "V2.1-2612280003",
+  "date": "2026-12-28",
   "notes": [
-    "年级设置按钮图标与文字同行，修复夜色主题下图标不可见；未设年级时年级设置弹窗不再显示空年级下拉"
+    "年级设置弹窗「添加年级」行中心线对齐；年级变更改为原地局部刷新，不再整页重绘"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272353/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272353.zip",
-  "sha256": "9fd0d03adf23a4768192453552109f2a3d9b61b573337ed7d3b13098bfe568ea"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612280003/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612280003.zip",
+  "sha256": "75dce1ae261796e6b996e04028d3411e6f1c66ae72b796f20f645d695ff64fa6"
 }
