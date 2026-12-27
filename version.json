@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272341",
+  "version": "V2.1-2612272353",
   "date": "2026-12-27",
   "notes": [
-    "年级设置提示条内直接提供「设置年级」按钮，年级设置弹窗精简提示，新增已有班级列表可一键归入新年级；无班级时添加年级后直达新建班级"
+    "年级设置按钮图标与文字同行，修复夜色主题下图标不可见；未设年级时年级设置弹窗不再显示空年级下拉"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272341/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272341.zip",
-  "sha256": "9b79d67b18610b59b9eabf46c0efa6789b208472f8715ebb4103e9bccf206e3a"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272353/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272353.zip",
+  "sha256": "9fd0d03adf23a4768192453552109f2a3d9b61b573337ed7d3b13098bfe568ea"
 }

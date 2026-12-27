@@ -5912,6 +5912,9 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .wb-grade-add .fl-inp { flex:1; min-width:0; }
 .wb-grade-add .hwp-lbl { margin:0; flex:none; }
 .cls-grade-bar.warn .btn { flex:none; }
+/* 按钮内描边图标跟随文字色，且图标与文字保持同一行（夜色主题下固定深色描边会看不见） */
+.btn .ico { stroke:currentColor; }
+.btn:has(> .ico) { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
 .cls-card { margin-bottom:12px; }
 .cls-card.now { border-color:var(--brand-primary); }
 .cls-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
@@ -34623,7 +34626,7 @@ function openGradeSettings() {
         onclick="wbGradeDel('${esc(g)}')">删除</button>
     </div>`).join('');
   const unassigned = classes.filter(c => wbGradeOf(c) === '未分年级');
-  const classRows = classes.length ? `
+  const classRows = (classes.length && grades.length) ? `
     <div class="wb-grade-cls">
       <div class="wb-grade-cls-hd">
         <span>已有班级</span>
@@ -40958,7 +40961,8 @@ const DEMO_RENDER = {
       ${cfgGrades.length
         ? `<span>已设置年级：</span>${cfgGrades.map(x => `<span class="cls-grade-chip">${esc(x)}</span>`).join('')}`
         : `<span>请先设置年级</span><button class="btn btn-primary btn-sm" type="button"
-            style="width:auto" onclick="openGradeSettings()">${icon('gear', 13)} 设置年级</button>`}
+            style="width:auto;display:inline-flex;align-items:center;gap:5px;justify-content:center"
+            onclick="openGradeSettings()">${icon('gear', 13)} 设置年级</button>`}
     </div>
     <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       班级名 / 教室点一下就能改。${hq('cls', '导入名单格式 · 清空座位会删什么')}
@@ -40966,7 +40970,8 @@ const DEMO_RENDER = {
     <div class="cls-tools">
       <button class="btn btn-primary" style="width:auto;padding:8px 18px;font-size:13px"
         onclick="openClassDialog()">＋ 新建班级</button>
-      ${cfgGrades.length ? `<button class="btn" style="width:auto;padding:8px 18px;font-size:13px"
+      ${cfgGrades.length ? `<button class="btn" style="width:auto;padding:8px 18px;font-size:13px;
+        display:inline-flex;align-items:center;gap:5px;justify-content:center"
         onclick="openGradeSettings()">${icon('gear', 13)} 年级设置</button>` : ''}
       <button class="btn" style="width:auto;padding:8px 18px;font-size:13px"
         onclick="openExportAllClasses()">导出全部班级 ▾</button>
