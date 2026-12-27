@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272251",
+  "version": "V2.1-2612272258",
   "date": "2026-12-27",
   "notes": [
-    "设置重组：学期与周次移入课表设置、待办提醒移入待办页提醒设置；外观主题与字号合并为外观设置；问候与好句改名问候语；左侧菜单与设置页签同名同序"
+    "待办页改为点「添加待办」弹出待办设置窗口，统一设置待办内容与提醒开关/时间，去掉顶部快捷输入条与工具条提醒按钮"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272251/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272251.zip",
-  "sha256": "f10b6bded80e87fc2f9169317ef03eb4bdaedd9ebf366ec8016c4843b4bea6d9"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272258/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272258.zip",
+  "sha256": "3e97da13ee4c7e4dcd1a971aaa76e5800b48b2a8e2271c05db7d3c6e8485e1ef"
 }

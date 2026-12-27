@@ -5129,6 +5129,12 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .td-quick-card { margin-bottom:12px; padding:12px 14px; }
 .td-quick { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .td-quick-title { flex:1; min-width:180px; font-size:13.5px; }
+.td-quick-tip { font-size:13px; color:var(--text-secondary); flex:1; min-width:200px; }
+.td-set-sec { display:flex; flex-direction:column; gap:9px; }
+.td-set-sec + .td-set-sec { margin-top:16px; padding-top:14px; border-top:1px solid var(--border); }
+.td-set-h { font-size:13px; font-weight:700; color:var(--text-primary);
+  display:flex; align-items:center; gap:6px; }
+.td-set-h svg { color:var(--brand-primary); flex:none; }
 .td-toolbar {
   display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:12px;
 }
@@ -16707,36 +16713,198 @@ function remindTestNow() {
 }
 window.remindTestNow = remindTestNow;
 
-/** 待办页：提醒设置弹窗（2026-12-27 从系统设置搬进待办功能页） */
-function openTodoRemindSettings() {
+/** 待办设置弹窗（2026-12-27：点「添加待办」弹出，待办内容 + 提醒设置合在一处） */
+function todoNewDraft() {
+  if (!window.__todoNewDraft) {
+    window.__todoNewDraft = {
+      title: '', date: curDate(), priority: 'mid', category: 'other',
+      repeat: 'none', repeat_days: [], repeat_dom: 0, note: ''
+    };
+  }
+  return window.__todoNewDraft;
+}
+function todoFlushNewForm() {
+  const d = todoNewDraft();
+  const g = id => document.getElementById(id);
+  const ti = g('tdNTitle'), dt = g('tdNDate'), ct = g('tdNCat'), nt = g('tdNNote');
+  if (ti) d.title = ti.value;
+  if (dt && dt.value) d.date = dt.value;
+  if (ct && ct.value) d.category = ct.value;
+  if (nt) d.note = nt.value;
+  if (window.__todoPri) d.priority = window.__todoPri;
+  return d;
+}
+function todoNewRepeatExtraHtml(d) {
+  const r = d.repeat || 'none';
+  if (r === 'weekly') {
+    return `<div class="td-rep-days">${[1,2,3,4,5,6,7].map(x =>
+      `<button type="button" class="td-rep-day${(d.repeat_days || []).includes(x) ? ' on' : ''}"
+        data-day="${x}" onclick="todoNewPickRepDay(${x})">${wdName[x - 1].slice(1)}</button>`).join('')}</div>`;
+  }
+  if (r === 'monthly') {
+    return `<div class="hwp-row" style="margin-top:6px">
+      <label class="hwp-lbl" for="tdNRepDom">每月</label>
+      <select id="tdNRepDom" class="fl-inp" style="width:auto" onchange="todoNewSetRepDom(this.value)">
+        ${Array.from({ length: 31 }, (_, i) => i + 1).map(x => `<option value="${x}"${
+          (Number(d.repeat_dom) || 1) === x ? ' selected' : ''}>${x} 号</option>`).join('')}
+      </select></div>`;
+  }
+  return '';
+}
+function openTodoSettings(opts) {
+  const d = todoNewDraft();
   const rc = remindCfg();
+  window.__todoPri = d.priority || 'mid';
   const body = `
-    <div class="tt-set-pop">
-      <div class="tt-set-sec">
-        <div class="tt-set-h">待办提醒</div>
+    <div class="td-edit">
+      <div class="td-set-sec" id="tdNewSec">
+        <div class="td-set-h">${icon('check', 14)} 待办内容</div>
+        <div class="hwp-row">
+          <label class="hwp-lbl" for="tdNTitle">标题</label>
+          <input id="tdNTitle" class="fl-inp" style="flex:1" maxlength="60"
+            placeholder="写一件要做的事" value="${esc(d.title || '')}"
+            onkeydown="todoNewKey(event)">
+        </div>
+        <div class="hwp-row">
+          <label class="hwp-lbl" for="tdNDate">日期</label>
+          <input type="date" id="tdNDate" class="fl-inp" style="width:auto" value="${esc(d.date || curDate())}">
+          <span class="td-quick-dates">
+            <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${curDate()}')">今天</button>
+            <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${ymdLocal(new Date(Date.now()+86400000))}')">明天</button>
+            <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${ymdLocal(new Date(Date.now()+7*86400000))}')">下周</button>
+          </span>
+        </div>
+        <div class="hwp-row">
+          <label class="hwp-lbl">优先级</label>
+          <div class="td-pri-pick">
+            ${['high','mid','low'].map(p => `<button type="button"
+              class="td-pri-btn${d.priority === p ? ' on p-' + p : ''}" data-pri="${p}"
+              onclick="todoPickPri(this, '${p}')">${esc(labelOf('todo_priority', p))}</button>`).join('')}
+          </div>
+          <label class="hwp-lbl" for="tdNCat" style="margin-left:8px">分类</label>
+          <select id="tdNCat" class="fl-inp" style="width:auto">
+            ${TODO_CATS.map(c => `<option value="${c}"${d.category === c ? ' selected' : ''}>${
+              esc(labelOf('todo_category', c))}</option>`).join('')}
+          </select>
+        </div>
+        <div class="hwp-row" style="align-items:flex-start">
+          <label class="hwp-lbl">重复</label>
+          <div style="flex:1;min-width:0" id="tdNewRepeatBox">
+            <div class="td-rep-pick">
+              ${['none','daily','weekly','monthly'].map(k => `<button type="button"
+                class="td-rep-btn${(d.repeat || 'none') === k ? ' on' : ''}" data-rep="${k}"
+                onclick="todoNewPickRepeat('${k}')">${TODO_REPEAT_LABELS[k]}</button>`).join('')}
+            </div>
+            ${todoNewRepeatExtraHtml(d)}
+          </div>
+        </div>
+        <div class="hwp-row" style="align-items:flex-start">
+          <label class="hwp-lbl" for="tdNNote">备注</label>
+          <textarea id="tdNNote" class="fl-inp" rows="2" style="flex:1"
+            placeholder="补充说明，如「周四下午」「找教务处拿表」">${esc(d.note || '')}</textarea>
+        </div>
+      </div>
+      <div class="td-set-sec" id="tdRemindSec">
+        <div class="td-set-h">${icon('bell', 14)} 提醒设置</div>
         <div class="hwp-row">
           <label class="hwp-lbl">每天提醒</label>
-          <button class="btn ${rc.on ? 'btn-primary' : ''} btn-sm" type="button" style="width:auto"
-            onclick="remindSet('on', ${rc.on ? 'false' : 'true'});openTodoRemindSettings()">${rc.on ? '已开启' : '已关闭'}</button>
-          <label class="hwp-lbl" for="setRemindTime">时间</label>
-          <input type="time" id="setRemindTime" class="fl-inp" style="width:auto"
-            value="${esc(rc.time || '07:30')}"
-            onchange="remindSetTime(this.value);openTodoRemindSettings()">
+          <button class="btn ${rc.on ? 'btn-primary' : ''} btn-sm" id="tdNRemindOn"
+            type="button" style="width:auto" onclick="todoRemindToggle()">${rc.on ? '已开启' : '已关闭'}</button>
+          <label class="hwp-lbl" for="tdNRemindTime">时间</label>
+          <input type="time" id="tdNRemindTime" class="fl-inp" style="width:auto"
+            value="${esc(rc.time || '07:30')}" onchange="todoRemindTime(this.value)">
         </div>
-        <div class="tt-set-row" style="margin-top:10px">
+        <div class="tt-set-row">
           <button class="btn btn-sm" type="button" style="width:auto"
             onclick="askNotifyPermission()">开启系统通知</button>
           <button class="btn btn-sm" type="button" style="width:auto"
             onclick="remindTestNow()">试一次</button>
         </div>
-        <div class="term-hint" style="display:flex;align-items:center;gap:2px;margin-top:10px">
+        <div class="term-hint" style="display:flex;align-items:center;gap:2px">
           页面开着才会提醒；待办只存本机。${hq('todo', '提醒怎么弹 · 为什么会漏')}
         </div>
       </div>
     </div>`;
-  showFloat('待办提醒', body, { width: 460 });
+  showFloat('待办设置', body, {
+    width: 560,
+    footer: `<button class="btn btn-primary" type="button" onclick="todoSaveNew()">保存并添加</button>
+      <button class="btn btn-ghost" type="button" onclick="todoCloseSettings()">取消</button>
+      <span class="ff-hint">提醒设置即时生效</span>`
+  });
+  if (opts && opts.focus === 'remind') {
+    setTimeout(() => {
+      const sec = document.getElementById('tdRemindSec');
+      const bd = document.querySelector('#floatLayer .float-body');
+      if (sec && bd) bd.scrollTop = Math.max(0, sec.offsetTop - 16);
+    }, 60);
+  } else {
+    setTimeout(() => { const el = document.getElementById('tdNTitle'); if (el) el.focus(); }, 40);
+  }
 }
+window.openTodoSettings = openTodoSettings;
+/** 兼容旧入口（设置页旧锚点、浏览器书签） */
+function openTodoRemindSettings() { openTodoSettings({ focus: 'remind' }); }
 window.openTodoRemindSettings = openTodoRemindSettings;
+/** 提醒开关/时间即时生效，不重绘弹窗，保留正在填写的待办草稿 */
+function todoRemindToggle() {
+  const rc = remindCfg();
+  const on = !rc.on;
+  remindSet('on', on);
+  const btn = document.getElementById('tdNRemindOn');
+  if (btn) { btn.textContent = on ? '已开启' : '已关闭'; btn.classList.toggle('btn-primary', !!on); }
+}
+window.todoRemindToggle = todoRemindToggle;
+function todoRemindTime(v) { remindSetTime(v); }
+window.todoRemindTime = todoRemindTime;
+function todoSetNewDate(v) { const el = document.getElementById('tdNDate'); if (el) el.value = v; }
+window.todoSetNewDate = todoSetNewDate;
+function todoNewPickRepeat(k) {
+  const d = todoFlushNewForm();
+  d.repeat = k;
+  if (k === 'weekly' && !(d.repeat_days || []).length) {
+    d.repeat_days = [(new Date((d.date || curDate()) + 'T00:00:00').getDay() + 6) % 7 + 1];
+  }
+  if (k === 'monthly' && !d.repeat_dom) d.repeat_dom = Number(String(d.date || curDate()).slice(8, 10)) || 1;
+  if (k === 'none') d.repeat_days = [];
+  openTodoSettings();
+}
+window.todoNewPickRepeat = todoNewPickRepeat;
+function todoNewPickRepDay(x) {
+  const d = todoFlushNewForm();
+  const days = d.repeat_days || [];
+  const next = days.includes(x) ? days.filter(v => v !== x) : days.concat([x]).sort((a, b) => a - b);
+  d.repeat_days = next.length ? next : [x];
+  openTodoSettings();
+}
+window.todoNewPickRepDay = todoNewPickRepDay;
+function todoNewSetRepDom(v) {
+  todoNewDraft().repeat_dom = Math.min(31, Math.max(1, Number(v) || 1));
+}
+window.todoNewSetRepDom = todoNewSetRepDom;
+function todoCloseSettings() {
+  window.__todoNewDraft = null;
+  closeFloat();
+}
+window.todoCloseSettings = todoCloseSettings;
+/** 保存新建待办（弹窗内「保存并添加」/ 标题回车） */
+function todoSaveNew() {
+  const d = todoFlushNewForm();
+  const item = todoAdd(d.title, d.date, d.priority, d.category, d.note,
+    d.repeat, d.repeat_days, d.repeat_dom);
+  if (!item) { toast('先写待办标题'); const el = document.getElementById('tdNTitle'); if (el) el.focus(); return; }
+  window.__todoNewDraft = null;
+  closeFloat();
+  renderContent();
+  toast(repeatOn(item)
+    ? `已添加：${item.title}（${repeatText(item)}，${todoDueText(item.date)}）`
+    : `已添加：${item.title}`);
+}
+window.todoSaveNew = todoSaveNew;
+/** 标题框回车提交 */
+function todoNewKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); todoSaveNew(); }
+}
+window.todoNewKey = todoNewKey;
 
 /* ============================================================
    数据备份 / 恢复 —— 唯一实现在 backup.js（window.BackupIO）
@@ -18021,30 +18189,9 @@ function todoAdd(title, date, priority, category, note, repeat, repDays, repDom)
   syncMark('todos', item);                    // 排进待传队列（有网时后台补传）
   return item;
 }
-/** 快捷添加（页面顶部输入条） */
-function todoQuickAdd() {
-  const ti = document.getElementById('tdQuickTitle');
-  const dt = document.getElementById('tdQuickDate');
-  const pr = document.getElementById('tdQuickPri');
-  const ct = document.getElementById('tdQuickCat');
-  const rp = document.getElementById('tdQuickRepeat');
-  if (!ti) return;
-  const item = todoAdd(ti.value, dt && dt.value, pr && pr.value, ct && ct.value, '',
-    rp && rp.value);
-  if (!item) return;
-  ti.value = '';
-  ti.focus();
-  renderContent();
-  toast(repeatOn(item)
-    ? `已添加：${item.title}（${repeatText(item)}，${todoDueText(item.date)}）`
-    : `已添加：${item.title}`);
-}
+/** 兼容旧入口：顶部快捷输入条已改为「添加待办」弹窗 */
+function todoQuickAdd() { openTodoSettings(); }
 window.todoQuickAdd = todoQuickAdd;
-/** 回车提交 */
-function todoQuickKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); todoQuickAdd(); }
-}
-window.todoQuickKey = todoQuickKey;
 /** 勾选完成 / 撤销（记录完成时间） */
 function todoToggle(id) {
   const item = todoArr().find(x => String(x.id) === String(id));
@@ -18372,7 +18519,7 @@ function todoStats() {
            todayDue: todayDue.length, done,
            pct: arr.length ? Math.round(done / arr.length * 100) : 0 };
 }
-/** 快捷键：待办页按 n 聚焦输入框 */
+/** 快捷键：待办页按 n 打开「待办设置」弹窗 */
 function todoHotkeys(e) {
   if (state.route !== 'todos') return;
   const tag = (e.target && e.target.tagName) || '';
@@ -18380,8 +18527,8 @@ function todoHotkeys(e) {
   const layer = document.getElementById('floatLayer');
   if (layer && layer.style.display !== 'none') return;   // 浮窗开着时不抢键
   if (e.key === 'n' || e.key === 'N') {
-    const el = document.getElementById('tdQuickTitle');
-    if (el) { e.preventDefault(); el.focus(); }
+    e.preventDefault();
+    openTodoSettings();
   }
 }
 document.addEventListener('keydown', todoHotkeys);
@@ -18408,22 +18555,13 @@ function setTodoFilter(k) { state.todoFilter = k; renderContent(); }
 window.setTodoFilter = setTodoFilter;
 function setTodoCat(k) { state.todoCat = k; renderContent(); }
 window.setTodoCat = setTodoCat;
-/** 首页面板 → 待办页并聚焦输入框 */
+/** 首页面板「＋ 加一件事」→ 跳到待办页并打开「待办设置」弹窗 */
 function todoGotoAdd() {
   state.todoFilter = 'all';
   state.todoCat = 'all';
-  if (state.route === 'todos') {
-    const el = document.getElementById('tdQuickTitle');
-    if (el) el.focus();
-    return;
-  }
+  if (state.route === 'todos') { openTodoSettings(); return; }
   location.hash = '#todos';
-  let n = 0;
-  const tick = setInterval(() => {
-    const el = document.getElementById('tdQuickTitle');
-    if (el) { clearInterval(tick); el.focus(); }
-    if (++n > 20) clearInterval(tick);
-  }, 80);
+  setTimeout(function () { try { openTodoSettings(); } catch (e) {} }, 260);
 }
 window.todoGotoAdd = todoGotoAdd;
 
@@ -41298,25 +41436,11 @@ const DEMO_RENDER = {
     </div>
 
     <div class="card td-quick-card">
-      <div class="td-quick">
-        <input id="tdQuickTitle" class="fl-inp td-quick-title" maxlength="60"
-          placeholder="写一件事，回车即添加（快捷键 N）" onkeydown="todoQuickKey(event)">
-        <input type="date" id="tdQuickDate" class="fl-inp" style="width:auto" value="${esc(t)}">
-        <select id="tdQuickPri" class="fl-inp" style="width:auto" title="优先级">
-          <option value="high">高</option>
-          <option value="mid" selected>中</option>
-          <option value="low">低</option>
-        </select>
-        <select id="tdQuickCat" class="fl-inp" style="width:auto" title="分类">
-          ${TODO_CATS.map(c => `<option value="${c}"${c === 'other' ? ' selected' : ''}>${
-            esc(labelOf('todo_category', c))}</option>`).join('')}
-        </select>
-        <select id="tdQuickRepeat" class="fl-inp" style="width:auto" title="重复">
-          ${['none','daily','weekly','monthly'].map(k => `<option value="${k}">${
-            TODO_REPEAT_LABELS[k]}</option>`).join('')}
-        </select>
-        <button class="btn btn-primary" type="button" style="width:auto;padding:9px 18px;font-size:13px"
-          onclick="todoQuickAdd()">+ 添加</button>
+      <div class="td-quick" style="justify-content:space-between">
+        <div class="td-quick-tip">新建待办、设置重复与提醒，都在「待办设置」窗口里完成
+          <span class="dim" style="font-size:11.5px">（快捷键 N）</span></div>
+        <button class="btn btn-primary" type="button" style="width:auto;padding:8px 18px;font-size:13px"
+          onclick="openTodoSettings()">${icon('plus', 14)} 添加待办</button>
       </div>
     </div>
 
@@ -41329,8 +41453,6 @@ const DEMO_RENDER = {
         onclick="todoToggleAll(true)">全部完成</button>
       <button class="btn btn-ghost btn-sm" type="button" style="width:auto"
         onclick="todoExportXlsx()">导出 Excel</button>
-      <button class="btn btn-ghost btn-sm" type="button" style="width:auto;padding:4px 9px"
-        onclick="openTodoRemindSettings()" title="待办提醒设置（开关与时间）">${icon('bell', 13)} 提醒</button>
     </div>
 
     ${body}`;
