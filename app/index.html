@@ -3667,6 +3667,9 @@ body:has(.mini-bar) .corner-credit { display:none; }
 }
 .tl-act:hover { border-color:var(--border); color:var(--brand-primary); background:var(--bg-page); }
 .tl-act.del:hover { color:var(--status-error); border-color:var(--status-error); }
+.tl-act .ico { display:block; pointer-events:none; }
+.tl-act:hover .ico { stroke:var(--brand-primary); }
+.tl-act.del:hover .ico { stroke:var(--status-error); }
 /* 工具弹框 */
 .tl-type-pick { display:flex; gap:7px; }
 .tl-type {
@@ -4983,8 +4986,27 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
   display:flex; align-items:center; gap:10px; flex-wrap:wrap;
   padding:8px 0; border-bottom:1px dashed var(--border);
 }
-.set-k { font-size:12.5px; color:var(--text-secondary); flex:none; width:66px; }
+.set-k { font-size:12.5px; color:var(--text-secondary); flex:none; width:66px; font-weight:700; }
 .set-hint { font-size:11.5px; color:var(--text-secondary); }
+/* 2026-12-27 设置页页签化：顶部并排按钮切换功能页，免去上下长滚动 */
+.set-tabs { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:14px; }
+.set-tab.seg {
+  display:inline-flex; align-items:center; gap:5px;
+  font-size:12.5px; font-weight:700; padding:7px 9px;
+}
+.set-tab.seg.on { font-weight:700; }
+.set-tab .ico { flex:none; }
+.set-pane { display:none; }
+.set-pane.on { display:block; }
+.set-sec-title { font-size:15px; font-weight:700; color:var(--text-primary); margin-bottom:10px; }
+.set-sub-title { font-size:12px; font-weight:700; color:var(--text-secondary); margin:0 0 6px; }
+[data-ui="skeuo"] .set-tab.on {
+  background:linear-gradient(180deg,
+    color-mix(in srgb, var(--brand-primary) 84%, #fff), var(--brand-primary));
+  border-color:color-mix(in srgb, var(--brand-primary) 70%, #000);
+  box-shadow:0 2px 4px color-mix(in srgb, var(--brand-primary) 26%, transparent),
+             0 1px 0 rgba(255,255,255,.35) inset;
+}
 
 
 /* 座位序号（右上角小字，按排座顺序） */
@@ -6009,8 +6031,11 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .anchor-flash { animation:anchorFlash 1.6s ease; }
 /* 2.1.8 账号与安全：分组小标题，让「密码 / 密保」两块一眼分开 */
 .acct-section-label {
-  font-size:12px; font-weight:600; color:var(--text-primary);
+  font-size:12.5px; font-weight:700; color:var(--text-primary);
   margin:14px 0 8px; padding-left:8px; border-left:3px solid var(--brand-primary);
+}
+.set-pane .hwp-lbl, .set-pane .set-k {
+  font-weight:700; color:var(--text-primary);
 }
 /* 密保问题只读展示：浅底卡片，和输入框区分开 */
 .acct-q {
@@ -8192,7 +8217,11 @@ const ICONS = {
   /* 2026-12-27：资料页统一图标（与工作台同款描边风格，替代 emoji） */
   share:   '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
   copy:    '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
-  send:    '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4 18-7Z"/>'
+  send:    '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4 18-7Z"/>',
+  /* 2026-12-27：学生列表操作列图标（描边风格，替代 📋 ✎ 🔑 ✕） */
+  report:  '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="M8 16v-3.2M12 16v-6M16 16v-4.4"/><path d="M7.5 19h9"/>',
+  key:     '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v3M20 12v2.5"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  close:   '<path d="M6 6l12 12M18 6 6 18"/>'
 };
 
 /** 生成图标 HTML。name 命中内置库就用 SVG，否则原样输出（可放阿里类名） */
@@ -8248,7 +8277,10 @@ const ICON_C = {
   plus:      ['#E1F5EE','#0F6E56','#0F6E56','#FFFFFF'],
   share:     ['#E8F4F8','#1D6E8C','#1D6E8C','#FFFFFF'],
   copy:      ['#EDEAF2','#4A4458','#4A4458','#FFFFFF'],
-  send:      ['#E1F5EE','#0F6E56','#0F6E56','#FFFFFF']
+  send:      ['#E1F5EE','#0F6E56','#0F6E56','#FFFFFF'],
+  report:    ['#E8F4F8','#1D6E8C','#1D6E8C','#FFFFFF'],
+  key:       ['#FFF4E0','#8A5A00','#8A5A00','#FFFFFF'],
+  close:     ['#F0EFE9','#5F6E68','#4A5751','#FFFFFF']
 };
 
 function icon(name, size = 17) {
@@ -10677,38 +10709,59 @@ window.closeUserPop = closeUserPop;
  *  现在每个小节标题挂 data-set，直接定位到那一个标题。
  *  另外顶栏是 sticky 的，块首对齐会被它压住，这里按 topbar 实际高度留偏移。
  */
+const SET_TABS = ['term', 'theme', 'todo', 'font', 'greet', 'avatar', 'data', 'update', 'account'];
+function setSettingsTabCurrent() {
+  var k = LS.get('wb-settings-tab', 'term');
+  return SET_TABS.indexOf(k) >= 0 ? k : 'term';
+}
+/** 切换设置页功能页签：并排按钮一屏切换，不用上下长滚动 */
+function setSettingsTab(key, flash) {
+  var k = SET_TABS.indexOf(key) >= 0 ? key : 'term';
+  try { LS.set('wb-settings-tab', k); } catch (e) {}
+  $$('#setTabs .set-tab').forEach(function (b) {
+    b.classList.toggle('on', b.getAttribute('data-pane') === k);
+  });
+  $$('#content .set-pane').forEach(function (p) {
+    p.classList.toggle('on', p.getAttribute('data-pane') === k);
+  });
+  if (k === 'update') { try { updLoad(); } catch (e) {} }
+  try { var c = $('#content'); if (c) c.scrollTop = 0; } catch (e) {}
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (flash) {
+    var hit = document.querySelector('#content .set-pane[data-pane="' + k + '"]');
+    if (hit) {
+      hit.classList.add('anchor-flash');
+      setTimeout(function () { hit.classList.remove('anchor-flash'); }, 1600);
+    }
+  }
+}
+window.setSettingsTab = setSettingsTab;
+
+/** 设置页内的锚点跳转：2026-12-27 起设置页改为并排页签，按锚点激活对应功能页。
+ *  保留旧 sec 名（theme/font/greet/nick/data/account/pwd）兼容左下角菜单入口。 */
 function settingsScrollTo(sec) {
-  var box = $('#content');
-  var map = {
-    theme: '外观主题', font: '外观与字号', greet: '问候与好句',
-    nick: '本地资料', data: '数据与备份', pwd: '账号与安全', account: '账号与安全'
+  var key = null;
+  var direct = {
+    term: 'term', theme: 'theme', todo: 'todo', font: 'font', greet: 'greet',
+    nick: 'avatar', avatar: 'avatar', data: 'data', update: 'update',
+    pwd: 'account', account: 'account',
+    '学期与周次': 'term', '外观主题': 'theme', '待办提醒': 'todo',
+    '外观与字号': 'font', '问候与好句': 'greet', '头像设置': 'avatar',
+    '本地资料': 'avatar', '数据与备份': 'data', '软件更新': 'update',
+    '账号与安全': 'account'
   };
-  var hit = null;
-  if (sec && sec !== 'all') {
-    try { hit = document.querySelector('#content [data-set="' + sec + '"]'); }
-    catch (e) { hit = null; }
-    if (!hit && map[sec]) {
-      /* 老布局兜底：没有 data-set 标记时仍按卡片关键字找 */
-      var cards = $$('#content .card');
-      for (var i = 0; i < cards.length; i++) {
-        if ((cards[i].textContent || '').indexOf(map[sec]) >= 0) { hit = cards[i]; break; }
+  if (sec && sec !== 'all') key = direct[sec] || null;
+  if (!key && sec) {
+    /* 兜底：按文字找卡片属于哪个页签 */
+    var cards = $$('#content .card');
+    for (var i = 0; i < cards.length; i++) {
+      if ((cards[i].textContent || '').indexOf(String(sec)) >= 0) {
+        var p = cards[i].closest('.set-pane');
+        if (p) { key = p.getAttribute('data-pane'); break; }
       }
     }
   }
-  if (!hit) {
-    if (box) box.scrollTop = 0;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
-  }
-  var tb = document.querySelector('.topbar');
-  var off = (tb ? tb.getBoundingClientRect().height : 0) + 10;
-  var r = hit.getBoundingClientRect();
-  window.scrollTo({ top: Math.max(0, window.scrollY + r.top - off), behavior: 'smooth' });
-  /* 2.1.8 账号与安全：跳到目标后短暂高亮，老师一眼看到停在哪一项 */
-  try {
-    hit.classList.add('anchor-flash');
-    setTimeout(function () { hit.classList.remove('anchor-flash'); }, 1600);
-  } catch (e) {}
+  setSettingsTab(key || 'term', true);
 }
 
 function userPopGo(sec) {
@@ -19338,14 +19391,14 @@ function stuTableHTML(list, showAll, grpOf) {
       <td class="mono">${showAll ? esc(s.phone1 || '—') : esc(maskPhone(s.phone1))}</td>
       <td class="stu-td-ops">
         <button type="button" class="tl-act" title="成长报告"
-          onclick="openStudentReport(${s.id})">📋</button>
+          onclick="openStudentReport(${s.id})">${icon('report', 15)}</button>
         <button type="button" class="tl-act" title="编辑"
-          onclick="openStudentDialog(${s.id})">✎</button>
+          onclick="openStudentDialog(${s.id})">${icon('edit', 15)}</button>
         <button type="button" class="tl-act" title="${stuHasCustomPwd(s.id)
           ? '重置密码（这名学生设过独立密码）' : '重置密码 / 设一个新密码'}"
-          onclick="spwResetOne(${s.id}, '${esc(s.name)}')">🔑</button>
+          onclick="spwResetOne(${s.id}, '${esc(s.name)}')">${icon('key', 15)}</button>
         <button type="button" class="tl-act del" title="删除"
-          onclick="delStudent(${s.id})">✕</button>
+          onclick="delStudent(${s.id})">${icon('close', 15)}</button>
       </td>
     </tr>`;
   }).join('');
@@ -31980,31 +32033,26 @@ function morScope() {
     rng = morRange(state.morRange || 'term');
   return { cur, cls, from: rng.from, to: rng.to, label: rng.label };
 }
-/** 排行榜名次勋章（矢量 SVG，替代 emoji：大气稳重、任意分辨率清晰不变形） */
+/** 排行榜名次勋章（与 ICONS 同款 24×24 描边风格 + 工作台配色，替代立体渐变奖牌） */
 function medalSvg(rank, size) {
   const s = size || 20;
   const conf = {
-    1: { stops: ['#FFF3C4', '#F2C94C', '#C9932A'], ring: '#A8791B', txt: '#7A5A08' },
-    2: { stops: ['#F5F7FA', '#C6CEDA', '#93A0B4'], ring: '#7C8AA0', txt: '#4E5A6E' },
-    3: { stops: ['#FAE3CC', '#E0A56E', '#B3763F'], ring: '#96602F', txt: '#6B421C' }
+    1: { bg: '#E1F5EE', stroke: '#0F6E56', txt: '#0F6E56' },
+    2: { bg: '#E6F1FB', stroke: '#185FA5', txt: '#185FA5' },
+    3: { bg: '#FFF6DC', stroke: '#B5741B', txt: '#B5741B' }
   }[rank];
   if (!conf) return String(rank);          // 第 4 名及以后直接显示数字
-  const gid = 'rkGrad' + rank;
-  return `<svg class="rk-medal" width="${s}" height="${s}" viewBox="0 0 20 20"
-    role="img" aria-label="第 ${rank} 名"><defs>
-    <linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${conf.stops[0]}"/>
-      <stop offset=".55" stop-color="${conf.stops[1]}"/>
-      <stop offset="1" stop-color="${conf.stops[2]}"/>
-    </linearGradient></defs>
-    <path d="M6.2 1 L9.1 6.6 L6.5 7.9 L3.6 2.3 Z" fill="#0F6E56" opacity=".85"/>
-    <path d="M13.8 1 L10.9 6.6 L13.5 7.9 L16.4 2.3 Z" fill="#0F6E56" opacity=".55"/>
-    <circle cx="10" cy="12.3" r="6.5" fill="url(#${gid})"/>
-    <circle cx="10" cy="12.3" r="6.5" fill="none" stroke="${conf.ring}" stroke-width=".9" opacity=".7"/>
-    <circle cx="10" cy="12.3" r="4.5" fill="none" stroke="#FFFFFF" stroke-width=".8" opacity=".6"/>
-    <text x="10" y="12.6" text-anchor="middle" dominant-baseline="central"
+  return `<svg class="rk-medal" width="${s}" height="${s}" viewBox="0 0 24 24"
+    role="img" aria-label="第 ${rank} 名" fill="none">
+    <path d="M8.2 2.5 11 7.5M15.8 2.5 13 7.5" stroke="${conf.stroke}"
+      stroke-width="1.7" stroke-linecap="round" opacity=".8"/>
+    <circle cx="12" cy="14.5" r="7.2" fill="${conf.bg}" stroke="${conf.stroke}"
+      stroke-width="1.7"/>
+    <circle cx="12" cy="14.5" r="5" stroke="${conf.stroke}" stroke-width="1"
+      stroke-dasharray="2 2" opacity=".4"/>
+    <text x="12" y="14.8" text-anchor="middle" dominant-baseline="central"
       font-family="'PingFang SC','Microsoft YaHei',sans-serif"
-      font-size="7.5" font-weight="700" fill="${conf.txt}">${rank}</text>
+      font-size="8.5" font-weight="700" fill="${conf.txt}">${rank}</text>
   </svg>`;
 }
 
@@ -40604,10 +40652,29 @@ const DEMO_RENDER = {
         <td>${esc(dateWithWeek(p.from, true))} ~ ${esc(dateWithWeek(p.to, true))}</td>
         <td>${esc(p.note || '—')}</td>
       </tr>`).join('') || '<tr><td colspan="3" class="dim" style="padding:10px;text-align:center">还没有导入教学安排</td></tr>';
+    const _tab = setSettingsTabCurrent();
+    const _SETTINGS_TABS = [
+      ['term',    'calendar', '学期与周次'],
+      ['theme',   'sun',      '外观主题'],
+      ['todo',    'check',    '待办提醒'],
+      ['font',    'list',     '外观与字号'],
+      ['greet',   'pen',      '问候与好句'],
+      ['avatar',  'user',     '头像设置'],
+      ['data',    'box',      '数据与备份'],
+      ['update',  'refresh',  '软件更新'],
+      ['account', 'gear',     '账号与安全']
+    ];
     return `
+    <div class="set-tabs" id="setTabs">
+      ${_SETTINGS_TABS.map(([k, ic, label]) =>
+        `<button type="button" class="seg set-tab${_tab === k ? ' on' : ''}"
+          data-pane="${k}" onclick="setSettingsTab('${k}')">${icon(ic, 13)}${label}</button>`
+      ).join('')}
+    </div>
 
+    <div class="set-pane${_tab === 'term' ? ' on' : ''}" data-pane="term" data-set="term">
     <div class="card" style="margin-bottom:14px">
-      <div style="font-size:14px;font-weight:500;margin-bottom:10px">学期与周次</div>
+      <div class="set-sec-title">学期与周次</div>
       <div class="term-grid">
         <div>
           <label class="hwp-lbl" for="termName">学期名称</label>
@@ -40646,10 +40713,12 @@ const DEMO_RENDER = {
         </table>
       </div>` : ''}
     </div>
+    </div>
 
+    <div class="set-pane${_tab === 'theme' ? ' on' : ''}" data-pane="theme" data-set="theme">
     <div class="card" style="margin-bottom:14px">
-      <div data-set="theme" style="font-size:14px;font-weight:500;margin-bottom:10px">外观主题</div>
-      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px">色调</div>
+      <div class="set-sec-title">外观主题</div>
+      <div class="set-sub-title">色调</div>
       <div style="display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(128px,1fr))">
         ${THEMES.map(t2 => `
           <div class="theme-card${t2===themeState().hue?' active':''}"
@@ -40668,7 +40737,7 @@ const DEMO_RENDER = {
             </div>
           </div>`).join('')}
       </div>
-      <div style="font-size:12px;color:var(--text-secondary);margin:14px 0 6px">夜间模式</div>
+      <div class="set-sub-title" style="margin-top:14px">夜间模式</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${THEME_MODES.map(m => `
           <button type="button" class="seg${themeState().mode===m?' on':''}"
@@ -40679,9 +40748,11 @@ const DEMO_RENDER = {
         夜间会自动换成对应暗夜配色，状态色不变。${hq('theme', '夜间模式 · 状态色怎么算')}
       </div>
     </div>
+    </div>
 
+    <div class="set-pane${_tab === 'todo' ? ' on' : ''}" data-pane="todo" data-set="todo">
     <div class="card" style="margin-bottom:14px">
-      <div style="font-size:14px;font-weight:500;margin-bottom:10px">待办提醒</div>
+      <div class="set-sec-title">待办提醒</div>
       <div class="hwp-row">
         <label class="hwp-lbl">每天提醒</label>
         <button class="btn ${rc.on ? 'btn-primary' : ''} btn-sm" type="button" style="width:auto"
@@ -40698,9 +40769,11 @@ const DEMO_RENDER = {
         页面开着才会提醒；待办只存本机。${hq('todo', '提醒怎么弹 · 为什么会漏')}
       </div>
     </div>
+    </div>
 
+    <div class="set-pane${_tab === 'font' ? ' on' : ''}" data-pane="font" data-set="font">
     <div class="card" style="margin-bottom:14px">
-      <div data-set="font" style="font-size:14px;font-weight:600;margin-bottom:10px">外观与字号</div>
+      <div class="set-sec-title">外观与字号</div>
       <div class="set-line">
         <span class="set-k">字号</span>
         <div class="view-seg">
@@ -40719,8 +40792,12 @@ const DEMO_RENDER = {
         </div>
         <span class="set-hint">紧凑模式下表格行更扁，一屏看更多人</span>
       </div>
-      <div style="height:1px;background:var(--border);margin:14px 0 12px"></div>
-      <div data-set="greet" style="font-size:14px;font-weight:600;margin-bottom:10px">问候与好句</div>
+    </div>
+    </div>
+
+    <div class="set-pane${_tab === 'greet' ? ' on' : ''}" data-pane="greet" data-set="greet">
+    <div class="card" style="margin-bottom:14px">
+      <div class="set-sec-title">问候与好句</div>
       <div class="set-line">
         <span class="set-k">字体</span>
         <div class="font-picker">
@@ -40761,8 +40838,12 @@ const DEMO_RENDER = {
         <button class="btn btn-primary btn-sm" type="button" style="width:auto"
           onclick="saveGreetSetting()">保存</button>
       </div>
-      <div style="height:1px;background:var(--border);margin:14px 0 12px"></div>
-      <div data-set="nick" style="font-size:14px;font-weight:500;margin-bottom:10px">头像设置</div>
+    </div>
+    </div>
+
+    <div class="set-pane${_tab === 'avatar' ? ' on' : ''}" data-pane="avatar" data-set="nick">
+    <div class="card" style="margin-bottom:14px">
+      <div class="set-sec-title">头像设置</div>
       <div class="term-hint" style="margin-bottom:8px">左下角姓名取自管理员创建教师账号时填写的姓名，不能在此修改；问候语会自动加上「老师」。</div>
       <div class="hwp-row" style="align-items:flex-start">
         <label class="hwp-lbl" style="padding-top:8px">头像设置</label>
@@ -40772,10 +40853,12 @@ const DEMO_RENDER = {
             头像显示在左下角账号区和账号弹层，只存本机。</div>
         </div>
       </div>
+    </div>
+    </div>
 
-      <div style="height:1px;background:var(--border);margin:14px 0 12px"></div>
-
-      <div data-set="data" style="font-size:14px;font-weight:500;margin-bottom:6px">数据与备份（换设备 / 重装用）${hq('backup', '备份包含什么 · 怎么恢复 · 有哪些限制')}</div>
+    <div class="set-pane${_tab === 'data' ? ' on' : ''}" data-pane="data" data-set="data">
+    <div class="card" style="margin-bottom:14px">
+      <div class="set-sec-title">数据与备份（换设备 / 重装用）${hq('backup', '备份包含什么 · 怎么恢复 · 有哪些限制')}</div>
       <!-- 2.0.19 起导入只在这里：登录页的「数据导入」入口已移除（谁都能打开的页面
            不该摆「一键恢复全部数据」）。全新部署先登录进来，再点「一键恢复」。 -->
       <div class="term-hint" style="margin:0 0 10px">
@@ -40801,17 +40884,21 @@ const DEMO_RENDER = {
           onclick="dbClearLocalAsk()">清空本机数据</button>
       </div>
     </div>
+    </div>
 
+    <div class="set-pane${_tab === 'update' ? ' on' : ''}" data-pane="update" data-set="update">
     <div class="card" id="updCard">
-      <div style="font-size:14px;font-weight:500;margin-bottom:4px">软件更新</div>
+      <div class="set-sec-title">软件更新</div>
       <div class="term-hint" style="margin-bottom:10px">
         定期自动检查新版本；更新只替换<b>程序文件</b>，班级、学生、成绩、课件库等数据全部保留。
       </div>
       <div id="updBody"><span class="dim">加载中…</span></div>
     </div>
+    </div>
 
-    <div class="card" data-set="account">
-      <div style="font-size:14px;font-weight:500;margin-bottom:4px">账号与安全${hq('pwd', '改密方式 · 密保说明 · 密码全忘了怎么办')}</div>
+    <div class="set-pane${_tab === 'account' ? ' on' : ''}" data-pane="account" data-set="account">
+    <div class="card">
+      <div class="set-sec-title">账号与安全${hq('pwd', '改密方式 · 密保说明 · 密码全忘了怎么办')}</div>
       <div class="term-hint" style="margin-bottom:10px">
         登录账号由管理员在管理控制台统一设置，这里不能改；密码和密保问题可以在这里自助修改。
       </div>
@@ -40847,6 +40934,7 @@ const DEMO_RENDER = {
         <button class="btn btn-sm" type="button" style="width:auto"
           onclick="acctLogoutAsk()">退出登录</button>
       </div>
+    </div>
     </div>
 
     <div class="card about-card">
@@ -42140,27 +42228,9 @@ async function updBootstrapHint() {
     };
     const go = () => {
       bar.remove();
-      location.hash = '#settings';
-      /* 滚到「软件更新」卡片。设置页高度在数据加载完才定下来，一次滚动可能
-         被后续重排顶偏，所以校正到位置稳定为止（最多 6 次）。用 auto 而不是
-         smooth：连续两次 smooth 会互相打断，反而停不到位。 */
-      let n = 0;
-      const align = () => {
-        n += 1;
-        const card = document.getElementById('updCard');
-        if (!card) {
-          if (n < 6) setTimeout(align, 200);
-          return;
-        }
-        const tb = document.querySelector('.topbar');
-        const off = (tb ? tb.getBoundingClientRect().height : 0) + 10;
-        const rr = card.getBoundingClientRect();
-        window.scrollTo({ top: Math.max(0, window.scrollY + rr.top - off),
-                          behavior: 'auto' });
-        const gap = Math.abs(card.getBoundingClientRect().top - off);
-        if (n < 6 && gap > 12) setTimeout(align, 200);
-      };
-      setTimeout(() => { try { updLoad(); } catch (e) {} align(); }, 260);
+      /* 2026-12-27：设置页已页签化，直接激活「软件更新」页签 */
+      userPopGo('update');
+      setTimeout(() => { try { updLoad(); } catch (e) {} }, 260);
     };
     bar.onclick = go;
     bar.onkeydown = (e) => {

@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272207",
+  "version": "V2.1-2612272226",
   "date": "2026-12-27",
   "notes": [
-    "资料页重做：文件与文件夹统一勾选、全选框生效；选中操作栏隐藏占位不跳动并集中全部操作按钮；目录树图标改工作台同款 SVG；缩略图文件夹名完整显示；修复旧内核推送按钮白字白底"
+    "学生列表操作列与积分奖牌改工作台同款描边 SVG 图标；系统设置改为并排页签一键切换功能页、标注文字全部加粗，不用上下长滚动"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272207/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272207.zip",
-  "sha256": "b8b62da832494154d3f1d53247f00879a445f4195f06f91f9897429600f3cfcc"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272226/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272226.zip",
+  "sha256": "cf36d1926ba3377b147b0106d07df93821b67692de6ab27f95be41365d65c7a9"
 }
