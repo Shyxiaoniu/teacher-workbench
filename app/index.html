@@ -3398,39 +3398,6 @@ html.wb-modal-open, html.wb-modal-open body { overflow:hidden !important; }
 .su-gear { font-size:14px; color:var(--text-secondary); flex:none; }
 .su-btn:hover .su-gear { color:var(--brand-primary); }
 
-/* 设置面板：从按钮上方展开，不遮住导航 */
-.su-pop {
-  position:absolute; left:10px; right:10px; bottom:calc(100% - 2px); z-index:80;
-  background:var(--bg-surface); border:1px solid var(--border);
-  border-radius:14px; padding:10px;
-  box-shadow:0 18px 42px rgba(0,0,0,.20), 0 2px 6px rgba(0,0,0,.06);
-  animation:suPopIn .16s var(--ease-out);
-}
-.su-pop[hidden] { display:none; }
-@keyframes suPopIn { from { opacity:0; transform:translateY(6px) scale(.98); }
-                     to   { opacity:1; transform:none; } }
-.sup-head { display:flex; align-items:center; gap:10px;
-  padding:3px 4px 10px; margin-bottom:8px; border-bottom:1px solid var(--border); }
-.sup-head b { display:block; font-size:13.5px; color:var(--text-primary);
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.sup-head i { font-size:11px; color:var(--text-secondary); font-style:normal;
-  display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.sup-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
-.sup-q {
-  font-family:inherit; font-size:12px; padding:7px 8px; border-radius:9px;
-  cursor:pointer; border:1px solid var(--border); background:var(--bg-page);
-  color:var(--text-secondary); transition:all var(--dur-fast) var(--ease-out);
-}
-.sup-q:hover { border-color:var(--brand-primary); color:var(--brand-primary);
-  background:var(--brand-soft); }
-.sup-item {
-  display:block; width:100%; text-align:left; font-family:inherit; font-size:12.5px;
-  padding:8px 9px; border:0; border-radius:9px; background:transparent;
-  color:var(--text-primary); cursor:pointer;
-}
-.sup-item:hover { background:var(--brand-soft); }
-.sup-item.danger { color:var(--status-error); }
-
 /* ---------- 设计者署名（2026-11-01 定格右下角） ----------
    曾在 fixed 全站页脚 → 顶栏右上角 → 现在回到视口右下角常驻，
    与侧栏左下角的服务器状态胶囊构成底部两端；迷你计时条出现时
@@ -5143,6 +5110,16 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .td-set-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; }
 @media (max-width:680px) { .td-set-grid { grid-template-columns:1fr; } }
 .td-set-grid .hwp-row { min-width:0; }
+/* 2026-12-27：待办设置弹窗统一两列网格，标签一律在控件上方，不再错位换行 */
+.td-form { display:grid; grid-template-columns:1fr 1fr; gap:11px 20px; }
+.td-form .span2 { grid-column:1 / -1; }
+.td-field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.td-cap { font-size:12px; font-weight:700; color:var(--text-secondary); }
+.td-inline { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.td-inline .fl-inp { margin-bottom:0; }
+.td-inline .btn { width:auto; flex:none; }
+.td-inline .td-rep-pick { flex:none; }
+@media (max-width:680px) { .td-form { grid-template-columns:1fr; } }
 .td-toolbar {
   display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:12px;
 }
@@ -5191,6 +5168,10 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .td-rep-tag { display:inline-block; padding:0 6px; border-radius:5px;
   background:var(--brand-soft); color:var(--brand-primary);
   font-size:11px; font-weight:600; }
+.td-remind-tag { display:inline-flex; align-items:center; gap:3px; padding:0 6px;
+  border-radius:5px; background:var(--status-warning-surface,rgba(239,159,39,.14));
+  color:var(--status-warn,#985F13); font-size:11px; font-weight:600; }
+.td-grow { resize:none; overflow:hidden; line-height:1.45; }
 .td-rep-n { color:var(--text-secondary); font-size:11px; }
 .td-act.skip { color:var(--status-warn); font-weight:700; }
 .td-rep-pick { display:flex; gap:6px; flex-wrap:wrap; }
@@ -5906,6 +5887,19 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 /* 班级管理 */
 .cls-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
 .cls-tools-tip { font-size:11.5px; color:var(--text-secondary); margin-left:4px; }
+.cls-grade-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;
+  padding:9px 12px; border:1px solid var(--border); border-radius:10px;
+  background:var(--bg-surface); font-size:12.5px; color:var(--text-secondary); }
+.cls-grade-bar.warn { border-color:var(--status-warn); background:var(--status-warning-surface,rgba(239,159,39,.12));
+  color:var(--status-warn,#985F13); }
+.cls-grade-chip { display:inline-block; padding:2px 8px; border-radius:12px; font-size:12px;
+  background:var(--brand-soft); color:var(--brand-primary); font-weight:600; }
+.cls-grade-tag { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px;
+  font-weight:600; background:var(--brand-soft); color:var(--brand-primary); }
+.wb-grade-list { display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto; }
+.wb-grade-row { display:flex; align-items:center; gap:8px; padding:7px 10px;
+  border:1px solid var(--border); border-radius:9px; background:var(--bg-page); }
+.wb-grade-nm { font-size:13px; font-weight:700; color:var(--text-primary); }
 .cls-card { margin-bottom:12px; }
 .cls-card.now { border-color:var(--brand-primary); }
 .cls-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
@@ -9079,10 +9073,31 @@ function wbGradeOf(c) {
   return wbNormGrade(c && c.grade) || wbGuessGrade(c && c.name) || '未分年级';
 }
 window.wbGradeOf = wbGradeOf;
-/** 当前工作区实际用到的年级列表（按常用顺序排） */
+/* 年级设置：独立持久化在账号本机，先建年级再建班级 */
+const WB_GRADES_KEY = 'wb-grades-set';
+/** 已设置的年级列表（不依赖班级是否存在） */
+function wbConfiguredGrades() {
+  if (!state._wbGrades) {
+    let arr = null;
+    try { arr = JSON.parse(LS.get(WB_GRADES_KEY, '') || 'null'); } catch (e) {}
+    if (!Array.isArray(arr)) arr = [];
+    state._wbGrades = Array.from(new Set(arr.map(wbNormGrade).filter(Boolean)));
+  }
+  return state._wbGrades;
+}
+window.wbConfiguredGrades = wbConfiguredGrades;
+function wbSaveGrades(arr) {
+  const clean = Array.from(new Set((arr || []).map(wbNormGrade).filter(Boolean)));
+  state._wbGrades = clean;
+  LS.set(WB_GRADES_KEY, JSON.stringify(clean));
+}
+window.wbSaveGrades = wbSaveGrades;
+/** 年级下拉用：已设置年级 + 班级实际用到的年级（按常用顺序排） */
 function wbGradesInUse() {
-  const set = new Set();
-  (classList() || []).forEach(c => set.add(wbGradeOf(c)));
+  const classes = classList() || [];
+  const set = new Set(wbConfiguredGrades());
+  classes.forEach(c => { const g = wbGradeOf(c); if (g && g !== '未分年级') set.add(g); });
+  if (classes.some(c => wbGradeOf(c) === '未分年级')) set.add('未分年级');
   const arr = Array.from(set);
   arr.sort((a, b) => {
     const ia = WB_GRADE_LIST.indexOf(a), ib = WB_GRADE_LIST.indexOf(b);
@@ -9667,9 +9682,10 @@ const HQ_TEXT = {
   term: ''
     + '首页顶栏和课表标题会同步显示这里的周次。导入的教学安排表<b>每行一条</b>，形如 '
     + '<code>第3周 09-15~09-21 期中复习</code>（支持 .txt / .csv，也可直接粘贴）。',
-  /* —— 设置 · 待办提醒 —— */
+  /* —— 待办 · 独立提醒 —— */
   todo: ''
-    + '到点后：页面顶部弹出提醒条（列出逾期和今天到期的任务）＋ 系统通知（点了「开启系统通知」才有）。'
+    + '每条待办在自己的「待办设置」里单独开启提醒并设定时间，<b>互不影响</b>。'
+    + '到期/逾期且到了该条设定的时间后：页面顶部弹出提醒条 ＋ 系统通知（需点「开启系统通知」授权）。'
     + '<b>页面没开着的时候不会提醒</b>。待办只存在当前浏览器里，不参与服务端同步。',
   /* —— 资料页 —— */
   cw: ''
@@ -10575,47 +10591,11 @@ function avatarPickerHtml() {
 }
 window.avatarPickerHtml = avatarPickerHtml;
 
-function userPopFill() {
-  /* 账号名只有服务端知道（登录名可能是自定义的），点开时补一次 */
-  fetch('/api/v2/auth/session', { credentials: 'same-origin' })
-    .then(function (r) { return r.json(); })
-    .then(function (j) {
-      var el = $('#suAcct');
-      if (!el) return;
-      if (j && j.ok) {
-        el.textContent = '账号 ' + (j.username || 'teacher') +
-          (j.role === 'teacher' ? ' · 教师端' : '');
-        if (typeof applyTeacherSession === 'function') applyTeacherSession(j);
-      } else {
-        el.textContent = DEMO.on ? '预览模式 · 未登录' : '未登录';
-      }
-    })
-    .catch(function () {
-      var el = $('#suAcct');
-      if (el) el.textContent = DEMO.on ? '预览模式 · 未登录' : '教师账号';
-    });
-  var nm = $('#suName2');
-  if (nm) nm.textContent = acctNickname();
-  refreshAvatarEls();
-}
+function userPopFill() { refreshAvatarEls(); }
 
-function toggleUserPop(ev) {
-  if (ev) ev.stopPropagation();
-  var p = $('#suPop');
-  if (!p) return;
-  var willOpen = p.hasAttribute('hidden');
-  if (willOpen) { p.removeAttribute('hidden'); userPopFill(); }
-  else { p.setAttribute('hidden', ''); }
-  var b = $('#suBtn');
-  if (b) b.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-}
-
-function closeUserPop() {
-  var p = $('#suPop');
-  if (p) p.setAttribute('hidden', '');
-  var b = $('#suBtn');
-  if (b) b.setAttribute('aria-expanded', 'false');
-}
+/* 2026-12-27：账号弹层已删，点账号直达系统设置；保留旧入口兼容 */
+function toggleUserPop(ev) { if (ev) ev.stopPropagation(); userPopGo('all'); }
+function closeUserPop() {}
 window.toggleUserPop = toggleUserPop;
 window.closeUserPop = closeUserPop;
 
@@ -13076,11 +13056,10 @@ async function goToApp(returnTo) {
           </div>`;
         }).join('')}
       </nav>
-      <!-- 左下角常驻：账号 + 设置（2026-11-01 重构，从顶栏搬下来）
-           点开是个人账号信息与系统设置快捷入口，低频但必须随手可达。 -->
+      <!-- 左下角常驻：账号入口（2026-12-27 精简，点一下直达系统设置页，去掉中间弹层） -->
       <div class="side-user" id="sideUser">
         <button type="button" class="su-btn" id="suBtn"
-          onclick="toggleUserPop(event)" aria-haspopup="true" aria-expanded="false">
+          onclick="userPopGo('all')" title="进入系统设置">
           ${userAvatarHtml('', 'suAv')}
           <span class="su-txt">
             <b id="suName">${esc(acctNickname())}</b>
@@ -13088,30 +13067,6 @@ async function goToApp(returnTo) {
           </span>
           <span class="su-gear" aria-hidden="true">⚙</span>
         </button>
-        <div class="su-pop" id="suPop" hidden>
-          <div class="sup-head">
-            ${userAvatarHtml('lg')}
-            <div style="min-width:0">
-              <b id="suName2">${esc(acctNickname())}</b>
-              <i id="suAcct">账号读取中…</i>
-            </div>
-          </div>
-          <div class="sup-grid">
-            <button type="button" class="sup-q" onclick="setMode('light')">☀ 浅色</button>
-            <button type="button" class="sup-q" onclick="setMode('dark')">🌙 夜间</button>
-            <button type="button" class="sup-q" onclick="userPopGo('appearance')">Aa 字号</button>
-            <button type="button" class="sup-q" onclick="userPopGo('greet')">✎ 问候语和好句</button>
-          </div>
-          <!-- 名称与顺序都与右侧系统设置页签保持一致，方便快速定位 -->
-          <button type="button" class="sup-item" onclick="userPopGo('appearance')">外观设置</button>
-          <button type="button" class="sup-item" onclick="userPopGo('greet')">问候语和好句</button>
-          <button type="button" class="sup-item" onclick="userPopGo('avatar')">头像设置</button>
-          <button type="button" class="sup-item" onclick="userPopGo('data')">数据与备份</button>
-          <button type="button" class="sup-item" onclick="userPopGo('update')">软件更新</button>
-          <button type="button" class="sup-item" onclick="userPopGo('account')">账号与安全</button>
-          <button type="button" class="sup-item" onclick="userPopGo('all')">系统设置（全部）</button>
-          <button type="button" class="sup-item danger" onclick="userPopLogout()">退出登录</button>
-        </div>
       </div>
     </aside>
     <div class="side-mask" id="sideMask" onclick="closeSidebar()"></div>
@@ -13178,22 +13133,6 @@ async function goToApp(returnTo) {
   /* 班级切换 / 学生搜索的旧全局控件（#classSel、#globalSearch）已按
      2026-11-01 需求下线：改为各功能页 page-toolbar 自带的下拉与搜索框，
      事件绑定跟着渲染走（见 mountPageToolbar）。 */
-
-  /* 左下角设置面板：点面板外任意处关闭。壳只渲染一次，监听也只挂一次，
-     否则每次重新进 app 都会叠一个（历史上全局监听叠太多出过双处理器竞态）。 */
-  if (!window.__suDocBound) {
-    window.__suDocBound = true;
-    document.addEventListener('click', function (e) {
-      var pop = $('#suPop');
-      if (!pop || pop.hasAttribute('hidden')) return;
-      var host = $('#sideUser');
-      if (host && host.contains(e.target)) return;
-      closeUserPop();
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeUserPop();
-    });
-  }
 
   // 会话监听：任何原因掉线都立刻清内存数据并跳登录
   if (cloud && cloud.auth && cloud.auth.onAuthStateChange) {
@@ -13604,6 +13543,7 @@ function clsPickerHtml() {
       onchange="setPageGrade(this.value)">
       <option value="all"${g === 'all' ? ' selected' : ''}>全部年级</option>
       ${grades.map(x => `<option value="${esc(x)}"${x === g ? ' selected' : ''}>${esc(x)}</option>`).join('')}
+      <option value="__manage__">⚙ 年级设置…</option>
     </select></label>`
     + `<label class="pt-cls">班级
     <select class="sel" title="本页显示哪个班级的数据"
@@ -13615,6 +13555,7 @@ function clsPickerHtml() {
 }
 /** 年级切换：同步把班级落到该年级（若当前班不在该年级则自动选第一个班） */
 function setPageGrade(v) {
+  if (v === '__manage__') { openGradeSettings(); mountTopWidgets(); return; }
   const g = (v === 'all' || !v) ? 'all' : v;
   state.currentGrade = g;
   try { LS.set('wb-current-grade', g); } catch (_) {}
@@ -16435,16 +16376,31 @@ function todoUndoRepeat(id) {
 }
 window.todoUndoRepeat = todoUndoRepeat;
 
-/* ---------- 到点提醒 ----------
-   这是纯前端应用，没有后端定时器，所以提醒分两层：
-   ① 应用开着时：每秒心跳检查一次，到点后页面顶部弹提醒条 + 系统通知（需授权）；
+/* ---------- 到点提醒（每条待办独立设置） ----------
+   提醒时间存在每条待办自己的 remind_on / remind_time 字段上，不再全局统一：
+   ① 应用开着时：每秒心跳逐条检查，到点后页面顶部弹提醒条 + 系统通知（需授权）；
    ② 想推到手机微信：填一个 PushPlus token（只存本机，不进代码），可手动推，也可到点自动推。 */
-const REMIND_DEFAULT = { on: false, time: '07:30', notified: '', push: false };
+const REMIND_DEFAULT = { on: true, notified: {}, push: false };
 function remindCfg() {
   if (!state.todoRemind) {
     let saved = null;
     try { saved = JSON.parse(LS.get('wb-todo-remind', '') || 'null'); } catch (e) { saved = null; }
-    state.todoRemind = Object.assign({}, REMIND_DEFAULT, saved || {});
+    const c = Object.assign({}, REMIND_DEFAULT, saved || {});
+    if (!c.notified || typeof c.notified !== 'object' || Array.isArray(c.notified)) c.notified = {};
+    /* 2026-12-27：老版本只有一个全局提醒时间，一次性迁移到每条待办。
+       只对尚未带 remind_on 字段的存量未完成待办补上旧设置，之后各条互不干扰。 */
+    if (saved && (saved.on || saved.time)) {
+      const legacyTime = saved.time || '07:30';
+      try {
+        (todoArr() || []).forEach(x => {
+          if (x && typeof x.remind_on === 'undefined' && !x.done) {
+            x.remind_on = !!saved.on;
+            x.remind_time = legacyTime;
+          }
+        });
+      } catch (e) {}
+    }
+    state.todoRemind = c;
   }
   return state.todoRemind;
 }
@@ -16458,35 +16414,43 @@ function pushCfg() {
   return state.pushCfg;
 }
 function pushSave() { LS.set('wb-push', JSON.stringify(pushCfg())); }
-/** 今天该提醒的：未完成 + 逾期或今天到期 */
+/** 此刻已到点、需要提醒的待办：每条按自己的提醒时间判定 */
 function remindList() {
   const t = curDate();
-  return todoArr().filter(x => !x.done && x.date && x.date <= t);
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  return todoArr().filter(x => !x.done && x.remind_on && x.date && x.date <= t
+    && hhmm >= (x.remind_time || '07:30'));
 }
-/** 每秒心跳调它：到点了就提醒一次（同一天只提醒一次） */
+/** 每条待办每个自然日只提醒一次 */
+function remindKey(x) { return String(x.id) + '|' + curDate(); }
+/** 每秒心跳调它：逐条判定到点，只提醒还没提醒过的那些 */
 function remindTick() {
   const c = remindCfg();
   if (!c.on) return;
-  const t = curDate();
-  if (c.notified === t) return;
-  const now = new Date();
-  const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  if (hhmm < (c.time || '07:30')) return;
-  c.notified = t;
+  const due = remindList().filter(x => !c.notified[remindKey(x)]);
+  if (!due.length) return;
+  due.forEach(x => { c.notified[remindKey(x)] = 1; });
+  const keys = Object.keys(c.notified);
+  if (keys.length > 400) {
+    const next = {};
+    keys.slice(-200).forEach(k => { next[k] = 1; });
+    c.notified = next;
+  }
   remindSave();
-  fireRemind();
+  fireRemind(due);
 }
 window.remindTick = remindTick;
 /** 触发一次提醒（页面条 + 系统通知 + 可选推微信） */
-function fireRemind() {
-  const list = remindList();
-  if (!list.length) return;
+function fireRemind(list) {
+  const due = list || remindList();
+  if (!due.length) return;
   const t = curDate();
-  const overdue = list.filter(x => x.date < t).length;
-  const today = list.filter(x => x.date === t).length;
-  showRemindBar(list, overdue, today);
-  notifyNative(list, overdue, today);
-  if (remindCfg().push) pushTodosToWechat(true);
+  const overdue = due.filter(x => x.date < t).length;
+  const today = due.filter(x => x.date === t).length;
+  showRemindBar(due, overdue, today);
+  notifyNative(due, overdue, today);
+  if (remindCfg().push) pushTodosToWechat(true, due);
 }
 window.fireRemind = fireRemind;
 function showRemindBar(list, overdue, today) {
@@ -16500,7 +16464,7 @@ function showRemindBar(list, overdue, today) {
       ${overdue ? `<span class="trb-chip danger">${overdue} 项逾期</span>` : ''}
       ${today ? `<span class="trb-chip">今天 ${today} 项</span>` : ''}</div>
     <div class="trb-list">${list.slice(0, 4).map(x => `<span class="trb-item">${
-      esc(x.title)}<i>${esc(todoDueText(x.date))}</i></span>`).join('')}${
+      esc(x.title)}<i>${esc(x.remind_time ? x.remind_time + ' 提醒 · ' : '')}${esc(todoDueText(x.date))}</i></span>`).join('')}${
       list.length > 4 ? `<span class="trb-more">还有 ${list.length - 4} 项…</span>` : ''}</div>
     <div class="trb-acts">
       <button class="btn btn-primary btn-sm" type="button"
@@ -16540,15 +16504,15 @@ window.notifyNative = notifyNative;
  * 页面是 file:// 打开的，普通 fetch 会被 CORS 拦，所以用 no-cors 发出去：
  * 请求能到服务器，但读不到响应，因此只能提示「已发出」——真没收到就检查 token。
  */
-function pushTodosToWechat(silent) {
+function pushTodosToWechat(silent, list) {
   const tk = (pushCfg().token || '').trim();
   if (!tk) { if (!silent) toast('还没填推送 token，去「设置 → 待办提醒」里填'); return false; }
-  const list = remindList();
-  if (!list.length) { if (!silent) toast('今天没有要提醒的待办'); return false; }
+  const due = list || remindList();
+  if (!due.length) { if (!silent) toast('当前没有到点的待办提醒'); return false; }
   const t = curDate();
   const url = 'https://www.pushplus.plus/send?token=' + encodeURIComponent(tk)
     + '&title=' + encodeURIComponent(`待办提醒 · ${t}`)
-    + '&content=' + encodeURIComponent(list.map(x =>
+    + '&content=' + encodeURIComponent(due.map(x =>
         `· ${x.title}${x.date < t ? '（逾期）' : ''}`).join('<br>'))
     + '&template=html';
   try {
@@ -16556,7 +16520,7 @@ function pushTodosToWechat(silent) {
   } catch (e) {
     const img = new Image(); img.src = url;         // 兜底：用图片请求把 URL 发出去
   }
-  if (!silent) toast(`已把 ${list.length} 项待办推到微信（没收到就检查 token）`);
+  if (!silent) toast(`已把 ${due.length} 项待办推到微信（没收到就检查 token）`);
   return true;
 }
 window.pushTodosToWechat = pushTodosToWechat;
@@ -16579,21 +16543,15 @@ function pushTestNow() {
   pushTodosToWechat(false);
 }
 window.pushTestNow = pushTestNow;
+/* 兼容旧调用：提醒时间已在每条待办上单独保存，这里只保留开关与已提醒记录的管理 */
 function remindSet(key, v) {
   const c = remindCfg();
   c[key] = v;
-  if (key === 'on' && v) c.notified = '';           // 重新打开时允许当天再提醒一次
+  if (key === 'on' && v) c.notified = {};
   remindSave();
-  renderContent();
 }
 window.remindSet = remindSet;
-function remindSetTime(v) {
-  const c = remindCfg();
-  c.time = v || '07:30';
-  c.notified = '';                                   // 改了时间，当天重新判定
-  remindSave();
-  renderContent();
-}
+function remindSetTime(v) { void v; }
 window.remindSetTime = remindSetTime;
 /** 申请系统通知权限 */
 function askNotifyPermission() {
@@ -16606,24 +16564,25 @@ function askNotifyPermission() {
   } catch (e) {}
 }
 window.askNotifyPermission = askNotifyPermission;
-/** 立刻试一次提醒（不用等到点） */
+/** 立刻试一次提醒（不用等到点，只列已到点的独立提醒） */
 function remindTestNow() {
-  if (!remindList().length) { toast('今天没有到期的待办'); return; }
-  const c = remindCfg();
+  const due = remindList();
+  if (!due.length) { toast('当前没有到点的待办提醒，先给待办开启提醒并设好时间'); return; }
   const t = curDate();
-  const overdue = remindList().filter(x => x.date < t).length;
-  const today = remindList().filter(x => x.date === t).length;
-  showRemindBar(remindList(), overdue, today);
+  const overdue = due.filter(x => x.date < t).length;
+  const today = due.filter(x => x.date === t).length;
+  showRemindBar(due, overdue, today);
   toast('如果浏览器问你要通知权限，点是就能在桌面收到提醒');
 }
 window.remindTestNow = remindTestNow;
 
-/** 待办设置弹窗（2026-12-27：点「添加待办」弹出，待办内容 + 提醒设置合在一处） */
+/** 待办设置弹窗（2026-12-27：点「添加待办」弹出，待办内容 + 本条独立提醒） */
 function todoNewDraft() {
   if (!window.__todoNewDraft) {
     window.__todoNewDraft = {
       title: '', date: curDate(), priority: 'mid', category: 'other',
-      repeat: 'none', repeat_days: [], repeat_dom: 0, note: ''
+      repeat: 'none', repeat_days: [], repeat_dom: 0, note: '',
+      remind_on: false, remind_time: '07:30'
     };
   }
   return window.__todoNewDraft;
@@ -16632,10 +16591,12 @@ function todoFlushNewForm() {
   const d = todoNewDraft();
   const g = id => document.getElementById(id);
   const ti = g('tdNTitle'), dt = g('tdNDate'), ct = g('tdNCat'), nt = g('tdNNote');
+  const rt = g('tdNRemindTime');
   if (ti) d.title = ti.value;
   if (dt && dt.value) d.date = dt.value;
   if (ct && ct.value) d.category = ct.value;
   if (nt) d.note = nt.value;
+  if (rt && rt.value) d.remind_time = rt.value;
   if (window.__todoPri) d.priority = window.__todoPri;
   return d;
 }
@@ -16658,75 +16619,77 @@ function todoNewRepeatExtraHtml(d) {
 }
 function openTodoSettings(opts) {
   const d = todoNewDraft();
-  const rc = remindCfg();
   window.__todoPri = d.priority || 'mid';
   const body = `
-    <div class="td-edit">
+    <div class="td-edit td-edit-v2">
       <div class="td-set-sec" id="tdNewSec">
         <div class="td-set-h">${icon('check', 14)} 待办内容</div>
-        <div class="hwp-row">
-          <label class="hwp-lbl" for="tdNTitle">标题</label>
-          <input id="tdNTitle" class="fl-inp" style="flex:1" maxlength="60"
-            placeholder="写一件要做的事" value="${esc(d.title || '')}"
-            onkeydown="todoNewKey(event)">
-        </div>
-        <div class="td-set-grid">
-          <div class="hwp-row">
-            <label class="hwp-lbl" for="tdNDate">日期</label>
-            <input type="date" id="tdNDate" class="fl-inp" style="width:auto" value="${esc(d.date || curDate())}">
-            <span class="td-quick-dates">
+        <div class="td-form">
+          <div class="td-field span2">
+            <label class="td-cap" for="tdNTitle">标题</label>
+            <textarea id="tdNTitle" class="fl-inp td-grow" data-minh="38" rows="1"
+              maxlength="60" placeholder="写一件要做的事（回车保存，Shift + 回车换行）"
+              oninput="todoAutoGrow(this)" onkeydown="todoNewKey(event)">${esc(d.title || '')}</textarea>
+          </div>
+          <div class="td-field">
+            <label class="td-cap" for="tdNDate">日期</label>
+            <div class="td-inline">
+              <input type="date" id="tdNDate" class="fl-inp" style="width:auto"
+                value="${esc(d.date || curDate())}">
               <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${curDate()}')">今天</button>
               <button class="btn btn-sm" type="button" onclick="todoSetNewDate('${ymdLocal(new Date(Date.now()+86400000))}')">明天</button>
-            </span>
-          </div>
-          <div class="hwp-row">
-            <label class="hwp-lbl">优先级</label>
-            <div class="td-pri-pick">
-              ${['high','mid','low'].map(p => `<button type="button"
-                class="td-pri-btn${d.priority === p ? ' on p-' + p : ''}" data-pri="${p}"
-                onclick="todoPickPri(this, '${p}')">${esc(labelOf('todo_priority', p))}</button>`).join('')}
             </div>
-            <label class="hwp-lbl" for="tdNCat" style="margin-left:6px">分类</label>
-            <select id="tdNCat" class="fl-inp" style="width:auto">
-              ${TODO_CATS.map(c => `<option value="${c}"${d.category === c ? ' selected' : ''}>${
-                esc(labelOf('todo_category', c))}</option>`).join('')}
-            </select>
           </div>
-        </div>
-        <div class="hwp-row" style="align-items:flex-start">
-          <label class="hwp-lbl">重复</label>
-          <div style="flex:1;min-width:0" id="tdNewRepeatBox">
-            <div class="td-rep-pick">
-              ${['none','daily','weekly','monthly'].map(k => `<button type="button"
-                class="td-rep-btn${(d.repeat || 'none') === k ? ' on' : ''}" data-rep="${k}"
-                onclick="todoNewPickRepeat('${k}')">${TODO_REPEAT_LABELS[k]}</button>`).join('')}
+          <div class="td-field">
+            <label class="td-cap">优先级 / 分类</label>
+            <div class="td-inline">
+              <div class="td-pri-pick">
+                ${['high','mid','low'].map(p => `<button type="button"
+                  class="td-pri-btn${d.priority === p ? ' on p-' + p : ''}" data-pri="${p}"
+                  onclick="todoPickPri(this, '${p}')">${esc(labelOf('todo_priority', p))}</button>`).join('')}
+              </div>
+              <select id="tdNCat" class="fl-inp" style="width:auto">
+                ${TODO_CATS.map(c => `<option value="${c}"${d.category === c ? ' selected' : ''}>${
+                  esc(labelOf('todo_category', c))}</option>`).join('')}
+              </select>
             </div>
-            ${todoNewRepeatExtraHtml(d)}
           </div>
-        </div>
-        <div class="hwp-row" style="align-items:flex-start">
-          <label class="hwp-lbl" for="tdNNote">备注</label>
-          <textarea id="tdNNote" class="fl-inp" rows="2" style="flex:1;min-height:52px;resize:none;overflow:hidden"
-            placeholder="补充说明，如「周四下午」「找教务处拿表」"
-            oninput="todoAutoGrow(this)">${esc(d.note || '')}</textarea>
+          <div class="td-field span2">
+            <label class="td-cap">重复</label>
+            <div class="td-inline">
+              <div class="td-rep-pick">
+                ${['none','daily','weekly','monthly'].map(k => `<button type="button"
+                  class="td-rep-btn${(d.repeat || 'none') === k ? ' on' : ''}" data-rep="${k}"
+                  onclick="todoNewPickRepeat('${k}')">${TODO_REPEAT_LABELS[k]}</button>`).join('')}
+              </div>
+              <div id="tdNewRepeatBox" class="td-inline" style="flex:1;min-width:0">
+                ${todoNewRepeatExtraHtml(d)}
+              </div>
+            </div>
+          </div>
+          <div class="td-field span2">
+            <label class="td-cap" for="tdNNote">备注</label>
+            <textarea id="tdNNote" class="fl-inp td-grow" data-minh="52" rows="2"
+              placeholder="补充说明，如「周四下午」「找教务处拿表」"
+              oninput="todoAutoGrow(this)">${esc(d.note || '')}</textarea>
+          </div>
         </div>
       </div>
       <div class="td-set-sec" id="tdRemindSec">
-        <div class="td-set-h">${icon('bell', 14)} 提醒设置</div>
-        <div class="hwp-row">
-          <label class="hwp-lbl">每天提醒</label>
-          <button class="btn ${rc.on ? 'btn-primary' : ''} btn-sm" id="tdNRemindOn"
-            type="button" style="width:auto" onclick="todoRemindToggle()">${rc.on ? '已开启' : '已关闭'}</button>
-          <label class="hwp-lbl" for="tdNRemindTime">时间</label>
+        <div class="td-set-h">${icon('bell', 14)} 本条待办提醒</div>
+        <div class="td-inline">
+          <button class="btn ${d.remind_on ? 'btn-primary' : ''} btn-sm" id="tdNRemindOn"
+            type="button" onclick="todoNewRemindToggle()">${d.remind_on ? '已开启' : '已关闭'}</button>
           <input type="time" id="tdNRemindTime" class="fl-inp" style="width:auto"
-            value="${esc(rc.time || '07:30')}" onchange="todoRemindTime(this.value)">
-          <button class="btn btn-sm" type="button" style="width:auto"
+            value="${esc(d.remind_time || '07:30')}">
+          <span style="flex:1"></span>
+          <button class="btn btn-sm" type="button"
             onclick="askNotifyPermission()">开启系统通知</button>
-          <button class="btn btn-sm" type="button" style="width:auto"
+          <button class="btn btn-sm" type="button"
             onclick="remindTestNow()">试一次</button>
         </div>
         <div class="term-hint" style="display:flex;align-items:center;gap:2px">
-          页面开着才会提醒；待办只存本机。${hq('todo', '提醒怎么弹 · 为什么会漏')}
+          每条待办单独设置提醒时间，互不影响；到点后页面顶部弹提醒条（需授权才弹桌面通知），页面开着才会提醒。${hq('todo', '提醒怎么弹 · 为什么会漏')}
         </div>
       </div>
     </div>`;
@@ -16734,7 +16697,7 @@ function openTodoSettings(opts) {
     width: 700, noResize: true,
     footer: `<button class="btn btn-primary" type="button" onclick="todoSaveNew()">保存并添加</button>
       <button class="btn btn-ghost" type="button" onclick="todoCloseSettings()">取消</button>
-      <span class="ff-hint">提醒设置即时生效</span>`
+      <span class="ff-hint">提醒时间随本条待办单独保存</span>`
   });
   if (opts && opts.focus === 'remind') {
     setTimeout(() => {
@@ -16745,29 +16708,32 @@ function openTodoSettings(opts) {
   } else {
     setTimeout(() => { const el = document.getElementById('tdNTitle'); if (el) el.focus(); }, 40);
   }
+  todoAutoGrow(document.getElementById('tdNTitle'));
   todoAutoGrow(document.getElementById('tdNNote'));
 }
 window.openTodoSettings = openTodoSettings;
-/** 备注框随内容自增高，不出现内层滚动条 */
+/** 输入区随内容自增高，不出现内层滚动条 */
 function todoAutoGrow(el) {
   if (!el) return;
   el.style.height = 'auto';
-  el.style.height = Math.max(52, el.scrollHeight) + 'px';
+  const min = Number(el.dataset.minh) || 52;
+  el.style.height = Math.max(min, el.scrollHeight) + 'px';
 }
 window.todoAutoGrow = todoAutoGrow;
 /** 兼容旧入口（设置页旧锚点、浏览器书签） */
 function openTodoRemindSettings() { openTodoSettings({ focus: 'remind' }); }
 window.openTodoRemindSettings = openTodoRemindSettings;
-/** 提醒开关/时间即时生效，不重绘弹窗，保留正在填写的待办草稿 */
-function todoRemindToggle() {
-  const rc = remindCfg();
-  const on = !rc.on;
-  remindSet('on', on);
+/** 本条待办提醒开关：只改当前草稿，不碰任何全局设置或其他待办 */
+function todoNewRemindToggle() {
+  const d = todoFlushNewForm();
+  d.remind_on = !d.remind_on;
   const btn = document.getElementById('tdNRemindOn');
-  if (btn) { btn.textContent = on ? '已开启' : '已关闭'; btn.classList.toggle('btn-primary', !!on); }
+  if (btn) { btn.textContent = d.remind_on ? '已开启' : '已关闭'; btn.classList.toggle('btn-primary', !!d.remind_on); }
 }
+window.todoNewRemindToggle = todoNewRemindToggle;
+function todoRemindToggle() { todoNewRemindToggle(); }
 window.todoRemindToggle = todoRemindToggle;
-function todoRemindTime(v) { remindSetTime(v); }
+function todoRemindTime(v) { const rt = document.getElementById('tdNRemindTime'); if (rt) rt.value = v; }
 window.todoRemindTime = todoRemindTime;
 function todoSetNewDate(v) { const el = document.getElementById('tdNDate'); if (el) el.value = v; }
 window.todoSetNewDate = todoSetNewDate;
@@ -16803,7 +16769,7 @@ window.todoCloseSettings = todoCloseSettings;
 function todoSaveNew() {
   const d = todoFlushNewForm();
   const item = todoAdd(d.title, d.date, d.priority, d.category, d.note,
-    d.repeat, d.repeat_days, d.repeat_dom);
+    d.repeat, d.repeat_days, d.repeat_dom, d.remind_on, d.remind_time);
   if (!item) { toast('先写待办标题'); const el = document.getElementById('tdNTitle'); if (el) el.focus(); return; }
   window.__todoNewDraft = null;
   closeFloat();
@@ -18080,8 +18046,8 @@ async function packResumeActive() {
 }
 window.packResumeActive = packResumeActive;
 
-/** 新建待办（repeat: none/daily/weekly/monthly） */
-function todoAdd(title, date, priority, category, note, repeat, repDays, repDom) {
+/** 新建待办（repeat: none/daily/weekly/monthly；remind_on/time 为该条独立提醒） */
+function todoAdd(title, date, priority, category, note, repeat, repDays, repDom, remindOn, remindTime) {
   const t = (title || '').trim();
   if (!t) { toast('先写点什么'); return null; }
   const rep = (repeat && repeat !== 'none') ? repeat : 'none';
@@ -18089,7 +18055,8 @@ function todoAdd(title, date, priority, category, note, repeat, repDays, repDom)
     date: date || curDate(), priority: priority || 'mid',
     category: category || 'other', done: false, done_at: '', note: note || '',
     subtasks: [], repeat: rep, repeat_days: repDays || [], repeat_dom: repDom || 0,
-    repeat_log: [], repeat_skip: [] };
+    repeat_log: [], repeat_skip: [],
+    remind_on: !!remindOn, remind_time: remindTime || '07:30' };
   if (rep === 'weekly' && !item.repeat_days.length) {
     /* 没指定周几就用所选日期的星期 */
     item.repeat_days = [(new Date(item.date + 'T00:00:00').getDay() + 6) % 7 + 1];
@@ -18167,6 +18134,8 @@ function openTodoEdit(id) {
   const it = todoArr().find(x => String(x.id) === String(id));
   if (!it) return;
   window.__todoEditId = it.id;                 // 浮窗内切换重复选项时要认得出是哪一条
+  window.__todoEditRemindOn = !!it.remind_on;
+  window.__todoEditRemindTime = it.remind_time || '07:30';
   const subs = (it.subtasks || []).map((s, i) => `
     <div class="td-sub-row">
       <button type="button" class="td-sub-check${s.done ? ' on' : ''}"
@@ -18178,9 +18147,11 @@ function openTodoEdit(id) {
     </div>`).join('');
   showFloat('编辑待办', `
     <div class="td-edit">
-      <div class="hwp-row">
+      <div class="hwp-row" style="align-items:flex-start">
         <label class="hwp-lbl" for="tdETitle">标题</label>
-        <input id="tdETitle" class="fl-inp" style="flex:1" maxlength="60" value="${esc(it.title)}">
+        <textarea id="tdETitle" class="fl-inp td-grow" data-minh="38" rows="1"
+          style="flex:1;min-width:0" maxlength="60"
+          oninput="todoAutoGrow(this)">${esc(it.title)}</textarea>
       </div>
       <div class="hwp-row">
         <label class="hwp-lbl" for="tdEDate">日期</label>
@@ -18217,8 +18188,20 @@ function openTodoEdit(id) {
       </div>
       <div class="hwp-row" style="align-items:flex-start">
         <label class="hwp-lbl" for="tdENote">备注</label>
-        <textarea id="tdENote" class="fl-inp" rows="2" style="flex:1"
+        <textarea id="tdENote" class="fl-inp td-grow" data-minh="52" rows="2"
+          style="flex:1;min-width:0" oninput="todoAutoGrow(this)"
           placeholder="补充说明，如「周四下午」「找教务处拿表」">${esc(it.note || '')}</textarea>
+      </div>
+      <div class="td-set-sec" id="tdEditRemindSec" style="margin-top:10px">
+        <div class="td-set-h">${icon('bell', 14)} 本条待办提醒</div>
+        <div class="td-inline">
+          <button class="btn ${it.remind_on ? 'btn-primary' : ''} btn-sm" id="tdERemindOn"
+            type="button" onclick="todoEditRemindToggle()">${it.remind_on ? '已开启' : '已关闭'}</button>
+          <input type="time" id="tdERemindTime" class="fl-inp" style="width:auto"
+            value="${esc(window.__todoEditRemindTime)}">
+          <button class="btn btn-sm" type="button"
+            onclick="askNotifyPermission()">开启系统通知</button>
+        </div>
       </div>
       <div class="acc-title" style="margin-top:6px">子任务
         <span class="hw-chart-hint">拆成小步更容易推进</span></div>
@@ -18237,8 +18220,20 @@ function openTodoEdit(id) {
       </div>
     </div>`);
   window.__todoPri = it.priority || 'mid';
+  todoAutoGrow(document.getElementById('tdETitle'));
+  todoAutoGrow(document.getElementById('tdENote'));
 }
 window.openTodoEdit = openTodoEdit;
+/** 编辑弹窗里本条提醒开关：只改这一条，不影响其他待办 */
+function todoEditRemindToggle() {
+  window.__todoEditRemindOn = !window.__todoEditRemindOn;
+  const btn = document.getElementById('tdERemindOn');
+  if (btn) {
+    btn.textContent = window.__todoEditRemindOn ? '已开启' : '已关闭';
+    btn.classList.toggle('btn-primary', !!window.__todoEditRemindOn);
+  }
+}
+window.todoEditRemindToggle = todoEditRemindToggle;
 function todoSetEditDate(v) {
   const el = document.getElementById('tdEDate');
   if (el) el.value = v;
@@ -18284,10 +18279,12 @@ window.todoRepeatExtraHtml = todoRepeatExtraHtml;
 function todoFlushEditForm(it) {
   const g = id => document.getElementById(id);
   const ti = g('tdETitle'), dt = g('tdEDate'), ct = g('tdECat'), nt = g('tdENote');
+  const rt = g('tdERemindTime');
   if (ti && ti.value.trim()) it.title = ti.value.trim().slice(0, 60);
   if (dt && dt.value) it.date = dt.value;
   if (ct && ct.value) it.category = ct.value;
   if (nt) it.note = nt.value;
+  if (rt && rt.value) window.__todoEditRemindTime = rt.value;
   if (window.__todoPri) it.priority = window.__todoPri;
   return it;
 }
@@ -18334,6 +18331,9 @@ function todoSaveEdit(id) {
   it.priority = window.__todoPri || it.priority;
   it.category = (document.getElementById('tdECat') || {}).value || it.category;
   it.note = (document.getElementById('tdENote') || {}).value || '';
+  it.remind_on = !!window.__todoEditRemindOn;
+  it.remind_time = (document.getElementById('tdERemindTime') || {}).value
+    || window.__todoEditRemindTime || '07:30';
   /* 重复待办：日期归到「从所选日期起第一个符合规则的日子」 */
   if (repeatOn(it)) it.date = repeatFirstDate(it, it.date || curDate());
   syncMark('todos', it);
@@ -34596,11 +34596,113 @@ function goClassHub(tab) {
   else location.hash = '#classes';
 }
 window.goClassHub = goClassHub;
+/* ---- 年级设置（2026-12-27：先设年级，再选年级建班） ---- */
+function openGradeSettings() {
+  const grades = wbConfiguredGrades();
+  const classes = classList() || [];
+  const rows = grades.map(g => {
+    const n = classes.filter(c => wbGradeOf(c) === g).length;
+    return `<div class="wb-grade-row">
+      <span class="wb-grade-nm">${esc(g)}</span>
+      <span class="dim" style="font-size:11.5px">${n} 个班</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-sm" type="button" style="width:auto"
+        onclick="wbGradeRename('${esc(g)}')">重命名</button>
+      <button class="btn btn-ghost btn-sm" type="button" style="width:auto;color:var(--status-error)"
+        onclick="wbGradeDel('${esc(g)}')">删除</button>
+    </div>`;
+  }).join('') || '<div class="grp-empty">还没设置年级，先添加常用年级（如 七年级、八年级、九年级）</div>';
+  showFloat('年级设置', `
+    <div class="cls-dlg">
+      <div class="term-hint" style="margin-bottom:10px">
+        先在这里设置本账号要用的年级，再在「新建班级」时选年级；顶部「年级 / 班级」下拉会同步按年级筛选。
+      </div>
+      <div class="wb-grade-list">${rows}</div>
+      <div class="hwp-row" style="margin-top:12px">
+        <label class="hwp-lbl" for="wbGradeNew">添加年级</label>
+        <input id="wbGradeNew" class="fl-inp" list="wbGradeNewList" maxlength="16"
+          placeholder="选择或输入，如 七年级" onkeydown="wbGradeAddKey(event)">
+        <datalist id="wbGradeNewList">
+          ${WB_GRADE_LIST.filter(g => !grades.includes(g)).map(g => `<option value="${g}"></option>`).join('')}
+        </datalist>
+        <button class="btn btn-primary btn-sm" type="button" style="width:auto;flex:none"
+          onclick="wbGradeAdd()">添加</button>
+      </div>
+      <div class="hwp-acts">
+        <button class="btn btn-ghost" type="button" onclick="closeFloat()">完成</button>
+      </div>
+    </div>`, { width: 520 });
+}
+window.openGradeSettings = openGradeSettings;
+function wbGradeAdd() {
+  const el = document.getElementById('wbGradeNew');
+  const g = wbNormGrade((el || {}).value || '');
+  if (!g) { toast('先输入年级名称'); return; }
+  if (g === '未分年级' || g === '全部年级') { toast('这个名称不能作为年级'); return; }
+  const arr = wbConfiguredGrades();
+  if (arr.includes(g)) { toast(`已经有「${g}」了`); return; }
+  wbSaveGrades(arr.concat([g]));
+  openGradeSettings();
+  renderContent();
+  toast(`已添加年级「${g}」`);
+}
+window.wbGradeAdd = wbGradeAdd;
+function wbGradeAddKey(e) { if (e.key === 'Enter') { e.preventDefault(); wbGradeAdd(); } }
+window.wbGradeAddKey = wbGradeAddKey;
+async function wbGradeDel(g) {
+  const n = (classList() || []).filter(c => wbGradeOf(c) === g).length;
+  const msg = n ? `删除年级「${g}」？\n\n该年级下的 ${n} 个班级会改为「未分年级」，学生名单不受影响。` : `删除年级「${g}」？`;
+  if (!(await uiConfirm(msg, { title: '删除年级', okText: '删除' }))) return;
+  wbSaveGrades(wbConfiguredGrades().filter(x => x !== g));
+  (classList() || []).forEach(c => { if (wbGradeOf(c) === g) c.grade = '未分年级'; });
+  dbSet('classes', classList());
+  dbT('students').forEach(s => { if (s.grade === g) s.grade = ''; });
+  dbSet('students', dbT('students'));
+  if (state.currentGrade === g) state.currentGrade = 'all';
+  openGradeSettings();
+  renderContent();
+  toast(`已删除年级「${g}」`);
+}
+window.wbGradeDel = wbGradeDel;
+async function wbGradeRename(oldG) {
+  const v = await uiPrompt('新的年级名称', { title: '重命名年级', value: oldG, okText: '保存' });
+  if (v == null) return;
+  const g = wbNormGrade(String(v));
+  if (!g) { toast('年级名称不能为空'); return; }
+  if (g === '未分年级' || g === '全部年级') { toast('这个名称不能作为年级'); return; }
+  if (g === oldG) return;
+  const arr = wbConfiguredGrades();
+  if (arr.includes(g)) { toast(`已经有「${g}」了`); return; }
+  wbSaveGrades(arr.map(x => x === oldG ? g : x));
+  (classList() || []).forEach(c => { if (wbGradeOf(c) === oldG) c.grade = g; });
+  dbSet('classes', classList());
+  dbT('students').forEach(s => { if (s.grade === oldG) s.grade = g; });
+  dbSet('students', dbT('students'));
+  if (state.currentGrade === oldG) state.currentGrade = g;
+  openGradeSettings();
+  renderContent();
+  toast(`已改为「${g}」`);
+}
+window.wbGradeRename = wbGradeRename;
+
 /** 新建班级 → 弹框设置（名称/教室/颜色/登记人数）；编辑同一个弹框。
  *  第二个参数 onCreated(id) 可选：建好后回调（课表里「＋ 新建班级」用它建完直接选上）。 */
 function openClassDialog(clsId, onCreated) {
-  state._clsDlgDone = (typeof onCreated === 'function') ? onCreated : null;
   const editing = clsId ? (dbT('classes') || []).find(c => c.id === Number(clsId)) : null;
+  if (!editing && !wbConfiguredGrades().length) {
+    showFloat('先设置年级', `
+      <div class="cls-dlg">
+        <div style="font-size:13.5px;line-height:1.7;color:var(--text-primary)">
+          还没有设置年级。请先到「年级设置」添加年级，再新建班级，方便按年级筛选和管理。
+        </div>
+        <div class="hwp-acts">
+          <button class="btn btn-primary" type="button" onclick="openGradeSettings()">去设置年级</button>
+          <button class="btn btn-ghost" type="button" onclick="closeFloat()">取消</button>
+        </div>
+      </div>`, { width: 440 });
+    return;
+  }
+  state._clsDlgDone = (typeof onCreated === 'function') ? onCreated : null;
   const used = new Set((dbT('classes') || []).map(c => c.color).filter(Boolean));
   const free = CLASS_COLORS.filter(c => !used.has(c));
   const curColor = editing ? (editing.color || CLASS_COLORS[0])
@@ -34614,8 +34716,18 @@ function openClassDialog(clsId, onCreated) {
       </div>
       <div class="hwp-row">
         <label class="hwp-lbl" for="clsDlgGrade">所属年级</label>
-        ${wbGradeInputHtml('clsDlgGrade', editing ? (editing.grade || wbGradeOf(editing))
-          : (state.currentGrade !== 'all' ? state.currentGrade : ''), 'clsDlgGradeList')}
+        <select id="clsDlgGrade" class="fl-inp" style="flex:1">
+          ${(() => {
+            const cur = editing ? wbGradeOf(editing)
+              : (state.currentGrade !== 'all' && state.currentGrade ? state.currentGrade : '');
+            const opts = wbConfiguredGrades().slice();
+            if (cur && cur !== '未分年级' && !opts.includes(cur)) opts.push(cur);
+            if (cur === '未分年级') opts.push('未分年级');
+            return opts.map(g => `<option value="${esc(g)}"${g === cur ? ' selected' : ''}>${esc(g)}</option>`).join('');
+          })()}
+        </select>
+        <button class="btn btn-ghost btn-sm" type="button" style="width:auto;flex:none"
+          onclick="openGradeSettings()" title="管理年级列表">年级设置</button>
       </div>
       <div class="hwp-row">
         <label class="hwp-lbl" for="clsDlgRoom">教室</label>
@@ -34669,8 +34781,9 @@ function saveClassDialog(id) {
   const room = ((document.getElementById('clsDlgRoom') || {}).value || '').trim().slice(0, 30);
   const count = Number((document.getElementById('clsDlgCount') || {}).value) || 0;
   const color = (document.getElementById('clsDlgColor') || {}).value || CLASS_COLORS[0];
-  const grade = wbNormGrade((document.getElementById('clsDlgGrade') || {}).value || '') || '未分年级';
+  const grade = wbNormGrade((document.getElementById('clsDlgGrade') || {}).value || '') || '';
   if (!name) { toast('班级名称不能为空'); return; }
+  if (!grade || grade === '未分年级') { toast('请先设置并选择年级'); openGradeSettings(); return; }
   const dup = (dbT('classes') || []).find(c => c.name === name && c.id !== Number(id));
   if (dup) { toast(`已经有「${name}」了，换个名字`); return; }
   const done = state._clsDlgDone; state._clsDlgDone = null;
@@ -40708,7 +40821,10 @@ const DEMO_RENDER = {
 
   /* 班级信息页签（原「班级管理」整页内容原样保留） */
   _classesInfo() {
-    const list = classList();
+    const all = classList();
+    const g = state.currentGrade || 'all';
+    const list = g === 'all' ? all : all.filter(c => wbGradeOf(c) === g);
+    const cfgGrades = wbConfiguredGrades();
     const cards = list.map((c, idx) => {
       const stus = dbT('students').filter(s => s.class_id === c.id);
       const seats = dbT('seats').filter(s => s.class_id === c.id && s.student_id);
@@ -40721,6 +40837,7 @@ const DEMO_RENDER = {
         <div class="cls-head">
           <span class="cls-dot" style="background:${cc}"></span>
           <div class="cls-id" style="color:${cc}">${esc(c.name)}</div>
+          <span class="cls-grade-tag">${esc(wbGradeOf(c))}</span>
           <div class="cls-stats">
             <span><b>${stus.length}</b> 名学生</span>
             <span>已排座 <b>${seats.length}</b></span>
@@ -40769,12 +40886,19 @@ const DEMO_RENDER = {
       </div>`;
     }).join('');
     return `
+    <div class="cls-grade-bar${cfgGrades.length ? '' : ' warn'}">
+      ${cfgGrades.length
+        ? `<span>已设置年级：</span>${cfgGrades.map(x => `<span class="cls-grade-chip">${esc(x)}</span>`).join('')}`
+        : '<span>尚未设置年级，请先设置年级，再新建班级。</span>'}
+    </div>
     <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
       班级名 / 教室点一下就能改。${hq('cls', '导入名单格式 · 清空座位会删什么')}
     </div>
     <div class="cls-tools">
       <button class="btn btn-primary" style="width:auto;padding:8px 18px;font-size:13px"
         onclick="openClassDialog()">＋ 新建班级</button>
+      <button class="btn" style="width:auto;padding:8px 18px;font-size:13px"
+        onclick="openGradeSettings()">${icon('gear', 13)} 年级设置</button>
       <button class="btn" style="width:auto;padding:8px 18px;font-size:13px"
         onclick="openExportAllClasses()">导出全部班级 ▾</button>
       <span class="grp-sort inline" title="按班级名称自动升序 / 降序；手动模式可拖拽或用卡片 ↑↓ 调整">
@@ -41284,6 +41408,7 @@ const DEMO_RENDER = {
               esc(labelOf('todo_priority', x.priority))}</span>
             <span class="td-cat">${esc(labelOf('todo_category', x.category))}</span>
             ${rep ? `<span class="td-rep-tag">${esc(repeatText(x))}</span>` : ''}
+            ${x.remind_on ? `<span class="td-remind-tag" title="本条待办每天 ${esc(x.remind_time || '07:30')} 提醒">${icon('bell', 11)} ${esc(x.remind_time || '07:30')}</span>` : ''}
             <span class="td-date${over ? ' over' : ''}${isToday ? ' now' : ''}">${
               esc(todoDueText(x.date, t))}${over ? ' · 逾期' : ''}</span>
             ${rep && repN ? `<span class="td-rep-n">已完成 ${repN} 次</span>` : ''}
@@ -41350,7 +41475,7 @@ const DEMO_RENDER = {
 
     <div class="card td-quick-card">
       <div class="td-quick" style="justify-content:space-between">
-        <div class="td-quick-tip">新建待办、设置重复与提醒，都在「待办设置」窗口里完成
+        <div class="td-quick-tip">新建待办、设置重复与本条独立提醒，都在「待办设置」窗口里完成
           <span class="dim" style="font-size:11.5px">（快捷键 N）</span></div>
         <button class="btn btn-primary btn-sm td-add-btn" type="button"
           onclick="openTodoSettings()">${icon('plus', 13)} 添加待办</button>

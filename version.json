@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272304",
+  "version": "V2.1-2612272328",
   "date": "2026-12-27",
   "notes": [
-    "好句卡点编辑直接跳设置页「问候语和好句」不再弹窗；菜单与页签同步改名；待办设置弹窗加宽、内容自增高、备注自增高，添加按钮美化"
+    "待办设置弹窗重排、标题随内容自增高、提醒改为每条待办独立设置；点账号直达系统设置；班级页新增年级设置，先设年级再建班"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272304/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272304.zip",
-  "sha256": "a61e95cd6aacf9d987e9ccaadee4d16e15ec528bf20c690e8f97db01645fa50b"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272328/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272328.zip",
+  "sha256": "f2869609d04fe8e59d1a5bde90c9ea93714060d751b81b119a41a156371015e8"
 }
