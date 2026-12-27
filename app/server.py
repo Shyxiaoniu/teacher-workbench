@@ -1588,7 +1588,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "V2.1-2612272132"
+VERSION = "V2.1-2612272135"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -3088,6 +3088,22 @@ class Handler(LEG.Handler):
             # 转义成源码文本。这里在新 Handler 里接管：账号/FEK 已由 _bind_account 绑好。
             if path == "/api/cw/remote":
                 return self._cw_remote_preview(qs)
+            # 2026-12-27 资料页签名下载票（必须在 legacy 转发之前截住）：
+            # 下载器不带教师 cookie，凭票验账号+文件 id 后绑定工作区/FEK 直接吐文件。
+            if path == "/api/cw/dl":
+                v = _cwdl_verify((qs.get("t") or [""])[0])
+                if not v:
+                    return self._send_text("下载链接无效或已过期，请重新点下载", code=403)
+                acc, fid = v
+                ACC.set_account(acc)
+                ENC.set_fek(ENC.cached_account_fek(acc))
+                try:
+                    full = LEG.CW.abs_of(fid, must_exist=True)
+                except Exception:
+                    full = None
+                if not full or not os.path.isfile(full):
+                    return self._send_text("文件不存在或已被移动", code=404)
+                return self._serve_abs(full, download=True)
             # 课堂活动接口：/api/act/*（自研）
             if path.startswith("/api/act/") or path == "/api/act":
                 return self._act_api(path, u.query)
@@ -5731,20 +5747,6 @@ class Handler(LEG.Handler):
             acc = (self._session() or {}).get("account") or ACC.DEFAULT_TEACHER_ID
             return self._json({"ok": True,
                                "url": "/api/cw/dl?t=" + urllib.parse.quote(_cwdl_ticket(acc, fid))})
-        if path == "/api/cw/dl":
-            v = _cwdl_verify((qs.get("t") or [""])[0])
-            if not v:
-                return self._send_text("下载链接无效或已过期，请重新点下载", code=403)
-            acc, fid = v
-            ACC.set_account(acc)
-            ENC.set_fek(ENC.cached_account_fek(acc))
-            try:
-                full = LEG.CW.abs_of(fid, must_exist=True)
-            except Exception:
-                full = None
-            if not full or not os.path.isfile(full):
-                return self._send_text("文件不存在或已被移动", code=404)
-            return self._serve_abs(full, download=True)
         if path == "/api/v2/update/status":
             # 在线更新状态（2026-11-04）：仅教师可读
             if not self._is_teacher():
