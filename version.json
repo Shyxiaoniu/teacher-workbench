@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272135",
+  "version": "V2.1-2612272205",
   "date": "2026-12-27",
   "notes": [
-    "修复资料页单文件下载签名票路由，兼容 IDM/迅雷等不带 cookie 的下载器；文件夹卡片补推送入口；保留资料包单文件勾选与密码框单眼睛"
+    "资料页重做：文件与文件夹统一勾选、全选框生效；选中操作栏隐藏占位不跳动并集中全部操作按钮；目录树图标改工作台同款 SVG；缩略图文件夹名完整显示"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272135/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272135.zip",
-  "sha256": "7ccdc722b73f635d294614b69302f05581724a7ebe8d6ed6ffbd7cc06af921bd"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272205/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272205.zip",
+  "sha256": "4648a8c0255952387a1232549203c72074b64dd6b450a9c79256ee5b50512229"
 }
