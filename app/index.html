@@ -43836,7 +43836,7 @@ function cwLibPanelHtml() {
             <span class="cw-sel-sum">已选 <b id="cwSelCount">0</b> 项<span id="cwSelBreak" class="cw-muted"></span></span>
             <span class="cw-muted" id="cwSelNames"></span>
             <span class="sp"></span>
-            <button class="btn btn-sm cw-sel-push" onclick="cwPushSelected()" title="一键推送给班级">${icon('send', 13)} 推送班级</button>
+            <button class="btn btn-primary btn-sm cw-sel-push" onclick="cwPushSelected()" title="一键推送给班级">${icon('send', 13)} 推送班级</button>
             <button class="btn btn-sm" onclick="cwMoveSelected()" title="移入其他文件夹">${icon('box', 13)} 移入…</button>
             <button class="btn btn-sm" onclick="cwRenameSelected()" title="重命名选中项">${icon('edit', 13)} 重命名</button>
             <button class="btn btn-sm" onclick="cwCopySelected()" title="复制到剪贴板">${icon('copy', 13)} 复制</button>
@@ -43845,7 +43845,7 @@ function cwLibPanelHtml() {
             <button class="btn btn-sm" onclick="cwDownloadSelected()" title="下载选中的单个文件">${icon('down', 13)} 下载</button>
             <button class="btn btn-sm" onclick="cwSetSheetSelected()" title="设为学习单">${icon('guide', 13)} 学习单</button>
             <button class="btn btn-sm cw-sel-del" id="cwSelDelBtn" onclick="cwDeleteSelected()" title="删除所选项">${icon('trash', 13)} 删除</button>
-            <button class="btn btn-ghost btn-sm" onclick="cwSelClear()" title="清除选择">清除</button>
+            <button class="btn btn-ghost btn-sm" onclick="cwSelClear()" title="取消所选">取消所选</button>
             <span class="cw-clip" id="cwClipHint"></span>
           </div>
           <!-- 2026-11-29 牛哥要求：常驻拖拽框不再显示，改为点「⬆ 上传」弹窗里拖拽/选择 -->
