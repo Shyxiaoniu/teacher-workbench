@@ -1584,8 +1584,9 @@ class Handler(BaseHTTPRequestHandler):
                                 break
                             self.wfile.write(chunk)
                             remain -= len(chunk)
-            except Exception:
-                pass
+            except Exception as e:
+                try: print('[cw-file] 下载写出失败(Range):', full, repr(e), flush=True)
+                except Exception: pass
             return
         self.send_response(200)
         self._cors()
@@ -1611,8 +1612,9 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     if not getattr(self, "_head_only", False):
                         shutil.copyfileobj(f, self.wfile, 65536)
-        except Exception:
-            pass
+        except Exception as e:
+            try: print('[cw-file] 下载写出失败:', full, repr(e), flush=True)
+            except Exception: pass
 
 
     def _serve_static(self, name):

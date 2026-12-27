@@ -43482,7 +43482,7 @@ function cwViewerHtml() {
     +   '<span class="cwv-sp"></span>'
     +   '<button class="cwv-btn" id="cwvPrev" onclick="cwStep(-1)">← 上一个</button>'
     +   '<button class="cwv-btn" id="cwvNext" onclick="cwStep(1)">下一个 →</button>'
-    +   '<button class="cwv-btn" id="cwvDl" type="button" onclick="cwExportTip()">⬇ 导出资料包</button>'
+    +   '<a class="cwv-btn primary" id="cwvDl" href="#" download onclick="cwViewerDownload(event)">⬇ 下载原件</a>'
     +   '<button class="cwv-btn" onclick="cwCloseViewer()">✕ 关闭</button>'
     + '</div>'
     + '<div class="cwv-body" id="cwvBody"></div>'
@@ -43547,7 +43547,7 @@ function cwPaintViewer() {
   const next = document.getElementById('cwvNext');
   if (nm) nm.textContent = it.name || '（未命名）';
   if (mt) mt.textContent = [CW_KIND_NAME[it.kind] || '文件', it.size || '', (CWV.i + 1) + ' / ' + CWV.list.length].filter(Boolean).join(' · ');
-  /* 2026-12-27 牛哥要求：资料页不再单文件下载，统一引导到系统设置 → 导出资料包 */
+  if (dl) { dl.href = it.download || it.src || '#'; dl.setAttribute('download', it.name || ''); }
   if (prev) prev.disabled = CWV.list.length < 2;
   if (next) next.disabled = CWV.list.length < 2;
   if (CWV.list.length < 2 && strip) strip.style.display = 'none';
@@ -43584,7 +43584,7 @@ function cwPaintViewer() {
     CWV.timer = setTimeout(function () {
       if (CWV.on && CWV.list[CWV.i] === it && document.getElementById('cwvWeb')) {
         cwWebNote('这个网页 8 秒还没加载完：文件可能较大，或者页面里的资源连不上。'
-          + '可以先等一会儿，或点右上角「⬇ 导出资料包」用浏览器打开。');
+          + '可以先等一会儿，或点右上角「⬇ 下载原件」用浏览器打开。');
       }
     }, 8000);
   }
@@ -43648,7 +43648,7 @@ function cwViewerBodyHtml(it) {
 /** 不支持在线预览时的统一个人话提示（保留"下载原件"出口） */
 function cwCantViewHtml(it, tip) {
   return '<div class="cwv-fallback"><div class="big">' + fileTypeIcon(it.name, 46) + '</div>'
-    + esc(tip) + '<br>也可以点右上角「⬇ 导出资料包」用本机软件打开。</div>';
+    + esc(tip) + '<br>也可以点右上角「⬇ 下载原件」用本机软件打开。</div>';
 }
 
 /* ---------------- 网页预览的状态与异常提示（2.0.41） ----------------
@@ -43663,7 +43663,7 @@ function cwWebNote(msg, tone) {
   el.innerHTML = '<span class="x" onclick="cwWebNoteClear()" title="收起">✕</span>' + msg
     + '<div style="margin-top:6px"><a href="javascript:void 0" onclick="cwWebReload()"'
     + ' style="color:#1D6E56;font-weight:600;text-decoration:none">↻ 重新加载</a>'
-    + '<span style="opacity:.55;margin-left:10px">或点右上角「⬇ 导出资料包」用浏览器打开</span></div>';
+    + '<span style="opacity:.55;margin-left:10px">或点右上角「⬇ 下载原件」用浏览器打开</span></div>';
   el.classList.add('on');
 }
 function cwWebNoteClear() {
@@ -43690,7 +43690,7 @@ function cwWebReload() {
   CWV.timer = setTimeout(function () {
     if (document.getElementById('cwvWeb')) {
       cwWebNote('这个网页 8 秒还没加载完：文件可能太大，或者页面里的资源连不上。'
-        + '可以再等一会儿，或点右上角「⬇ 导出资料包」用浏览器打开。');
+        + '可以再等一会儿，或点右上角「⬇ 下载原件」用浏览器打开。');
     }
   }, 8000);
 }
@@ -43783,7 +43783,6 @@ function cwLibPanelHtml() {
         <button class="btn btn-ghost btn-sm" onclick="cwReload(true)">↻ 刷新</button>
       </div>
       <div class="cw-muted" id="cwRootMeta" style="margin:2px 0 10px"></div>
-      <div class="qz-note" style="margin:0 0 10px">⬇ 下载资料请到「<b>系统设置 → 导出资料包</b>」，可勾选文件夹或单个文件导出；资料页不提供单文件直接下载。</div>
 
       <!-- 资源管理器布局（2026-11-04 改版）：左侧树形目录 + 右侧文件列表 -->
       <div class="cw-explorer" id="cwExplorer">
@@ -43810,7 +43809,6 @@ function cwLibPanelHtml() {
               <button type="button" data-view="compact" onclick="cwSetView('compact')">▪ 紧凑</button>
             </div>
             <span class="cw-muted" id="cwToolbarHint"></span>
-            <button class="btn btn-sm" type="button" onclick="cwExportTip()" title="下载资料请到系统设置 → 导出资料包">⬇ 导出资料</button>
           </div>
           <div class="cw-selbar" id="cwSelBar" hidden>
             <span>已选 <b id="cwSelCount">0</b> 个文件</span>
@@ -45579,6 +45577,7 @@ function cwFileCard(f, idx) {
     +   cwOwnerHtml(f)       /* 缩略图视图也要能看到「班级 · 学号-姓名」 */
     +   '<div class="acts">'
     +     sendBtn
+    +     '<button title="下载" onclick="event.stopPropagation();cwDownloadLocal(this)">⬇</button>'
     +     cwSheetBtn(f, true)
     +     '<button title="重命名" onclick="event.stopPropagation();cwRenameLocal(this)">✎</button>'
     +     '<button title="换到别的课程/文件夹" onclick="event.stopPropagation();cwMoveLocal(this)">➡</button>'
@@ -45633,6 +45632,7 @@ function cwListRow(f, idx) {
       + (sent ? '已推送给班级，可在这里撤回重发' : '推送给某个班') + '"'
       + ' onclick="event.stopPropagation();cwPushDialog(this)">' + (sent ? '✓' : '📤 推送') + '</button>',
     cwSheetBtn(f),
+    '<button title="下载" onclick="event.stopPropagation();cwDownloadLocal(this)">⬇</button>',
     '<button title="重命名" onclick="event.stopPropagation();cwRenameLocal(this)">✎</button>',
     f.archived ? '' : '<button title="移到别的文件夹" onclick="event.stopPropagation();cwMoveLocal(this)">➡</button>',
     f.archived ? '' : '<button title="共享给其他老师（文件复制到对方资料库）" onclick="event.stopPropagation();cwShareDialog(this)">🤝</button>',
@@ -45989,12 +45989,44 @@ function cwPreviewFilesIn(list, id, title) {
   }
   cwOpenViewer(items, idx, title);
 }
-/* 2026-12-27 牛哥要求：资料页取消单文件直接下载，统一走系统设置 → 导出资料包 */
-function cwExportTip() {
-  toast('请到「系统设置 → 导出资料包」导出资料，可勾选文件夹或单个文件');
+/* 2026-12-27：下载前先 HEAD 预检，服务端返回错误时给出明确提示，
+   不再静默把 403/404/HTML 错误页当文件下载；成功仍走浏览器原生下载，不占 JS 内存。 */
+async function cwDownloadUrl(url, name) {
+  try {
+    const r = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
+    if (!r.ok) {
+      let msg = 'HTTP ' + r.status;
+      try {
+        const ct = r.headers.get('Content-Type') || '';
+        if (ct.indexOf('json') >= 0) { const j = await r.json(); msg = j.msg || j.error || msg; }
+        else if (ct.indexOf('text') >= 0 || ct.indexOf('html') >= 0) { msg = (await r.text()).slice(0, 120) || msg; }
+      } catch (e) {}
+      toast('下载失败：' + msg, 'err');
+      return false;
+    }
+  } catch (e) {
+    toast('下载失败：无法连接服务器，请稍后重试', 'err');
+    return false;
+  }
+  const a = document.createElement('a');
+  a.href = url; a.download = name || '';
+  document.body.appendChild(a); a.click(); a.remove();
+  return true;
 }
-window.cwExportTip = cwExportTip;
-function cwDownloadLocal() { cwExportTip(); }
+window.cwDownloadUrl = cwDownloadUrl;
+async function cwDownloadLocal(btn) {
+  const host = btn.closest('[data-id]');
+  if (!host) return;
+  const id = host.dataset.id;
+  await cwDownloadUrl(CW_API + 'file?id=' + encodeURIComponent(id) + '&dl=1', '');
+}
+async function cwViewerDownload(e) {
+  const dl = document.getElementById('cwvDl');
+  if (!dl || !dl.href || dl.href === '#') return;
+  if (e) e.preventDefault();
+  await cwDownloadUrl(dl.href, dl.getAttribute('download') || '');
+}
+window.cwViewerDownload = cwViewerDownload;
 async function cwDeleteLocal(btn) {
   const card = btn.closest('[data-id]');
   if (!card) return;

@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272120",
+  "version": "V2.1-2612272126",
   "date": "2026-12-27",
   "notes": [
-    "资料包导出支持勾选单个文件；资料页取消单文件下载并引导到系统设置 → 导出资料包；密码框统一保留一个原生小眼睛，消除双眼睛"
+    "恢复资料页单文件直接下载，下载前 HEAD 预检并明确提示错误；保留资料包导出单文件勾选；密码框统一保留一个原生小眼睛"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272120/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272120.zip",
-  "sha256": "0bf80d60ce11301dba44721b41a7820d15b0b2d17ed12e8d5cda8de3795d7971"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272126/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272126.zip",
+  "sha256": "6a82123d6b12f76552de331ba0a46455c11705accffe698dfc8d3bdaeb785d9f"
 }
