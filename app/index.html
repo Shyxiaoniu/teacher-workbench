@@ -17292,7 +17292,7 @@ async function packExportContinue(jid, packPwd) {
 }
 
 
-/** 导出资料包 · 文件夹点选器（资料页同款目录树；返回 Promise<dirs[]|null>） */
+/** 导出资料包 · 文件夹/单文件点选器（资料页同款目录树；返回 Promise<{dirs,files}|null>） */
 function quizPackPickFolders(){
   return new Promise(async resolve => {
     let courses = [];
@@ -17325,7 +17325,7 @@ function quizPackPickFolders(){
       + '<span class="float-tools"><button class="icon-btn" style="padding:3px 9px;font-size:12px" type="button" id="qpkAll">全选</button>'
       + '<button class="icon-btn" style="padding:3px 9px;font-size:12px" type="button" id="qpkNone">取消所选</button>'
       + '<button class="icon-btn" style="padding:3px 9px;font-size:12px" type="button" id="qpkCancel">取消</button></span></div>'
-      + '<div class="float-body"><div class="qz-note" style="margin-bottom:8px">勾选要导出的文件夹（不选 = 整包导出）。父子目录可分别勾选；也可直接选择「只导出补考班」。默认导出所选文件夹内的<b>全部文件</b>（含未被网页引用的素材）。</div>'
+      + '<div class="float-body"><div class="qz-note" style="margin-bottom:8px">勾选要导出的文件夹或单个文件（不选 = 整包导出）。父子目录可分别勾选，根目录下的散文件可直接勾选；也可选择「只导出补考班」。默认导出所选范围内的<b>全部文件</b>（含未被网页引用的素材）。</div>'
       + '<div id="qpkMkBar" style="margin-bottom:10px;padding:8px 10px;border:1px solid var(--border,#e6eae8);border-radius:8px;background:var(--warn-soft,rgba(239,159,39,.12));display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
       + '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;font-weight:600"><input type="checkbox" id="qpkMakeup"' + (mkPubs.length ? '' : ' disabled') + '> 🔄 只导出补考班</label>'
       + '<select id="qpkMakeupPub" class="qz-sel" style="width:auto;min-width:220px"' + (mkPubs.length ? '' : ' disabled') + '>'
@@ -17342,8 +17342,13 @@ function quizPackPickFolders(){
         const ext = String(f.name || '').split('.').pop().toUpperCase();
         const kind = f.kind || ext || '文件';
         const sz = f.size_text || (f.size != null ? (Number(f.size)/1024).toFixed(1)+' KB' : '');
+        /* 2026-12-27：单个文件也可勾选导出；f.id 是相对课件库根目录的路径 */
+        const rel = String(f.id || (course + '/' + (nodeRel ? nodeRel + '/' : '') + (f.name || '')));
+        const key = esc(rel);
         return '<div class="qpk-file" style="margin:1px 0 1px ' + (18 + depth * 20) + 'px;font-size:11.5px;color:var(--text-secondary,#888);display:flex;gap:6px;align-items:center">'
-          + '<span>📄</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(f.name || '') + '</span>'
+          + '<label style="cursor:pointer;display:flex;align-items:center;gap:5px;flex:1;min-width:0">'
+          + '<input type="checkbox" class="qpk-fcb" value="' + key + '" data-path="' + key + '">'
+          + '<span>📄</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(f.name || '') + '</span></label>'
           + '<span style="flex:none;opacity:.8">' + esc(kind) + '</span>'
           + '<span style="flex:none;opacity:.8">' + esc(sz) + '</span></div>';
       }).join('');
@@ -17393,7 +17398,7 @@ function quizPackPickFolders(){
       html += fileRows(c, '', 0);
     });
     if (!courses.some(function(c){ return (tree[c] || []).length; })) {
-      html += '<div class="qz-note" style="padding:8px">这些课程下还没有子文件夹，可点「导出整包」。</div>';
+      html += '<div class="qz-note" style="padding:8px">这些课程下还没有子文件夹，可直接勾选单个文件，或点「导出整包」。</div>';
     }
     html += '</div></div>'
       + '<div class="float-foot" style="display:flex;gap:8px;justify-content:flex-end;align-items:center">'
@@ -17411,6 +17416,12 @@ function quizPackPickFolders(){
       const all = Array.from(layer.querySelectorAll('.qpk-cb:checked'))
         .map(cb => cb.value).sort();
       return all.filter(p => !all.some(q => q !== p && p.indexOf(q + '/') === 0));
+    };
+    const selectedFiles = () => {
+      const dirs = selectedDirs();
+      return Array.from(layer.querySelectorAll('.qpk-fcb:checked'))
+        .map(cb => cb.value)
+        .filter(p => !dirs.some(d => p.indexOf(d + '/') === 0));
     };
     const mkState = () => {
       const on = !!(document.getElementById('qpkMakeup') || {}).checked;
@@ -17434,7 +17445,7 @@ function quizPackPickFolders(){
       const skip_preview = !!(document.getElementById('qpkNoPreview') || {}).checked;
       const body = mk.on
         ? {makeup_pub: mk.pub, only_used: only_used, skip_preview: skip_preview}
-        : {dirs: dirs, only_used: only_used, skip_preview: skip_preview};
+        : {dirs: dirs, files: selectedFiles(), only_used: only_used, skip_preview: skip_preview};
       fetch('/api/v2/teacher/export-files/estimate', {
         method: 'POST', credentials: 'same-origin',
         headers: {'Content-Type': 'application/json'},
@@ -17450,15 +17461,14 @@ function quizPackPickFolders(){
     const scheduleEstimate = () => { clearTimeout(_estTimer); _estTimer = setTimeout(refreshEstimate, 250); };
     const done = val => {
       const mk = mkState();
-      const dirs = Array.isArray(val) ? selectedDirs() : val;
-      window.__qpkMakeupPub = (Array.isArray(val) && mk.on) ? mk.pub : '';
+      window.__qpkMakeupPub = (val && mk.on) ? mk.pub : '';
       const cb = document.getElementById('qpkOnlyUsed');
       const np = document.getElementById('qpkNoPreview');
       _qpkOnlyUsed = cb ? !!cb.checked : true;
       _qpkNoPreview = np ? !!np.checked : false;
       clearTimeout(_estTimer);
       if (layer.parentNode) layer.parentNode.removeChild(layer);
-      resolve(dirs);
+      resolve(val);
     };
     layer.onclick = e => { if (e.target === layer) done(null); };
     // 折叠/展开
@@ -17492,17 +17502,15 @@ function quizPackPickFolders(){
     refreshEstimate();
     document.getElementById('qpkCancel').onclick = () => done(null);
     document.getElementById('qpkAll').onclick = () =>
-      document.querySelectorAll('.qpk-cb').forEach(cb => { cb.checked = true; });
+      layer.querySelectorAll('.qpk-cb, .qpk-fcb').forEach(cb => { cb.checked = true; });
     document.getElementById('qpkNone').onclick = () =>
-      document.querySelectorAll('.qpk-cb').forEach(cb => { cb.checked = false; });
+      layer.querySelectorAll('.qpk-cb, .qpk-fcb').forEach(cb => { cb.checked = false; });
     document.getElementById('qpkWhole').onclick = () => {
       const mkc = document.getElementById('qpkMakeup'); if (mkc) mkc.checked = false;
-      done([]);
+      done({dirs: [], files: []});
     };
-    document.getElementById('qpkOk').onclick = () => {
-      const selected = Array.from(document.querySelectorAll('.qpk-cb:checked')).map(cb => cb.value);
-      done(selected);
-    };
+    document.getElementById('qpkOk').onclick = () =>
+      done({dirs: selectedDirs(), files: selectedFiles()});
   });
 }
 window.quizPackPickFolders = quizPackPickFolders;
@@ -17514,11 +17522,12 @@ let _qpkNoPreview = false;
 
 async function exportCoursewarePack() {
   if (!await verifyDataPassword()) return;
-  /* 选择要导出的文件夹（资料页同款目录树，点选多选）；不选 = 整包导出 */
+  /* 选择要导出的文件夹或单个文件（资料页同款目录树，点选多选）；不选 = 整包导出 */
   window.__qpkMakeupPub = '';
-  const pickedDirs = await quizPackPickFolders();
-  if (pickedDirs === null) return;   // 取消
-  const dirs = pickedDirs;
+  const picked = await quizPackPickFolders();
+  if (!picked) return;   // 取消
+  const dirs = picked.dirs || [];
+  const files = picked.files || [];
   const makeupPub = window.__qpkMakeupPub || '';
   /* 密码先问，再开始打包：进度浮层不会被密码弹窗盖住 */
   const packPwd = await askPackPassword();
@@ -17534,8 +17543,9 @@ async function exportCoursewarePack() {
     const sr = await fetch('/api/v2/teacher/export-files/start', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dirs: dirs, only_used: _qpkOnlyUsed, skip_preview: _qpkNoPreview,
-                             encrypt_pwd: packPwd, makeup_pub: makeupPub })
+      body: JSON.stringify({ dirs: dirs, files: files, only_used: _qpkOnlyUsed,
+                             skip_preview: _qpkNoPreview, encrypt_pwd: packPwd,
+                             makeup_pub: makeupPub })
     });
     const sj = await sr.json().catch(function () { return {}; });
     if (!sr.ok || !sj.ok) throw new Error((sj && sj.msg) || ('HTTP ' + sr.status));
@@ -43472,7 +43482,7 @@ function cwViewerHtml() {
     +   '<span class="cwv-sp"></span>'
     +   '<button class="cwv-btn" id="cwvPrev" onclick="cwStep(-1)">← 上一个</button>'
     +   '<button class="cwv-btn" id="cwvNext" onclick="cwStep(1)">下一个 →</button>'
-    +   '<a class="cwv-btn primary" id="cwvDl" href="#" download>⬇ 下载原件</a>'
+    +   '<button class="cwv-btn" id="cwvDl" type="button" onclick="cwExportTip()">⬇ 导出资料包</button>'
     +   '<button class="cwv-btn" onclick="cwCloseViewer()">✕ 关闭</button>'
     + '</div>'
     + '<div class="cwv-body" id="cwvBody"></div>'
@@ -43537,7 +43547,7 @@ function cwPaintViewer() {
   const next = document.getElementById('cwvNext');
   if (nm) nm.textContent = it.name || '（未命名）';
   if (mt) mt.textContent = [CW_KIND_NAME[it.kind] || '文件', it.size || '', (CWV.i + 1) + ' / ' + CWV.list.length].filter(Boolean).join(' · ');
-  if (dl) { dl.href = it.download || it.src || '#'; dl.setAttribute('download', it.name || ''); }
+  /* 2026-12-27 牛哥要求：资料页不再单文件下载，统一引导到系统设置 → 导出资料包 */
   if (prev) prev.disabled = CWV.list.length < 2;
   if (next) next.disabled = CWV.list.length < 2;
   if (CWV.list.length < 2 && strip) strip.style.display = 'none';
@@ -43574,7 +43584,7 @@ function cwPaintViewer() {
     CWV.timer = setTimeout(function () {
       if (CWV.on && CWV.list[CWV.i] === it && document.getElementById('cwvWeb')) {
         cwWebNote('这个网页 8 秒还没加载完：文件可能较大，或者页面里的资源连不上。'
-          + '可以先等一会儿，或点右上角「⬇ 下载原件」用浏览器打开。');
+          + '可以先等一会儿，或点右上角「⬇ 导出资料包」用浏览器打开。');
       }
     }, 8000);
   }
@@ -43638,7 +43648,7 @@ function cwViewerBodyHtml(it) {
 /** 不支持在线预览时的统一个人话提示（保留"下载原件"出口） */
 function cwCantViewHtml(it, tip) {
   return '<div class="cwv-fallback"><div class="big">' + fileTypeIcon(it.name, 46) + '</div>'
-    + esc(tip) + '<br>也可以点右上角「⬇ 下载原件」用本机软件打开。</div>';
+    + esc(tip) + '<br>也可以点右上角「⬇ 导出资料包」用本机软件打开。</div>';
 }
 
 /* ---------------- 网页预览的状态与异常提示（2.0.41） ----------------
@@ -43653,7 +43663,7 @@ function cwWebNote(msg, tone) {
   el.innerHTML = '<span class="x" onclick="cwWebNoteClear()" title="收起">✕</span>' + msg
     + '<div style="margin-top:6px"><a href="javascript:void 0" onclick="cwWebReload()"'
     + ' style="color:#1D6E56;font-weight:600;text-decoration:none">↻ 重新加载</a>'
-    + '<span style="opacity:.55;margin-left:10px">或点右上角「⬇ 下载原件」用浏览器打开</span></div>';
+    + '<span style="opacity:.55;margin-left:10px">或点右上角「⬇ 导出资料包」用浏览器打开</span></div>';
   el.classList.add('on');
 }
 function cwWebNoteClear() {
@@ -43680,7 +43690,7 @@ function cwWebReload() {
   CWV.timer = setTimeout(function () {
     if (document.getElementById('cwvWeb')) {
       cwWebNote('这个网页 8 秒还没加载完：文件可能太大，或者页面里的资源连不上。'
-        + '可以再等一会儿，或点右上角「⬇ 下载原件」用浏览器打开。');
+        + '可以再等一会儿，或点右上角「⬇ 导出资料包」用浏览器打开。');
     }
   }, 8000);
 }
@@ -43773,6 +43783,7 @@ function cwLibPanelHtml() {
         <button class="btn btn-ghost btn-sm" onclick="cwReload(true)">↻ 刷新</button>
       </div>
       <div class="cw-muted" id="cwRootMeta" style="margin:2px 0 10px"></div>
+      <div class="qz-note" style="margin:0 0 10px">⬇ 下载资料请到「<b>系统设置 → 导出资料包</b>」，可勾选文件夹或单个文件导出；资料页不提供单文件直接下载。</div>
 
       <!-- 资源管理器布局（2026-11-04 改版）：左侧树形目录 + 右侧文件列表 -->
       <div class="cw-explorer" id="cwExplorer">
@@ -43799,6 +43810,7 @@ function cwLibPanelHtml() {
               <button type="button" data-view="compact" onclick="cwSetView('compact')">▪ 紧凑</button>
             </div>
             <span class="cw-muted" id="cwToolbarHint"></span>
+            <button class="btn btn-sm" type="button" onclick="cwExportTip()" title="下载资料请到系统设置 → 导出资料包">⬇ 导出资料</button>
           </div>
           <div class="cw-selbar" id="cwSelBar" hidden>
             <span>已选 <b id="cwSelCount">0</b> 个文件</span>
@@ -45569,7 +45581,6 @@ function cwFileCard(f, idx) {
     +     sendBtn
     +     cwSheetBtn(f, true)
     +     '<button title="重命名" onclick="event.stopPropagation();cwRenameLocal(this)">✎</button>'
-    +     '<button title="下载" onclick="event.stopPropagation();cwDownloadLocal(this)">⬇</button>'
     +     '<button title="换到别的课程/文件夹" onclick="event.stopPropagation();cwMoveLocal(this)">➡</button>'
     +     '<button title="复制到别的课程/文件夹（保留原文件）" onclick="event.stopPropagation();cwCopyLocal(this)">⧉</button>'
     +     '<button title="共享给其他老师（文件复制到对方资料库）" onclick="event.stopPropagation();cwShareDialog(this)">🤝</button>'
@@ -45623,7 +45634,6 @@ function cwListRow(f, idx) {
       + ' onclick="event.stopPropagation();cwPushDialog(this)">' + (sent ? '✓' : '📤 推送') + '</button>',
     cwSheetBtn(f),
     '<button title="重命名" onclick="event.stopPropagation();cwRenameLocal(this)">✎</button>',
-    '<button title="下载" onclick="event.stopPropagation();cwDownloadLocal(this)">⬇</button>',
     f.archived ? '' : '<button title="移到别的文件夹" onclick="event.stopPropagation();cwMoveLocal(this)">➡</button>',
     f.archived ? '' : '<button title="共享给其他老师（文件复制到对方资料库）" onclick="event.stopPropagation();cwShareDialog(this)">🤝</button>',
     '<button class="cw-del" title="删除" onclick="event.stopPropagation();cwDeleteLocal(this)">🗑</button>'
@@ -45979,15 +45989,12 @@ function cwPreviewFilesIn(list, id, title) {
   }
   cwOpenViewer(items, idx, title);
 }
-function cwDownloadLocal(btn) {
-  const host = btn.closest('[data-id]');
-  if (!host) return;
-  const id = host.dataset.id;
-  const a = document.createElement('a');
-  a.href = CW_API + 'file?id=' + encodeURIComponent(id) + '&dl=1';
-  a.download = '';
-  document.body.appendChild(a); a.click(); a.remove();
+/* 2026-12-27 牛哥要求：资料页取消单文件直接下载，统一走系统设置 → 导出资料包 */
+function cwExportTip() {
+  toast('请到「系统设置 → 导出资料包」导出资料，可勾选文件夹或单个文件');
 }
+window.cwExportTip = cwExportTip;
+function cwDownloadLocal() { cwExportTip(); }
 async function cwDeleteLocal(btn) {
   const card = btn.closest('[data-id]');
   if (!card) return;
@@ -53117,51 +53124,23 @@ document.addEventListener('keydown', function (e) {
 <div class="beian-foot"></div>
 <script src="/beian.js"></script>
 <script>
+/* 2026-12-27 定版：全平台密码框统一使用浏览器原生小眼睛，脚本不再用
+   background-image 自绘，彻底消除与原生眼睛叠成「两个眼睛」的问题。 */
 (function(){
-  var EYE_OFF = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3Cline x1='4' y1='20' x2='20' y2='4'/%3E%3C/svg%3E\")";
-  var EYE_ON  = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F6E56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E\")";
   function initPwdEye(inp){
     if(!inp || inp.nodeType !== 1 || inp.tagName !== 'INPUT' || inp.dataset.wbEyeDone) return;
-    /* 2026-12-27：已有小眼睛（页面自带或浏览器原生）就不再重复添加。
-       current-password / new-password 由浏览器提供原生眼睛；
-       其余密码框（无 autocomplete / autocomplete=off）才由本脚本补唯一一个。 */
-    if(inp.dataset.wbEyeSkip === '1') return;
-    var host = inp.parentElement || inp.closest('div,label,form') || document;
-    if(host.querySelector('button[title*="密码"],[aria-label*="密码"],.pwd-eye,[class*="eye"],[data-eye]')) return;
-    /* 浏览器对 current-password / new-password 凭据框自带原生小眼睛，一律跳过，保证全平台每处只留一个 */
-    if(inp.autocomplete === 'current-password' || inp.autocomplete === 'new-password') return;
     inp.dataset.wbEyeDone = '1';
-    var cs = window.getComputedStyle(inp);
-    var pr = parseFloat(cs.paddingRight) || 0;
-    inp.style.paddingRight = (pr < 30 ? 34 : pr + 26) + 'px';
-    inp.style.backgroundImage = EYE_OFF;
-    inp.style.backgroundRepeat = 'no-repeat';
-    inp.style.backgroundPosition = 'right 9px center';
-    inp.style.backgroundSize = '18px 18px';
-    if(!inp.title) inp.title = '点右侧小眼睛可显示 / 隐藏密码';
-  }
-  function inEye(e, inp){
-    var r = inp.getBoundingClientRect();
-    return e.clientX >= r.right - 36 && e.clientX <= r.right
-        && e.clientY >= r.top && e.clientY <= r.bottom;
+    var v = (inp.getAttribute('autocomplete') || '').toLowerCase();
+    if(v === 'current-password' || v === 'new-password') return;
+    var host = inp.closest('.field,div,label,form') || document;
+    var lab = host.querySelector('label');
+    var tip = ((inp.id || '') + ' ' + (inp.placeholder || '') + ' ' + (lab ? lab.textContent : '')).toLowerCase();
+    inp.setAttribute('autocomplete', /当前|现在|旧|old|current/.test(tip)
+      ? 'current-password' : 'new-password');
   }
   function scanPwdEyes(){
     document.querySelectorAll('input[type="password"]').forEach(initPwdEye);
   }
-  document.addEventListener('click', function(e){
-    var t = e.target;
-    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone && inEye(e, t)){
-      e.preventDefault(); e.stopPropagation();
-      var show = t.type === 'password';
-      t.type = show ? 'text' : 'password';
-      t.style.backgroundImage = show ? EYE_ON : EYE_OFF;
-    }
-  }, true);
-  document.addEventListener('mousemove', function(e){
-    var t = e.target;
-    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone)
-      t.style.cursor = inEye(e, t) ? 'pointer' : '';
-  });
   if(window.MutationObserver){
     var pending = false;
     new MutationObserver(function(){

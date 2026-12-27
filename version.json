@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272106",
+  "version": "V2.1-2612272120",
   "date": "2026-12-27",
   "notes": [
-    "发行号统一为 V2.1-时间戳，2.1.44 及更早客户端可直接在线更新到本版，无需过渡版；内置时间戳比较器，后续按时间戳正常检测更新"
+    "资料包导出支持勾选单个文件；资料页取消单文件下载并引导到系统设置 → 导出资料包；密码框统一保留一个原生小眼睛，消除双眼睛"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272106/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272106.zip",
-  "sha256": "35e1c09bfbaf3dd49effce615f505d10e2e2a71af88f00eee2b16f876882b867"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272120/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272120.zip",
+  "sha256": "0bf80d60ce11301dba44721b41a7820d15b0b2d17ed12e8d5cda8de3795d7971"
 }

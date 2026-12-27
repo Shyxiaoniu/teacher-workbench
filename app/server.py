@@ -1554,7 +1554,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "V2.1-2612272106"
+VERSION = "V2.1-2612272120"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -6607,11 +6607,31 @@ class Handler(LEG.Handler):
                 out.append(os.path.relpath(dirpath, root).replace(os.sep, "/"))
         return sorted(set(out))
 
+    @staticmethod
+    def _sanitize_export_files(root, raw):
+        """2026-12-27：导出弹窗新增单文件勾选，校验相对路径与存在性。"""
+        if not isinstance(raw, list):
+            raw = [raw] if raw else []
+        out = []
+        for p in raw:
+            rel = str(p or "").strip().lstrip("/")
+            if not rel:
+                continue
+            if ".." in rel.split("/") or chr(92) in rel:
+                raise ValueError("文件路径不合法：" + rel)
+            full = os.path.join(root, rel)
+            if not os.path.isfile(full):
+                raise FileNotFoundError("文件不存在：" + rel)
+            if rel not in out:
+                out.append(rel)
+        return out
+
     def _courseware_pack_files(self, root, dirs, only_used=False, skip_preview=False,
-                               makeup_pub=None):
+                               makeup_pub=None, single_files=None):
         """统一计算导出文件清单（打包与体积预估共用，保证所见即所得）。"""
         if makeup_pub:
             dirs = self._makeup_export_dirs(root, makeup_pub)
+        single_files = self._sanitize_export_files(root, single_files)
         # 父子目录同时勾选时只保留最上层，避免同一批文件被重复打包
         dirs = sorted(set(str(d or "").strip().strip("/")
                           for d in (dirs or []) if str(d or "").strip().strip("/")))
@@ -6624,7 +6644,9 @@ class Handler(LEG.Handler):
         if clean:
             for d in clean:
                 targets.append((os.path.join(root, d), d.strip("/") + "/"))
-        else:
+        elif not single_files:
+            # 2026-12-27：dirs 与 files 都为空 = 整包导出（兼容旧调用）；
+            # dirs 为空但勾选了单文件 = 只打包这些单文件，不能再退回整包。
             targets.append((root, ""))
         files = []
         img_re = re.compile(r"\.(png|jpe?g|gif|webp|bmp|ico|svg)$", re.I)
@@ -6668,10 +6690,22 @@ class Handler(LEG.Handler):
                         size = 0
                     rel = prefix + os.path.relpath(full, walkroot).replace(os.sep, "/")
                     files.append((full, rel, size))
+        # 勾选的单个文件：已落在所选目录内的不重复打包；主动勾选的不受 only_used 过滤
+        seen = {x[1] for x in files}
+        for rel in single_files:
+            if rel in seen or (skip_preview and rel.rsplit("/", 1)[-1] == "网页预览.png"):
+                continue
+            full = os.path.join(root, rel)
+            try:
+                size = os.path.getsize(full)
+            except Exception:
+                size = 0
+            files.append((full, rel, size))
         return files
 
     def _pack_courseware(self, jid, root, account=None, dirs=None, only_used=False,
-                         skip_preview=False, encrypt_pwd=None, makeup_pub=None):
+                         skip_preview=False, encrypt_pwd=None, makeup_pub=None,
+                         single_files=None):
         """后台打包：逐文件、逐块上报进度。dirs 非空时只打这些文件夹。
         only_used=True 时按同目录网页代码自动识别实际用到的图片，跳过未引用素材。
         makeup_pub 非空时按补考名单自动匹配学生归档文件夹。
@@ -6683,7 +6717,8 @@ class Handler(LEG.Handler):
         os.makedirs(bdir, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         out = os.path.join(bdir, "courseware-%s.zip" % stamp)
-        files = self._courseware_pack_files(root, dirs, only_used, skip_preview, makeup_pub)
+        files = self._courseware_pack_files(root, dirs, only_used, skip_preview,
+                                            makeup_pub, single_files)
         total = sum(x[2] for x in files)
         _pack_job_set(jid, phase="packing", total=total, filesTotal=len(files),
                       done=0, filesDone=0, percent=0)
@@ -6815,7 +6850,12 @@ class Handler(LEG.Handler):
         only_used = bool(body.get("only_used"))
         skip_preview = bool(body.get("skip_preview"))
         makeup_pub = str(body.get("makeup_pub") or "").strip()
-        files = self._courseware_pack_files(root, dirs, only_used, skip_preview, makeup_pub)
+        try:
+            single_files = self._sanitize_export_files(root, body.get("files") or [])
+        except (ValueError, FileNotFoundError) as e:
+            return self._json({"ok": False, "msg": str(e)}, 400)
+        files = self._courseware_pack_files(root, dirs, only_used, skip_preview,
+                                            makeup_pub, single_files)
         total = sum(x[2] for x in files)
         return self._json({"ok": True, "files": len(files), "bytes": total,
                            "mb": round(total / 1048576.0, 1),
@@ -6850,6 +6890,10 @@ class Handler(LEG.Handler):
                     return self._json({"ok": False, "msg": "文件夹不存在：" + d}, 404)
                 if d not in dirs:
                     dirs.append(d)
+        try:
+            single_files = self._sanitize_export_files(root, body.get("files") or [])
+        except (ValueError, FileNotFoundError) as e:
+            return self._json({"ok": False, "msg": str(e)}, 400)
         only_used = bool(body.get("only_used") or body.get("used_only"))
         skip_preview = bool(body.get("skip_preview"))
         encrypt_pwd = body.get("encrypt_pwd") or None
@@ -6857,7 +6901,7 @@ class Handler(LEG.Handler):
         jid = _pack_job_new("export", s, A.parse_cookie(self.headers.get("Cookie")))
         threading.Thread(target=self._pack_courseware,
                          args=(jid, root, (s or {}).get("account"), dirs, only_used,
-                               skip_preview, encrypt_pwd, makeup_pub),
+                               skip_preview, encrypt_pwd, makeup_pub, single_files),
                          name="pack-courseware", daemon=True).start()
         return self._json({"ok": True, "job": jid})
 

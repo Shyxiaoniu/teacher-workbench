@@ -2734,52 +2734,23 @@
   else boot();
 })();
 
-/* 2026-12-27：全平台密码框小眼睛（已有则不重复） */
+/* 2026-12-27 定版：全平台密码框统一使用浏览器原生小眼睛，脚本不再用
+   background-image 自绘，彻底消除与原生眼睛叠成「两个眼睛」的问题。 */
 (function(){
-  var EYE_OFF = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3Cline x1='4' y1='20' x2='20' y2='4'/%3E%3C/svg%3E\")";
-  var EYE_ON  = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F6E56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E\")";
   function initPwdEye(inp){
     if(!inp || inp.nodeType !== 1 || inp.tagName !== 'INPUT' || inp.dataset.wbEyeDone) return;
-    /* 2026-12-27：已有小眼睛（页面自带或浏览器原生）就不再重复添加。
-       current-password / new-password 由浏览器提供原生眼睛；
-       其余密码框（无 autocomplete / autocomplete=off）才由本脚本补唯一一个。 */
-    if(inp.dataset.wbEyeSkip === '1') return;
-    var host = inp.parentElement || inp.closest('div,label,form') || document;
-    if(host.querySelector('button[title*="密码"],[aria-label*="密码"],.pwd-eye,[class*="eye"],[data-eye]')) return;
-    /* 浏览器对 current-password / new-password 凭据框自带原生小眼睛，一律跳过，保证全平台每处只留一个 */
-    if(inp.autocomplete === 'current-password' || inp.autocomplete === 'new-password') return;
     inp.dataset.wbEyeDone = '1';
-    var cs = window.getComputedStyle(inp);
-    var pr = parseFloat(cs.paddingRight) || 0;
-    inp.style.paddingRight = (pr < 30 ? 34 : pr + 26) + 'px';
-    inp.style.backgroundImage = EYE_OFF;
-    inp.style.backgroundRepeat = 'no-repeat';
-    inp.style.backgroundPosition = 'right 9px center';
-    inp.style.backgroundSize = '18px 18px';
-    if(!inp.title) inp.title = '点右侧小眼睛可显示 / 隐藏密码';
-  }
-  function inEye(e, inp){
-    var r = inp.getBoundingClientRect();
-    return e.clientX >= r.right - 36 && e.clientX <= r.right
-        && e.clientY >= r.top && e.clientY <= r.bottom;
+    var v = (inp.getAttribute('autocomplete') || '').toLowerCase();
+    if(v === 'current-password' || v === 'new-password') return;
+    var host = inp.closest('.field,div,label,form') || document;
+    var lab = host.querySelector('label');
+    var tip = ((inp.id || '') + ' ' + (inp.placeholder || '') + ' ' + (lab ? lab.textContent : '')).toLowerCase();
+    inp.setAttribute('autocomplete', /当前|现在|旧|old|current/.test(tip)
+      ? 'current-password' : 'new-password');
   }
   function scanPwdEyes(){
     document.querySelectorAll('input[type="password"]').forEach(initPwdEye);
   }
-  document.addEventListener('click', function(e){
-    var t = e.target;
-    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone && inEye(e, t)){
-      e.preventDefault(); e.stopPropagation();
-      var show = t.type === 'password';
-      t.type = show ? 'text' : 'password';
-      t.style.backgroundImage = show ? EYE_ON : EYE_OFF;
-    }
-  }, true);
-  document.addEventListener('mousemove', function(e){
-    var t = e.target;
-    if(t && t.tagName === 'INPUT' && t.dataset && t.dataset.wbEyeDone)
-      t.style.cursor = inEye(e, t) ? 'pointer' : '';
-  });
   if(window.MutationObserver){
     var pending = false;
     new MutationObserver(function(){
