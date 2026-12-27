@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272226",
+  "version": "V2.1-2612272230",
   "date": "2026-12-27",
   "notes": [
-    "学生列表操作列与积分奖牌改工作台同款描边 SVG 图标；系统设置改为并排页签一键切换功能页、标注文字全部加粗，不用上下长滚动"
+    "资料页选中操作栏去掉所选文件名、按钮压紧一行不换行；系统设置删去关于卡片；右下角署名改为 designed by Mr Niu（保留图标）"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272226/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272226.zip",
-  "sha256": "cf36d1926ba3377b147b0106d07df93821b67692de6ab27f95be41365d65c7a9"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272230/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272230.zip",
+  "sha256": "0cbe8ce5039d5c9fcceb8cf815d78f30c8e5ae3b5330dec72121af679bfcfa3d"
 }
