@@ -9,5 +9,5 @@
     "发行版本号体系改为 V2.0-<YYMMDDHHmm>（主号固定 V2.0，时间戳表示发行时间；在线更新按时间戳检测）"
   ],
   "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.0-2612272004/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.0-2612272004.zip",
-  "sha256": "73cd6bf455cef8a6cdb82704097acc01733cb7db0cddab4ac52cc309c3052775"
+  "sha256": "ba39d9cbf4420793301fc7503f5687f4455c6fda2f6e86b36a4fdc5e5c46cee5"
 }

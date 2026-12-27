@@ -41924,6 +41924,12 @@ function _updFmtTime(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/* 显示版本号：老版本 2.1.30 补 v；新版本 V2.0-2612272004 自带 V，不再重复加前缀 */
+function _updV(v) {
+  const x = String(v || '');
+  return /^[vV]/.test(x) ? x : ('v' + x);
+}
+
 /* ============================================================
    课堂签到配置（2026-11-05）
    教师端系统设置：开关（默认开启）+ 手动签到时间（空 = 按课表当节）。
@@ -42086,7 +42092,7 @@ async function updBootstrapHint() {
     bar.title = '查看更新说明';
     bar.innerHTML =
       `<span class="ub-ico">🚀</span>` +
-      `<span class="ub-txt">新版本 <b>v${esc(s.latest || '')}</b> 可用，点此查看更新</span>` +
+      `<span class="ub-txt">新版本 <b>${_updV(esc(s.latest || ''))}</b> 可用，点此查看更新</span>` +
       `<span class="ub-go">查看</span>` +
       `<button class="ub-x" type="button" title="本次不再提示" aria-label="关闭">✕</button>`;
     const close = (e) => {
@@ -42160,7 +42166,7 @@ function updRender() {
   let h = '';
   /* 当前版本行 + 手动检查 */
   h += `<div class="hwp-row" style="align-items:center">
-    <span style="font-size:13.5px">当前版本 <b>v${esc(s.version)}</b>
+    <span style="font-size:13.5px">当前版本 <b>${_updV(esc(s.version))}</b>
       <span class="dim">· 上次检查：${_updFmtTime(s.last_check)}</span></span>
     <span style="flex:1"></span>
     <button class="btn btn-sm" type="button" style="width:auto" onclick="updCheck()">检查更新</button>
@@ -42194,7 +42200,7 @@ function updRender() {
     h += `<div style="margin-top:12px;padding:12px 14px;border:1.5px solid var(--brand-primary);
             background:var(--brand-soft);border-radius:10px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <b style="font-size:14.5px">🚀 新版本 v${esc(s.latest)}</b>
+        <b style="font-size:14.5px">🚀 新版本 ${_updV(esc(s.latest))}</b>
         ${s.date ? `<span class="dim">发布于 ${esc(s.date)}</span>` : ''}
         <span style="flex:1"></span>
         <button class="btn btn-primary btn-sm" type="button" style="width:auto"
@@ -42213,19 +42219,19 @@ function updRender() {
         <button class="btn btn-primary btn-sm" type="button" style="width:auto"
           onclick="updRestart()">立即重启服务</button>
         ${s.backup ? `<button class="btn btn-ghost btn-sm" type="button" style="width:auto"
-          onclick="updRollback()">回滚到 v${esc(s.backup.from_version)}</button>` : ''}
+          onclick="updRollback()">回滚到 ${_updV(esc(s.backup.from_version))}</button>` : ''}
       </div></div>`;
   }
   /* 有备份：给手动回滚入口（平时收起来） */
   if (s.backup && s.phase !== 'restart_pending') {
     h += `<div style="margin-top:8px;font-size:12.5px;color:var(--text-secondary)">
-      检测到更新备份（更新前的 v${esc(s.backup.from_version)}）。
+      检测到更新备份（更新前的 ${_updV(esc(s.backup.from_version))}）。
       <a href="javascript:void(0)" style="color:var(--brand-primary)"
         onclick="updRollback()">回滚到更新前</a></div>`;
   }
   /* 更新成功的回执 */
   if (s.installed && s.installed.to_version) {
-    h += `<div class="term-hint" style="margin-top:8px">上次更新：v${esc(s.installed.from_version)} → v${esc(s.installed.to_version)}（${_updFmtTime(s.installed.ts)}）</div>`;
+    h += `<div class="term-hint" style="margin-top:8px">上次更新：${_updV(esc(s.installed.from_version))} → ${_updV(esc(s.installed.to_version))}（${_updFmtTime(s.installed.ts)}）</div>`;
   }
   /* 离线安装（2026-11-20）：服务器在纯内网、完全出不去外网时的更新途径。
      不折叠在「自动检查设置」里 —— 这种环境下在线检查必然是红的，
@@ -42234,7 +42240,7 @@ function updRender() {
     <summary style="cursor:pointer;font-size:12.5px;color:var(--text-secondary)">离线安装（服务器连不上外网时用）</summary>
     <div style="margin-top:8px">
       <div class="term-hint" style="margin:0 0 8px">
-        在能上网的电脑下载发行包 <code>班级工作台&lt;版本&gt;-&lt;日期&gt;.zip</code>，
+        在能上网的电脑下载发行包 <code>班级工作台V2.0-&lt;YYMMDDHHmm&gt;.zip</code>，
         用 U 盘 / 内网共享拷到这台服务器，再在这里上传。上传后自动校验、备份，
         装完照样要重启；装坏了可以用下面的「回滚」。
       </div>
@@ -42306,12 +42312,12 @@ async function updCheck() {
     if (j.ok) {
       let msg;
       if (j.has_update) {
-        msg = `发现新版本 v${j.manifest.version}`;
+        msg = `发现新版本 ${_updV(j.manifest.version)}`;
       } else if (j.relation === 'local_newer') {
         /* 本机比更新源新：说「已是最新版本 v旧号」会让人以为版本倒退了 */
-        msg = `本机 v${j.local_version} 高于更新源 v${j.manifest.version}，更新源未同步`;
+        msg = `本机 ${_updV(j.local_version)} 高于更新源 ${_updV(j.manifest.version)}，更新源未同步`;
       } else {
-        msg = j.manifest && j.manifest.version ? `已是最新版本（v${j.manifest.version}）` : '已是最新版本';
+        msg = j.manifest && j.manifest.version ? `已是最新版本（${_updV(j.manifest.version)}）` : '已是最新版本';
       }
       toast(msg);
     } else {
@@ -42327,8 +42333,8 @@ window.updCheck = updCheck;
 async function updApply() {
   if (!UPD_ST || !UPD_ST.has_update) return;
   const ok = await uiConfirm(
-    `下载并安装 v${esc(UPD_ST.latest)}？\n\n· 安装过程约 1~2 分钟（取决于网速）\n· 装完需要重启服务生效\n· 班级、学生、成绩等数据全部保留\n· 安装前会自动备份，失败会自动回滚`,
-    { title: '更新到 v' + UPD_ST.latest, okText: '开始更新', danger: false });
+    `下载并安装 ${_updV(esc(UPD_ST.latest))}？\n\n· 安装过程约 1~2 分钟（取决于网速）\n· 装完需要重启服务生效\n· 班级、学生、成绩等数据全部保留\n· 安装前会自动备份，失败会自动回滚`,
+    { title: '更新到 ' + _updV(UPD_ST.latest), okText: '开始更新', danger: false });
   if (!ok) return;
   try {
     const r = await fetch('/api/v2/update/apply', {
@@ -42511,7 +42517,7 @@ window.updRestart = updRestart;
 
 async function updRollback() {
   const from = UPD_ST && UPD_ST.backup ? UPD_ST.backup.from_version : '';
-  if (!(await uiConfirm(`回滚到更新前的版本${from ? '（v' + esc(from) + '）' : ''}？\n\n程序文件会恢复成更新前的样子，数据不受影响；回滚后同样需要重启服务。`,
+  if (!(await uiConfirm(`回滚到更新前的版本${from ? '（' + _updV(esc(from)) + '）' : ''}？\n\n程序文件会恢复成更新前的样子，数据不受影响；回滚后同样需要重启服务。`,
         { title: '回滚更新', okText: '回滚', danger: true }))) return;
   try {
     const r = await fetch('/api/v2/update/rollback', {
