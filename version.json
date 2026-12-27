@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272239",
+  "version": "V2.1-2612272251",
   "date": "2026-12-27",
   "notes": [
-    "登录页切换管理员/教师时「忘记密码？」改为等高占位显隐，卡片高度与按钮位置全程不变，消除页面突然跳动"
+    "设置重组：学期与周次移入课表设置、待办提醒移入待办页提醒设置；外观主题与字号合并为外观设置；问候与好句改名问候语；左侧菜单与设置页签同名同序"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272239/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272239.zip",
-  "sha256": "bada9c494dbed674275ddb72f4de378c277dc007d1549c70c2be954808f705d0"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272251/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272251.zip",
+  "sha256": "f10b6bded80e87fc2f9169317ef03eb4bdaedd9ebf366ec8016c4843b4bea6d9"
 }

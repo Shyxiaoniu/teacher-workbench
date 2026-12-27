@@ -8225,6 +8225,7 @@ const ICONS = {
   /* 2026-12-27：学生列表操作列图标（描边风格，替代 📋 ✎ 🔑 ✕） */
   report:  '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="M8 16v-3.2M12 16v-6M16 16v-4.4"/><path d="M7.5 19h9"/>',
   key:     '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v3M20 12v2.5"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  bell:    '<path d="M18 8a6 6 0 0 0-12 0c0 6-2.5 7-2.5 7h17S18 14 18 8Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   close:   '<path d="M6 6l12 12M18 6 6 18"/>'
 };
 
@@ -8284,6 +8285,7 @@ const ICON_C = {
   send:      ['#E1F5EE','#0F6E56','#0F6E56','#FFFFFF'],
   report:    ['#E8F4F8','#1D6E8C','#1D6E8C','#FFFFFF'],
   key:       ['#FFF4E0','#8A5A00','#8A5A00','#FFFFFF'],
+  bell:      ['#FFF4E0','#8A5A00','#8A5A00','#FFFFFF'],
   close:     ['#F0EFE9','#5F6E68','#4A5751','#FFFFFF']
 };
 
@@ -10206,7 +10208,7 @@ function openGreetSetting() {
   </div>`;
   /* 2.1.20：浮窗加宽 + 内容自适应，右侧留足呼吸空间（原来 340px 内容
      塞进 360px 浮窗，被 30px 内边距和滚动条挤得贴住右边框）。 */
-  showFloat('问候与好句设置', body, { width: 416 });
+  showFloat('问候语设置', body, { width: 416 });
 
   /* 编辑器初始化（2026-11-05）：浮窗是同步渲染的，这里可以直接拿到节点。
      · 内容用「富文本 → 没有就退回纯文本」，字号用上次保存的整句基准值
@@ -10713,14 +10715,14 @@ window.closeUserPop = closeUserPop;
  *  现在每个小节标题挂 data-set，直接定位到那一个标题。
  *  另外顶栏是 sticky 的，块首对齐会被它压住，这里按 topbar 实际高度留偏移。
  */
-const SET_TABS = ['term', 'theme', 'todo', 'font', 'greet', 'avatar', 'data', 'update', 'account'];
+const SET_TABS = ['appearance', 'greet', 'avatar', 'data', 'update', 'account'];
 function setSettingsTabCurrent() {
-  var k = LS.get('wb-settings-tab', 'term');
-  return SET_TABS.indexOf(k) >= 0 ? k : 'term';
+  var k = LS.get('wb-settings-tab', 'appearance');
+  return SET_TABS.indexOf(k) >= 0 ? k : 'appearance';
 }
 /** 切换设置页功能页签：并排按钮一屏切换，不用上下长滚动 */
 function setSettingsTab(key, flash) {
-  var k = SET_TABS.indexOf(key) >= 0 ? key : 'term';
+  var k = SET_TABS.indexOf(key) >= 0 ? key : 'appearance';
   try { LS.set('wb-settings-tab', k); } catch (e) {}
   $$('#setTabs .set-tab').forEach(function (b) {
     b.classList.toggle('on', b.getAttribute('data-pane') === k);
@@ -10744,15 +10746,26 @@ window.setSettingsTab = setSettingsTab;
 /** 设置页内的锚点跳转：2026-12-27 起设置页改为并排页签，按锚点激活对应功能页。
  *  保留旧 sec 名（theme/font/greet/nick/data/account/pwd）兼容左下角菜单入口。 */
 function settingsScrollTo(sec) {
+  /* 2026-12-27：学期与周次、待办提醒已搬出系统设置，旧入口直接落到对应功能页的设置弹窗 */
+  if (sec === 'term' || sec === '学期与周次') {
+    location.hash = 'timetable';
+    setTimeout(function () { try { openTtSettings(); } catch (e) {} }, 260);
+    return;
+  }
+  if (sec === 'todo' || sec === '待办提醒') {
+    location.hash = 'todos';
+    setTimeout(function () { try { openTodoRemindSettings(); } catch (e) {} }, 260);
+    return;
+  }
   var key = null;
   var direct = {
-    term: 'term', theme: 'theme', todo: 'todo', font: 'font', greet: 'greet',
-    nick: 'avatar', avatar: 'avatar', data: 'data', update: 'update',
-    pwd: 'account', account: 'account',
-    '学期与周次': 'term', '外观主题': 'theme', '待办提醒': 'todo',
-    '外观与字号': 'font', '问候与好句': 'greet', '头像设置': 'avatar',
-    '本地资料': 'avatar', '数据与备份': 'data', '软件更新': 'update',
-    '账号与安全': 'account'
+    appearance: 'appearance', theme: 'appearance', font: 'appearance',
+    greet: 'greet', nick: 'avatar', avatar: 'avatar',
+    data: 'data', update: 'update', pwd: 'account', account: 'account',
+    '外观设置': 'appearance', '外观主题': 'appearance', '外观与字号': 'appearance',
+    '问候语': 'greet', '问候与好句': 'greet', '头像设置': 'avatar',
+    '本地资料': 'avatar', '数据与备份': 'data', '数据导入 / 导出': 'data',
+    '软件更新': 'update', '账号与安全': 'account'
   };
   if (sec && sec !== 'all') key = direct[sec] || null;
   if (!key && sec) {
@@ -10765,7 +10778,7 @@ function settingsScrollTo(sec) {
       }
     }
   }
-  setSettingsTab(key || 'term', true);
+  setSettingsTab(key || 'appearance', true);
 }
 
 function userPopGo(sec) {
@@ -13095,7 +13108,7 @@ async function goToApp(returnTo) {
 
       <!-- 好句：完整展示不截断，文字独占整行；整卡可点去设置，铅笔直接开编辑浮窗 -->
       <div class="greet-side" id="greetBar" role="button" tabindex="0"
-        aria-label="问候与好句设置" title="点击去设置里改字体 / 好句"
+        aria-label="问候语设置" title="点击去设置里改字体 / 好句"
         onclick="if(!(window.getSelection && String(window.getSelection())))location.hash='#settings'"
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();location.hash='#settings';}"
         >
@@ -13175,13 +13188,16 @@ async function goToApp(returnTo) {
           <div class="sup-grid">
             <button type="button" class="sup-q" onclick="setMode('light')">☀ 浅色</button>
             <button type="button" class="sup-q" onclick="setMode('dark')">🌙 夜间</button>
-            <button type="button" class="sup-q" onclick="userPopGo('font')">Aa 字号</button>
+            <button type="button" class="sup-q" onclick="userPopGo('appearance')">Aa 字号</button>
             <button type="button" class="sup-q" onclick="userPopGo('greet')">✎ 问候语</button>
           </div>
+          <!-- 名称与顺序都与右侧系统设置页签保持一致，方便快速定位 -->
+          <button type="button" class="sup-item" onclick="userPopGo('appearance')">外观设置</button>
+          <button type="button" class="sup-item" onclick="userPopGo('greet')">问候语</button>
+          <button type="button" class="sup-item" onclick="userPopGo('avatar')">头像设置</button>
+          <button type="button" class="sup-item" onclick="userPopGo('data')">数据与备份</button>
+          <button type="button" class="sup-item" onclick="userPopGo('update')">软件更新</button>
           <button type="button" class="sup-item" onclick="userPopGo('account')">账号与安全</button>
-          <button type="button" class="sup-item" onclick="userPopGo('nick')">头像设置</button>
-          <button type="button" class="sup-item" onclick="userPopGo('theme')">主题与外观</button>
-          <button type="button" class="sup-item" onclick="userPopGo('data')">数据导入 / 导出</button>
           <button type="button" class="sup-item" onclick="userPopGo('all')">系统设置（全部）</button>
           <button type="button" class="sup-item danger" onclick="userPopLogout()">退出登录</button>
         </div>
@@ -16690,6 +16706,37 @@ function remindTestNow() {
   toast('如果浏览器问你要通知权限，点是就能在桌面收到提醒');
 }
 window.remindTestNow = remindTestNow;
+
+/** 待办页：提醒设置弹窗（2026-12-27 从系统设置搬进待办功能页） */
+function openTodoRemindSettings() {
+  const rc = remindCfg();
+  const body = `
+    <div class="tt-set-pop">
+      <div class="tt-set-sec">
+        <div class="tt-set-h">待办提醒</div>
+        <div class="hwp-row">
+          <label class="hwp-lbl">每天提醒</label>
+          <button class="btn ${rc.on ? 'btn-primary' : ''} btn-sm" type="button" style="width:auto"
+            onclick="remindSet('on', ${rc.on ? 'false' : 'true'});openTodoRemindSettings()">${rc.on ? '已开启' : '已关闭'}</button>
+          <label class="hwp-lbl" for="setRemindTime">时间</label>
+          <input type="time" id="setRemindTime" class="fl-inp" style="width:auto"
+            value="${esc(rc.time || '07:30')}"
+            onchange="remindSetTime(this.value);openTodoRemindSettings()">
+        </div>
+        <div class="tt-set-row" style="margin-top:10px">
+          <button class="btn btn-sm" type="button" style="width:auto"
+            onclick="askNotifyPermission()">开启系统通知</button>
+          <button class="btn btn-sm" type="button" style="width:auto"
+            onclick="remindTestNow()">试一次</button>
+        </div>
+        <div class="term-hint" style="display:flex;align-items:center;gap:2px;margin-top:10px">
+          页面开着才会提醒；待办只存本机。${hq('todo', '提醒怎么弹 · 为什么会漏')}
+        </div>
+      </div>
+    </div>`;
+  showFloat('待办提醒', body, { width: 460 });
+}
+window.openTodoRemindSettings = openTodoRemindSettings;
 
 /* ============================================================
    数据备份 / 恢复 —— 唯一实现在 backup.js（window.BackupIO）
@@ -24374,11 +24421,16 @@ function saveTermFromForm() {
     weeks: Math.max(1, Math.min(30, weeks || 20))
   });
   toast('学期设置已保存');
+  /* 在课表设置弹窗里保存时同步刷新弹窗中的「今天第几周」 */
+  if (document.querySelector('.float-title')?.textContent === '课表设置') {
+    setTimeout(function () { try { openTtSettings(); } catch (e) {} }, 80);
+  }
 }
 window.saveTermFromForm = saveTermFromForm;
 
 /** 导入教学安排表（粘贴文本或选 .txt/.csv 文件） */
-function openTermPlanImport() {
+function openTermPlanImport(fromTt) {
+  window.__termPlanFromTt = !!fromTt;
   showFloat('导入教学安排表', `
     <div class="term-tip">
       每行一条，形如 <code>第3周 09-15~09-21 期中复习</code>；
@@ -24462,6 +24514,10 @@ function applyTermPlan(plan) {
   saveTermCfg(patch);
   closeFloat();
   toast(`已导入 ${p.length} 周教学安排`);
+  if (window.__termPlanFromTt) {
+    window.__termPlanFromTt = false;
+    setTimeout(function () { try { openTtSettings(); } catch (e) {} }, 120);
+  }
 }
 
 /* 2.1.7（#14）：每周教学周结束后课表自动清空 —— 新的一周重新排课。
@@ -25547,8 +25603,52 @@ function openTtSettings() {
      打开课表设置时把本地 periods 作为权威提交一次；内容相同则同步器自动忽略。 */
   try { dbSet('periods', dbT('periods')); pushPeriodsToServer(dbT('periods')); } catch (e) {}
   const days = state.ttDays || 5;
+  /* 2026-12-27：学期与周次从系统设置搬进课表设置 */
+  const tc = termCfg();
+  const plan = tc.plan || [];
+  const curW = termWeekNo(today());
+  const planRows = plan.slice(0, 12).map(p => `
+    <tr><td style="text-align:center">第${p.no}周</td>
+    <td>${esc(dateWithWeek(p.from, true))} ~ ${esc(dateWithWeek(p.to, true))}</td>
+    <td>${esc(p.note || '—')}</td></tr>`).join('');
   const body = `
     <div class="tt-set-pop">
+      <div class="tt-set-sec">
+        <div class="tt-set-h">学期与周次</div>
+        <div class="term-grid">
+          <div>
+            <label class="hwp-lbl" for="termName">学期名称</label>
+            <input id="termName" class="fl-inp" value="${esc(tc.name)}" placeholder="2026 学年第一学期">
+          </div>
+          <div>
+            <label class="hwp-lbl" for="termStart">开学日期（第 1 周所在周）</label>
+            <input type="date" id="termStart" class="fl-inp" value="${esc(tc.start)}">
+          </div>
+          <div>
+            <label class="hwp-lbl" for="termWeeks">总周数</label>
+            <input type="number" id="termWeeks" class="fl-inp" min="1" max="30" value="${tc.weeks || 20}">
+          </div>
+        </div>
+        <div class="term-now">
+          今天是<b>${curW >= 1 && curW <= (tc.weeks || 20) ? `第 ${curW} 周` : (curW < 1 ? '开学前' : '学期计划外')}</b>
+          · ${esc(termWeekBadge(today()) || '—')}
+        </div>
+        <div class="tt-set-row">
+          <button class="btn btn-primary btn-sm" type="button" style="width:auto"
+            onclick="saveTermFromForm()">保存</button>
+          <button class="btn btn-sm" type="button" style="width:auto"
+            onclick="openTermPlanImport(true)">导入教学安排表</button>
+          ${plan.length ? `<button class="btn btn-ghost btn-sm" type="button" style="width:auto"
+            onclick="uiConfirm('清除已导入的教学安排？',{title:'清除安排',okText:'清除'}).then(function(ok){if(ok){saveTermCfg({plan:null});openTtSettings()}})">清除安排</button>` : ''}
+        </div>
+        <div class="term-hint" style="display:flex;align-items:center;gap:2px">
+          首页顶栏与课表会同步显示这里的周次。${hq('term', '周次怎么算 · 教学安排表格式')}
+        </div>
+        ${planRows ? `<div class="acc-title" style="margin-top:10px">已导入的教学安排</div>
+          <div style="max-height:180px;overflow:auto"><table class="att-tb" style="margin:0">
+            <thead><tr><th style="width:70px">周次</th><th>起止</th><th>备注</th></tr></thead>
+            <tbody>${planRows}</tbody></table></div>` : ''}
+      </div>
       <div class="tt-set-sec">
         <div class="tt-set-h">显示范围</div>
         <div class="tt-set-row">
@@ -25580,7 +25680,7 @@ function openTtSettings() {
         </div>
       </div>
     </div>`;
-  showFloat('课表设置', body);
+  showFloat('课表设置', body, { width: 680 });
 }
 window.openTtSettings = openTtSettings;
 
@@ -40645,28 +40745,17 @@ const DEMO_RENDER = {
 
   // ---- 设置 ----
   settings() {
-    const t = termCfg();
-    const rc = remindCfg();
-    const pc = pushCfg();
-    const curW = termWeekNo(today());
-    const plan = t.plan || [];
-    const planRows = plan.slice(0, 24).map(p => `
-      <tr>
-        <td style="text-align:center">第${p.no}周</td>
-        <td>${esc(dateWithWeek(p.from, true))} ~ ${esc(dateWithWeek(p.to, true))}</td>
-        <td>${esc(p.note || '—')}</td>
-      </tr>`).join('') || '<tr><td colspan="3" class="dim" style="padding:10px;text-align:center">还没有导入教学安排</td></tr>';
+    /* 2026-12-27：学期与周次搬进「课表 → 课表设置」，待办提醒搬进「待办 → 提醒设置」；
+       外观主题 + 外观与字号合并为「外观设置」，问候与好句改名「问候语」；
+       页签顺序与左下角用户菜单名称/顺序保持完全一致。 */
     const _tab = setSettingsTabCurrent();
     const _SETTINGS_TABS = [
-      ['term',    'calendar', '学期与周次'],
-      ['theme',   'sun',      '外观主题'],
-      ['todo',    'check',    '待办提醒'],
-      ['font',    'list',     '外观与字号'],
-      ['greet',   'pen',      '问候与好句'],
-      ['avatar',  'user',     '头像设置'],
-      ['data',    'box',      '数据与备份'],
-      ['update',  'refresh',  '软件更新'],
-      ['account', 'gear',     '账号与安全']
+      ['appearance', 'sun',     '外观设置'],
+      ['greet',      'pen',     '问候语'],
+      ['avatar',     'user',    '头像设置'],
+      ['data',       'box',     '数据与备份'],
+      ['update',     'refresh', '软件更新'],
+      ['account',    'gear',    '账号与安全']
     ];
     return `
     <div class="set-tabs" id="setTabs">
@@ -40676,52 +40765,9 @@ const DEMO_RENDER = {
       ).join('')}
     </div>
 
-    <div class="set-pane${_tab === 'term' ? ' on' : ''}" data-pane="term" data-set="term">
+    <div class="set-pane${_tab === 'appearance' ? ' on' : ''}" data-pane="appearance" data-set="theme">
     <div class="card" style="margin-bottom:14px">
-      <div class="set-sec-title">学期与周次</div>
-      <div class="term-grid">
-        <div>
-          <label class="hwp-lbl" for="termName">学期名称</label>
-          <input id="termName" class="fl-inp" value="${esc(t.name)}" placeholder="2026 学年第一学期">
-        </div>
-        <div>
-          <label class="hwp-lbl" for="termStart">开学日期（第 1 周所在周）</label>
-          <input type="date" id="termStart" class="fl-inp" value="${esc(t.start)}">
-        </div>
-        <div>
-          <label class="hwp-lbl" for="termWeeks">总周数</label>
-          <input type="number" id="termWeeks" class="fl-inp" min="1" max="30" value="${t.weeks || 20}">
-        </div>
-      </div>
-      <div class="term-now">
-        今天是<b>${curW >= 1 && curW <= (t.weeks || 20) ? `第 ${curW} 周` : (curW < 1 ? '开学前' : '学期计划外')}</b>
-        · ${esc(termWeekBadge(today()) || '—')}
-      </div>
-      <div class="term-acts">
-        <button class="btn btn-primary btn-sm" style="width:auto" type="button"
-          onclick="saveTermFromForm()">保存</button>
-        <button class="btn btn-sm" style="width:auto" type="button"
-          onclick="openTermPlanImport()">导入教学安排表</button>
-        ${plan.length ? `<button class="btn btn-ghost btn-sm" style="width:auto" type="button"
-          onclick="uiConfirm('清除已导入的教学安排？',{title:'清除安排',okText:'清除'}).then(function(ok){if(ok)saveTermCfg({plan:null})})">清除安排</button>` : ''}
-      </div>
-      <div class="term-hint" style="display:flex;align-items:center;gap:2px">
-        首页顶栏与课表会同步显示这里的周次。${hq('term', '周次怎么算 · 教学安排表格式')}
-      </div>
-      ${plan.length ? `
-      <div class="acc-title" style="margin-top:14px">已导入的教学安排</div>
-      <div style="max-height:240px;overflow:auto">
-        <table class="att-tb" style="margin:0">
-          <thead><tr><th style="width:70px">周次</th><th>起止</th><th>备注</th></tr></thead>
-          <tbody>${planRows}</tbody>
-        </table>
-      </div>` : ''}
-    </div>
-    </div>
-
-    <div class="set-pane${_tab === 'theme' ? ' on' : ''}" data-pane="theme" data-set="theme">
-    <div class="card" style="margin-bottom:14px">
-      <div class="set-sec-title">外观主题</div>
+      <div class="set-sec-title">外观设置</div>
       <div class="set-sub-title">色调</div>
       <div style="display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(128px,1fr))">
         ${THEMES.map(t2 => `
@@ -40747,37 +40793,11 @@ const DEMO_RENDER = {
           <button type="button" class="seg${themeState().mode===m?' on':''}"
             onclick="setMode('${m}')">${THEME_MODE_NAMES[m]}</button>`).join('')}
       </div>
-      <div style="font-size:11px;color:var(--text-secondary);margin-top:12px;
+      <div style="font-size:11px;color:var(--text-secondary);margin-top:10px;
                   padding-top:10px;border-top:1px solid var(--border);display:flex;align-items:center;gap:2px">
         夜间会自动换成对应暗夜配色，状态色不变。${hq('theme', '夜间模式 · 状态色怎么算')}
       </div>
-    </div>
-    </div>
-
-    <div class="set-pane${_tab === 'todo' ? ' on' : ''}" data-pane="todo" data-set="todo">
-    <div class="card" style="margin-bottom:14px">
-      <div class="set-sec-title">待办提醒</div>
-      <div class="hwp-row">
-        <label class="hwp-lbl">每天提醒</label>
-        <button class="btn ${rc.on ? 'btn-primary' : ''} btn-sm" type="button" style="width:auto"
-          onclick="remindSet('on', ${rc.on ? 'false' : 'true'})">${rc.on ? '已开启' : '已关闭'}</button>
-        <label class="hwp-lbl" for="setRemindTime">时间</label>
-        <input type="time" id="setRemindTime" class="fl-inp" style="width:auto"
-          value="${esc(rc.time || '07:30')}" onchange="remindSetTime(this.value)">
-        <button class="btn btn-sm" type="button" style="width:auto"
-          onclick="askNotifyPermission()">开启系统通知</button>
-        <button class="btn btn-sm" type="button" style="width:auto"
-          onclick="remindTestNow()">试一次</button>
-      </div>
-      <div class="term-hint" style="display:flex;align-items:center;gap:2px">
-        页面开着才会提醒；待办只存本机。${hq('todo', '提醒怎么弹 · 为什么会漏')}
-      </div>
-    </div>
-    </div>
-
-    <div class="set-pane${_tab === 'font' ? ' on' : ''}" data-pane="font" data-set="font">
-    <div class="card" style="margin-bottom:14px">
-      <div class="set-sec-title">外观与字号</div>
+      <div class="set-sub-title" style="margin-top:16px">字号与密度</div>
       <div class="set-line">
         <span class="set-k">字号</span>
         <div class="view-seg">
@@ -40801,7 +40821,7 @@ const DEMO_RENDER = {
 
     <div class="set-pane${_tab === 'greet' ? ' on' : ''}" data-pane="greet" data-set="greet">
     <div class="card" style="margin-bottom:14px">
-      <div class="set-sec-title">问候与好句</div>
+      <div class="set-sec-title">问候语</div>
       <div class="set-line">
         <span class="set-k">字体</span>
         <div class="font-picker">
@@ -41309,6 +41329,8 @@ const DEMO_RENDER = {
         onclick="todoToggleAll(true)">全部完成</button>
       <button class="btn btn-ghost btn-sm" type="button" style="width:auto"
         onclick="todoExportXlsx()">导出 Excel</button>
+      <button class="btn btn-ghost btn-sm" type="button" style="width:auto;padding:4px 9px"
+        onclick="openTodoRemindSettings()" title="待办提醒设置（开关与时间）">${icon('bell', 13)} 提醒</button>
     </div>
 
     ${body}`;
