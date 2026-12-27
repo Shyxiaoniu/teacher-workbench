@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272126",
+  "version": "V2.1-2612272132",
   "date": "2026-12-27",
   "notes": [
-    "恢复资料页单文件直接下载，下载前 HEAD 预检并明确提示错误；保留资料包导出单文件勾选；密码框统一保留一个原生小眼睛"
+    "资料页单文件下载改用签名票，兼容 IDM/迅雷等不带 cookie 的下载器；文件夹卡片补推送入口；保留资料包单文件勾选与密码框单眼睛"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272126/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272126.zip",
-  "sha256": "6a82123d6b12f76552de331ba0a46455c11705accffe698dfc8d3bdaeb785d9f"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272132/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272132.zip",
+  "sha256": "6465cbe3610f5629d2d1f98c31d811a9b7ad479f8ab0187455d131830606369f"
 }

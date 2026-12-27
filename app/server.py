@@ -18,6 +18,8 @@ import sys
 import json
 import gzip
 import base64
+import hmac
+import hashlib
 import time
 import shutil
 import zipfile
@@ -117,6 +119,38 @@ SESS = A.Sessions()
 # 学生专属入口签名令牌（2026-11-25 账号隔离）：密钥落数据目录、重启不变。
 # 老师端入口地址带 e=令牌，学生端所有公开接口/登录都验它，杜绝跨账号串班。
 ET = EntryToken(DATA_DIR)
+
+# 2026-12-27：资料页单文件「签名下载票」——和导出资料包 ?job= 同理，
+# 供 IDM/迅雷等不带教师 cookie 的独立下载器使用；票绑定账号+文件 id+15 分钟有效期。
+_CWDL_DOMAIN = b"wb-cwfile-v1:"
+
+
+def _cwdl_ticket(account, fid, ttl=900):
+    p = json.dumps([str(account or "default"), str(fid), int(time.time()) + ttl],
+                   ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    payload = base64.urlsafe_b64encode(p).decode("ascii").rstrip("=")
+    sig = hmac.new(ET.secret, _CWDL_DOMAIN + payload.encode("ascii"),
+                   hashlib.sha256).digest()[:16]
+    return payload + "." + base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
+
+
+def _cwdl_verify(t):
+    try:
+        payload, dot, sig = str(t or "").partition(".")
+        if not dot or not payload or not sig:
+            return None
+        expect = hmac.new(ET.secret, _CWDL_DOMAIN + payload.encode("ascii"),
+                          hashlib.sha256).digest()[:16]
+        got = base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
+        if not hmac.compare_digest(expect, got):
+            return None
+        acc, fid, exp = json.loads(base64.urlsafe_b64decode(
+            payload + "=" * (-len(payload) % 4)).decode("utf-8"))
+        if int(time.time()) > int(exp):
+            return None
+        return str(acc), str(fid)
+    except Exception:
+        return None
 
 # 资料包导入/导出进度任务（2026-11-25）：打包/解压在后台线程跑，
 # 前端拿一次性 job id 轮询进度。任务只存在内存里，重启后老 id 自动失效；
@@ -1554,7 +1588,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "V2.1-2612272126"
+VERSION = "V2.1-2612272132"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -5682,6 +5716,35 @@ class Handler(LEG.Handler):
             t = CFG.get("typing") or {}
             return self._json({"ok": True, "enabled": bool(t.get("enabled")),
                                "grades": t.get("grades") or []})
+        # 2026-12-27 资料页单文件下载：下载器（IDM/迅雷等）不带教师 cookie，
+        # 先凭教师会话换签名票，再用 /api/cw/dl?t= 无 cookie 下载（同导出资料包 ?job= 思路）。
+        if path == "/api/v2/teacher/cw-download-ticket":
+            if not self._is_teacher():
+                return self._json({"ok": False, "msg": "未登录"}, 401)
+            fid = (qs.get("id") or [""])[0]
+            try:
+                full = LEG.CW.abs_of(fid, must_exist=True)
+            except Exception:
+                full = None
+            if not full or not os.path.isfile(full):
+                return self._json({"ok": False, "msg": "文件不存在或已被移动"}, 404)
+            acc = (self._session() or {}).get("account") or ACC.DEFAULT_TEACHER_ID
+            return self._json({"ok": True,
+                               "url": "/api/cw/dl?t=" + urllib.parse.quote(_cwdl_ticket(acc, fid))})
+        if path == "/api/cw/dl":
+            v = _cwdl_verify((qs.get("t") or [""])[0])
+            if not v:
+                return self._send_text("下载链接无效或已过期，请重新点下载", code=403)
+            acc, fid = v
+            ACC.set_account(acc)
+            ENC.set_fek(ENC.cached_account_fek(acc))
+            try:
+                full = LEG.CW.abs_of(fid, must_exist=True)
+            except Exception:
+                full = None
+            if not full or not os.path.isfile(full):
+                return self._send_text("文件不存在或已被移动", code=404)
+            return self._serve_abs(full, download=True)
         if path == "/api/v2/update/status":
             # 在线更新状态（2026-11-04）：仅教师可读
             if not self._is_teacher():
