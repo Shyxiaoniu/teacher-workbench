@@ -66,6 +66,39 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.6px;backgrou
   padding:1px 5px;border-radius:5px;font-variant-ligatures:none}
 /* 禁用连字：部分等宽字体把 -- 连成 — ，命令行参数会被新手照抄错 */
 @media(max-width:760px){.grid{grid-template-columns:1fr}}
+/* 2026-12-27 登录页排版美化：分段切换、辅助入口与署名统一成页脚行 */
+.login-card{max-width:420px;margin:8vh auto 0;position:relative;padding:30px 32px 22px}
+.login-brand{display:flex;align-items:center;gap:11px;margin-bottom:22px}
+.login-brand .logo{width:38px;height:38px;border-radius:11px;font-size:18px;
+  box-shadow:0 4px 12px rgba(15,110,86,.18)}
+.login-brand .t1{font-size:16px;font-weight:750;line-height:1.3}
+.login-brand .t2{font-size:11.5px;color:#849690;line-height:1.4}
+.login-tabs{display:flex;gap:4px;padding:4px;background:#F1F6F4;border-radius:12px;margin-bottom:22px}
+.login-tabs button{flex:1;padding:9px 10px;border:0;border-radius:9px;background:transparent;
+  color:#6B7C76;font-size:13.5px;font-weight:700;transition:.16s}
+.login-tabs button.on{background:#0F6E56;color:#fff;box-shadow:0 2px 6px rgba(15,110,86,.2)}
+.login-tabs button:hover:not(.on){color:#0F6E56;background:#E4F1EC}
+.login-head h1{font-size:20px;margin:0 0 4px}
+.login-head .sub{font-size:13px;margin:0}
+.login-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-top:16px;padding-top:14px;border-top:1px solid rgba(15,110,86,.1);
+  font-size:11.5px;color:#849690;line-height:1.5}
+.login-entry{display:inline-flex;align-items:center;gap:6px;background:#F1F7F4;
+  border:1px solid rgba(15,110,86,.1);border-radius:99px;padding:4px 9px;
+  color:#4E6B62;font-size:12px}
+.login-entry code{background:none;padding:0;color:#0F6E56;font-weight:700}
+.login-entry .qbtn{width:17px;height:17px;font-size:10px;border-color:#CDE2DA}
+.login-soc{display:inline-flex;align-items:center;gap:8px}
+.login-soc a{display:inline-flex;align-items:center;opacity:.72;transition:.16s}
+.login-soc a:hover{opacity:1}
+.login-soc svg{width:14px;height:14px;display:block}
+.login-credit{white-space:nowrap;letter-spacing:.1px}
+/* 备案号链接（服务端渲染页；教师端/学生端另有各自样式） */
+.beian-foot{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.beian-foot a{color:#849690;text-decoration:none;border-bottom:1px dotted transparent;transition:.16s}
+.beian-foot a:hover{color:#0F6E56;border-bottom-color:#0F6E56}
+.beian-gong{display:inline-flex;align-items:center;gap:4px}
+.beian-gong img{width:16px;height:16px;display:block;flex:none}
 """
 
 LOGO = '<div class="logo">班</div>'
@@ -90,15 +123,17 @@ def _page(title, body, extra_head="", host=""):
 
 
 LOGIN_BODY = """
-<div class="card" style="max-width:420px;margin:7vh auto 0;position:relative">
-  <div class="brand">__LOGO__<div><div style="font-weight:750;font-size:15px">班级工作台</div>
-  <div style="font-size:12px;color:#849690">多教师账号</div></div></div>
-  <div style="display:flex;gap:8px;margin:4px 0 16px">
-    <button type="button" id="tabAdmin" style="flex:1;padding:9px 10px;border-radius:10px;border:1.5px solid #0F6E56;background:#0F6E56;color:#fff;font-weight:700;font-size:13.5px;cursor:pointer">管理员登录</button>
-    <button type="button" id="tabTeacher" style="flex:1;padding:9px 10px;border-radius:10px;border:1.5px solid #D9E5DF;background:#fff;color:#5F6E68;font-weight:700;font-size:13.5px;cursor:pointer">教师登录</button>
+<div class="card login-card">
+  <div class="login-brand">__LOGO__<div><div class="t1">班级工作台</div>
+  <div class="t2">多教师账号 · 安全登录</div></div></div>
+  <div class="login-tabs" id="lgTabs">
+    <button type="button" id="tabAdmin" class="on">管理员登录</button>
+    <button type="button" id="tabTeacher">教师登录</button>
   </div>
-  <h1 id="lgTitle">管理员登录</h1>
-  <p class="sub" id="lgSub">管理教师账号。</p>
+  <div class="login-head">
+    <h1 id="lgTitle">欢迎回来</h1>
+    <p class="sub" id="lgSub">管理教师账号与班级数据。</p>
+  </div>
   <form id="f">
     <label>账号</label>
     <input id="user" type="text" autocomplete="username" placeholder="账号" autofocus>
@@ -107,19 +142,19 @@ LOGIN_BODY = """
     <div class="err" id="err">__MSG__</div>
     <button style="width:100%;margin-top:6px" id="btn">进入管理控制台</button>
   </form>
-  <div id="forgotWrap" style="margin-top:14px;font-size:13px;text-align:center">
+  <div id="forgotWrap" style="margin-top:14px;font-size:13px;text-align:center;display:none">
     <a href="/teacher/forgot" style="color:#0F6E56;text-decoration:none">忘记密码？</a>
   </div>
   <!-- 备份恢复入口在 2.0.19 已移到「登录后 → 教师端 系统设置 → 数据与备份」：
        登录页谁都能打开，摆一个「一键恢复全部数据」既不安全也不好解释。 -->
-  <div class="tip" style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
-    <span>学生入口 <code>/s/</code></span>
-    <button id="helpBtn" type="button" class="qbtn" aria-label="查看登录页说明">？</button>
-  </div>
-  <div style="position:absolute;right:14px;bottom:8px;display:flex;align-items:center;gap:6px;font-size:11px;color:#849690">
-    <a href="https://gitee.com/shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="Gitee 仓库" style="display:inline-flex"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#c71c23" d="M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296Z"/></svg></a>
-    <a href="https://github.com/Shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="GitHub 仓库" style="display:inline-flex;color:#44514c"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
-    <span>🐮 designed by Mr Niu</span>
+  <div class="login-foot">
+    <div class="login-entry"><span>学生入口 <code>/s/</code></span>
+      <button id="helpBtn" type="button" class="qbtn" aria-label="查看登录页说明">？</button></div>
+    <div class="login-soc">
+      <a href="https://gitee.com/shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="Gitee 仓库"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#c71c23" d="M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296Z"/></svg></a>
+      <a href="https://github.com/Shyxiaoniu/teacher-workbench" target="_blank" rel="noopener" title="GitHub 仓库" style="color:#44514c"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a>
+      <span class="login-credit">🐮 Designed by Mr. Niu</span>
+    </div>
   </div>
 </div>
 <script>
@@ -127,14 +162,12 @@ document.getElementById('helpBtn').onclick=function(){LoginIO.help('login');};
 var lgRole='admin';
 function lgSet(r){
   lgRole=r;
-  var a=document.getElementById('tabAdmin'), t=document.getElementById('tabTeacher');
-  var on='1.5px solid #0F6E56', off='1.5px solid #D9E5DF';
-  a.style.background=r==='admin'?'#0F6E56':'#fff'; a.style.color=r==='admin'?'#fff':'#5F6E68'; a.style.border=r==='admin'?on:off;
-  t.style.background=r==='teacher'?'#0F6E56':'#fff'; t.style.color=r==='teacher'?'#fff':'#5F6E68'; t.style.border=r==='teacher'?on:off;
-  document.getElementById('lgTitle').textContent=r==='admin'?'管理员登录':'教师登录';
+  document.getElementById('tabAdmin').classList.toggle('on', r==='admin');
+  document.getElementById('tabTeacher').classList.toggle('on', r==='teacher');
+  document.getElementById('lgTitle').textContent='欢迎回来';
   document.getElementById('lgSub').textContent = r==='admin'
-    ? '管理教师账号。'
-    : '教师账号由管理员创建。';
+    ? '管理教师账号与班级数据。'
+    : '教师账号由管理员创建，用分配到的账号登录。';
   document.getElementById('btn').textContent=r==='admin'?'进入管理控制台':'进入教师工作台';
   document.getElementById('forgotWrap').style.display=r==='teacher'?'':'none';
   document.getElementById('err').textContent='';

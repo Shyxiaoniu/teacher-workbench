@@ -1,9 +1,9 @@
 {
-  "version": "V2.1-2612272230",
+  "version": "V2.1-2612272235",
   "date": "2026-12-27",
   "notes": [
-    "资料页选中操作栏去掉所选文件名、按钮压紧一行不换行；系统设置删去关于卡片；右下角署名改为 designed by Mr Niu（保留图标）"
+    "登录页排版美化：角色切换改分段按钮、标题不重复，学生入口与仓库/署名规整成底部一行；备案链接改柔和灰绿无下划线；全站署名规范为 Designed by Mr. Niu"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272230/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272230.zip",
-  "sha256": "0cbe8ce5039d5c9fcceb8cf815d78f30c8e5ae3b5330dec72121af679bfcfa3d"
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612272235/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612272235.zip",
+  "sha256": "cd659381ee22ffbd32746958a7466008b4dec82e41a7d6fba8b6dad84baf1afc"
 }
