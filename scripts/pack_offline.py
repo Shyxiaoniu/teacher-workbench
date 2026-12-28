@@ -41,6 +41,16 @@ if not os.path.isfile(rt_py):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as f:
                 f.write(z.read(n))
+            # 保留基线包内 runtime 的可执行权限（否则 macOS/Linux 启动器 -x 判断失败）
+            _m = (z.getinfo(n).external_attr >> 16) & 0o777
+            # 基线包内 runtime 执行位可能丢失，python3 / python.exe 及 bin/* 一律补 755
+            if ("/bin/" in ("/" + rel.replace(os.sep, "/")) or os.path.basename(rel) == "python.exe"):
+                _m = _m | 0o111
+            if _m:
+                try:
+                    os.chmod(dst, _m)
+                except Exception:
+                    pass
     print("已从基线包提取 runtime")
 
 # 2) 预检
@@ -85,11 +95,28 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in files:
             if f.endswith(".pyc") or f == ".DS_Store":
                 continue
+            # 旧内置证书/私钥绝不随离线包分发（每套数据目录首次启动自动生成独立证书）
+            if os.path.normcase(os.path.join(root, f)).startswith(
+                    os.path.normcase(os.path.join(ROOT, "app", "certs"))):
+                continue
             # 根目录层的文件也要过白名单（push-*.bat、*.genie 等本地脚本不能进包）
             if not top_name and f not in ALLOW_TOP:
                 continue
             fp = os.path.join(root, f)
-            z.write(fp, top + "/" + os.path.relpath(fp, ROOT).replace(os.sep, "/"))
+            arc = top + "/" + os.path.relpath(fp, ROOT).replace(os.sep, "/")
+            _mode = os.stat(fp).st_mode & 0o777
+            _relu = os.path.relpath(fp, ROOT).replace(os.sep, "/")
+            if _relu.startswith("runtime/") and ("/bin/" in ("/" + _relu)
+                                                 or os.path.basename(_relu) == "python.exe"):
+                _mode = _mode | 0o755
+            if _mode & 0o111:
+                zi = zipfile.ZipInfo(arc)
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                zi.external_attr = (_mode & 0o777) << 16
+                with open(fp, "rb") as _f:
+                    z.writestr(zi, _f.read())
+            else:
+                z.write(fp, arc)
     # docker-entrypoint.sh 是 Dockerfile 单独 COPY 成 /app/docker-entrypoint.sh 的，
     # 不在 app/ 源码里。应用内更新只从包内 app/ 子目录装回，若 app/ 里没有它，
     # 换装就会把容器入口脚本永久删掉（2026-12-05 Ubuntu 裸机事故）。
