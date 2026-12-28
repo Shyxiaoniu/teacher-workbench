@@ -1,5 +1,5 @@
 {
-  "version": "V2.0-2612281738",
+  "version": "V2.1-2612281742",
   "date": "2026-12-28",
   "notes": [
     "修复试卷导入整卷红字误判、卷末答案表回填与题号重启段答案识别，支持多空答案与备选",
@@ -9,6 +9,6 @@
     "数据目录独立 HTTPS 证书自动生成并优先加载，不使用公开仓库内置证书",
     "全平台图标统一线性 SVG；学生端窗口 8 方向缩放与流畅拖动；课表按年级查看全部班级；设置默认账号与安全"
   ],
-  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.0-2612281738/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.0-2612281738.zip",
+  "zip": "https://gitee.com/shyxiaoniu/teacher-workbench/releases/download/V2.1-2612281742/%E7%8F%AD%E7%BA%A7%E5%B7%A5%E4%BD%9C%E5%8F%B0V2.1-2612281742.zip",
   "sha256": ""
 }
