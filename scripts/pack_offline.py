@@ -14,7 +14,10 @@ import os, sys, json, zipfile, shutil, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.dirname(ROOT)
-BASELINE_ZIP = os.path.join(ROOT, "dist", "班级工作台2.1.42-261207.zip")  # runtime 基线（三平台齐全）
+import glob as _glob
+_zips = sorted(_glob.glob(os.path.join(ROOT, "dist", "*.zip")),
+               key=os.path.getmtime, reverse=True)
+BASELINE_ZIP = _zips[0] if _zips else ""   # runtime 基线（取 dist 中最新发行包，三平台齐全）
 
 cfg = json.load(open(os.path.join(ROOT, "version.json"), encoding="utf-8"))
 ver = cfg["version"]
