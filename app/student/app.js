@@ -1531,6 +1531,7 @@
     if (matIsUrl(m) || matIsWeb(m)) { openNewTab(openUrl); return; }
     var kind = matKind(m), e = matExt(m);
     var pv = String(m.url).replace('/cw/', '/cwpv/');   // 预览闸门（Office 由服务端渲染）
+    pv += (pv.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();  // 防浏览器缓存旧的 PDF 预览
     var dl = m.url;                                      // 原始文件（下载 / 新窗口）
     var body;
     if (kind === 'image') {
@@ -1546,17 +1547,21 @@
       body = '<iframe class="mat-frame" src="' + esc(pv) + '" title="' + esc(m.title || '资源') + '"></iframe>';
     } else {
       body = '<div class="empty" style="margin:10px 0">「' + esc(e ? e.toUpperCase() : '未知格式') +
-        '」暂不支持在线预览，可点下面按钮下载到本机，用对应软件打开。</div>';
+        '」' + (m.allow_download ? '暂不支持在线预览，可点下面按钮下载到本机，用对应软件打开。'
+                              : '暂不支持在线预览，且老师未开放下载权限，请联系老师。') + '</div>';
     }
     var isDoc = (kind === 'doc');
     var isOther = (kind === 'other');
     /* 2026-11-25：不支持预览的格式也要给真正的下载按钮——原来这里渲染成空字符串，
        文案却说「点下面按钮下载」，学生点了没反应。?download=1 让服务端发
        Content-Disposition: attachment，强制下载而不是内联打开。 */
-    var mainBtn = '<a class="btn line" style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="'
-      + esc(isOther ? (dl + (dl.indexOf('?') >= 0 ? '&' : '?') + 'download=1') : dl)
-      + '"' + (isOther ? ' download' : ' target="_blank" rel="noopener"')
-      + '>' + (isOther || isDoc ? '下载原文件' : '在新窗口打开') + '</a>';
+    var mainBtn = m.allow_download
+      ? '<a class="btn line" style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="'
+        + esc(isOther ? (dl + (dl.indexOf('?') >= 0 ? '&' : '?') + 'download=1') : dl)
+        + '"' + (isOther ? ' download' : ' target="_blank" rel="noopener"')
+        + '>' + (isOther || isDoc ? '下载原文件' : '在新窗口打开') + '</a>'
+      : '<div class="note" style="margin-top:12px;text-align:center;color:var(--ink3)">'
+        + '老师未开放下载权限，这里仅可在线预览</div>';
     showSheet('<div class="sh"><b>' + esc(m.title || '资源预览') + '</b>' +
       '<button class="x" id="shClose">×</button></div>' +
       body + mainBtn,
@@ -1798,27 +1803,32 @@
         sheetDragStart(ev, sheet);
       });
     }
-    // 缩放手柄只给预览弹层：普通弹层是 overflow:auto 的滚动容器，
-    // 绝对定位的手柄会跟着内容滚走，反而碍事。
+    // 缩放手柄只给预览弹层，统一采用教师端同款 8 方向边缘手柄：
+    // 缩放只改尺寸、锚定左上角，绝不改变窗口位置；移动只允许拖标题栏。
     if (!sheet.classList.contains('sheet--preview')) return;
-    var rs = sheet.querySelector('.sheet-rs');
-    if (!rs) {
-      rs = document.createElement('div');
-      rs.className = 'sheet-rs';
-      rs.title = '拖动缩放窗口';
-      sheet.appendChild(rs);
-    }
-    if (!rs._wbRs) {
-      rs._wbRs = true;
-      rs.addEventListener('pointerdown', function (ev) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        sheetResizeStart(ev, sheet);
-      });
-    }
+    ['n','s','e','w','nw','ne','sw','se'].forEach(function (d) {
+      var rs = sheet.querySelector('.sheet-rs-h[data-d="' + d + '"]');
+      if (!rs) {
+        rs = document.createElement('div');
+        rs.className = 'sheet-rs-h';
+        rs.setAttribute('data-d', d);
+        rs.title = '拖动调整窗口大小';
+        sheet.appendChild(rs);
+      }
+      if (!rs._wbRs) {
+        rs._wbRs = true;
+        rs.addEventListener('pointerdown', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          sheetResizeStart(ev, sheet, d);
+        });
+      }
+    });
   }
   function sheetDragStart(ev, sheet) {
     var rect = sheet.getBoundingClientRect();
+    // 先关掉入场 transition，再切到绝对定位，避免第一次拖动时窗口「跳一下」
+    sheet.style.transition = 'none';
     sheet.style.transform = 'none';
     sheet.style.left = rect.left + 'px';
     sheet.style.top = rect.top + 'px';
@@ -1828,36 +1838,50 @@
     sheet.style.width = rect.width + 'px';
     sheet.style.height = rect.height + 'px';
     var sx = ev.clientX, sy = ev.clientY, ox = rect.left, oy = rect.top;
+    // 用 GPU 合成层 transform 位移，不逐帧改 left/top 触发重排
+    // （预览窗内含大图/只读页时，改 left 会每帧重排整页导致明显卡顿）
+    sheet.style.willChange = 'transform';
     function move(e) {
-      var nx = ox + (e.clientX - sx), ny = oy + (e.clientY - sy);
-      nx = Math.max(6, Math.min(nx, window.innerWidth - rect.width - 6));
-      ny = Math.max(6, Math.min(ny, window.innerHeight - rect.height - 6));
-      sheet.style.left = nx + 'px';
-      sheet.style.top = ny + 'px';
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      dx = Math.max(6 - ox, Math.min(dx, window.innerWidth - rect.width - 6 - ox));
+      dy = Math.max(6 - oy, Math.min(dy, window.innerHeight - rect.height - 6 - oy));
+      sheet.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
     }
     function up() {
+      sheet.style.willChange = '';
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
     }
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   }
-  function sheetResizeStart(ev, sheet) {
+  function sheetResizeStart(ev, sheet, dir) {
     var rect = sheet.getBoundingClientRect();
+    // 先禁 transition 再切绝对定位，避免首帧跳位
+    sheet.style.transition = 'none';
     sheet.style.transform = 'none';
     sheet.style.left = rect.left + 'px';
     sheet.style.top = rect.top + 'px';
+    sheet.style.right = 'auto';
+    sheet.style.bottom = 'auto';
     sheet.style.maxHeight = 'none';
     sheet.style.width = rect.width + 'px';
     sheet.style.height = rect.height + 'px';
-    var sx = ev.clientX, sy = ev.clientY, ow = rect.width, oh = rect.height;
+    var sx = ev.clientX, sy = ev.clientY;
+    var left0 = rect.left, top0 = rect.top;
+    var right0 = rect.left + rect.width, bottom0 = rect.top + rect.height;
+    var hasN = dir.indexOf('n') >= 0, hasS = dir.indexOf('s') >= 0;
+    var hasW = dir.indexOf('w') >= 0, hasE = dir.indexOf('e') >= 0;
     function move(e) {
-      var nw = Math.max(320, ow + (e.clientX - sx));
-      var nh = Math.max(240, oh + (e.clientY - sy));
-      nw = Math.min(nw, window.innerWidth - rect.left - 6);
-      nh = Math.min(nh, window.innerHeight - rect.top - 6);
-      sheet.style.width = nw + 'px';
-      sheet.style.height = nh + 'px';
+      var l = left0, t = top0, r = right0, b = bottom0;
+      if (hasW) l = Math.max(6, Math.min(left0 + (e.clientX - sx), right0 - 320));
+      if (hasE) r = Math.min(window.innerWidth - 6, Math.max(left0 + 320, right0 + (e.clientX - sx)));
+      if (hasN) t = Math.max(6, Math.min(top0 + (e.clientY - sy), bottom0 - 240));
+      if (hasS) b = Math.min(window.innerHeight - 6, Math.max(top0 + 240, bottom0 + (e.clientY - sy)));
+      sheet.style.left = l + 'px';
+      sheet.style.top = t + 'px';
+      sheet.style.width = (r - l) + 'px';
+      sheet.style.height = (b - t) + 'px';
     }
     function up() {
       window.removeEventListener('pointermove', move);

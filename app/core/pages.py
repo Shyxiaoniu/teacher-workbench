@@ -610,6 +610,13 @@ async function load(){
         var p=await adPrompt('新的初始密码（至少 8 位）：',{title:'重置密码',
           placeholder:'至少 8 位'});
         if(!p)return; var r=await A('/api/v2/admin/teacher/update',{id:id,password:p});
+        /* 2026-12-28：加密账号若未在线，需要该教师的恢复码来重包裹 FEK */
+        if(!r.ok && /恢复码/.test(r.msg||'')){
+          var rec=await adPrompt('该教师已启用文件加密且当前未登录，请输入该账号的恢复码：',
+            {title:'输入恢复码',placeholder:'离线保管的恢复码'});
+          if(!rec)return;
+          r=await A('/api/v2/admin/teacher/update',{id:id,password:p,recovery:rec});
+        }
         adToast(r.ok?'密码已重置':(r.msg||'重置失败'),r.ok?'ok':'err');
       }else{
         var yes=await adConfirm('确定删除这个教师账号吗？<br><b>其数据目录会保留，不会自动清空。</b>',

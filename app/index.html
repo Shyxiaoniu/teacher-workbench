@@ -2106,7 +2106,7 @@ body.seat-rsz-dragging .seat:hover { transform:none; box-shadow:none; }
 .qs-count.over{color:var(--status-error)}
 
 /* 收作业等宽面板：加宽浮窗，容纳学生网格 */
-.float-layer.wide .float-box { width:min(820px, 100%); }
+.float-layer.wide .float-box { width:min(1100px, 96vw); }
 /* 课表时间设置浮窗 */
 .ttc-row { display:flex; gap:10px; flex-wrap:wrap; }
 .ttc-row .f { display:flex; flex-direction:column; gap:4px; }
@@ -6051,7 +6051,7 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
   0%,100% { box-shadow:none; }
   25%,70% { box-shadow:0 0 0 2px var(--brand-primary), 0 0 18px -4px var(--brand-primary); }
 }
-.anchor-flash { animation:anchorFlash 1.6s ease; }
+.anchor-flash { animation:none; }  /* 2026-12-28：设置页高亮边框已取消 */
 /* 2.1.8 账号与安全：分组小标题，让「密码 / 密保」两块一眼分开 */
 .acct-section-label {
   font-size:12.5px; font-weight:700; color:var(--text-primary);
@@ -8207,7 +8207,7 @@ const ICONS = {
   cap:    '<path d="M2 8 12 4l10 4-10 4L2 8Z"/><path d="M6 10.5V15c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 8v5"/>',
   pin:    '<path d="M9 4h6l-1 6 3.5 3.5H6.5L10 10 9 4Z"/><path d="M12 13.5V21"/>',
   tool:   '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7"/><path d="M3 12h18"/>',
-  gear:   '<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
+  gear:   '<path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5Z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9a2 2 0 0 1 4 0v2"/>',
   sun:    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9 6.8 6.8M17.2 17.2l1.9 1.9M19.1 4.9 17.2 6.8M6.8 17.2l-1.9 1.9"/>',
   moon:   '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>',
   bowl:   '<path d="M3 11h18a9 9 0 0 1-18 0Z"/><path d="M12 3v5M9 5l3 3 3-3"/>',
@@ -8270,7 +8270,7 @@ const ICON_C = {
   pin:       ['#FCE8E8','#C93B3A','#C93B3A','#FFFFFF'],
   tool:      ['#F0EFE9','#5F6E68','#4A5751','#FFFFFF'],
   gear:      ['#EDEAF2','#4A4458','#3D3849','#FFFFFF'],
-  sun:       ['#FFF6DC','#B5741B','#B5741B','#FFFFFF'],
+  sun:       ['#FFF0D0','#A65B00','#A65B00','#FFFFFF'],
   cloud:     ['#E6F1FB','#378ADD','#378ADD','#FFFFFF'],
   bowl:      ['#FFF4E0','#B5741B','#B5741B','#FFFFFF'],
   moon:      ['#EEEDFE','#534AB7','#534AB7','#FFFFFF'],
@@ -8807,13 +8807,10 @@ function wbShouldResize(ov, box) {
   if (!box || box.dataset.wbNoResize === '1' || ov.dataset.wbNoResize === '1') return false;
   if (box.__wbRszBound) return true;
   if (ov.dataset.wbZoom === '1' || box.dataset.wbZoom === '1') return true;
-  const r = box.getBoundingClientRect();
-  const body = box.querySelector('.float-body, .modal-body') || box;
-  const rich = !!box.querySelector('table,textarea,canvas,input[type=file],.cw-push-cls,.chk-grid,.qpk-tree');
-  const scrollable = (body.scrollHeight > body.clientHeight + 24)
+  const body = box.querySelector('.float-body, .modal-body, #qzPvBody') || box;
+  // 仅「内容超出需要滚动」的弹窗才允许拖边缘调大小；其余固定尺寸
+  return (body.scrollHeight > body.clientHeight + 24)
     || (box.scrollHeight > box.clientHeight + 24);
-  const longHtml = (box.innerHTML || '').length > 1400;
-  return !!(rich || scrollable || longHtml || r.width >= 520 || r.height >= 440);
 }
 window.wbShouldResize = wbShouldResize;
 
@@ -8825,6 +8822,12 @@ function wbSyncOverlays() {
     if (st.display === 'none' || st.visibility === 'hidden') return;
     any = true;
     const box = ov.querySelector('.modal, .float-box');
+    // 需要滚动查看大量内容的浮窗统一宽屏；小确认框保持原尺寸
+    if (ov.classList.contains('float-layer') && box && ov.dataset.wbNarrow !== '1'
+        && !box.style.width) {
+      const _b = box.querySelector('.float-body') || box;
+      if (_b.scrollHeight > _b.clientHeight + 24) ov.classList.add('wide');
+    }
     if (wbShouldResize(ov, box)) makeFloatResizable(box);
   });
   document.documentElement.classList.toggle('wb-modal-open', any);
@@ -8909,6 +8912,8 @@ function showFloat(title, bodyHtml, opts) {
   layer.dataset.wbNoResize = o.noResize ? '1' : '';
   layer.style.display = 'flex';
   try { wbSyncOverlays(); } catch (e) {}
+  /* 2026-12-28：所有浮窗统一「按住标题栏拖动移动」，不因拖正文/边缘误移动 */
+  try { makeFloatDraggable(layer.querySelector('.float-box')); } catch (e) {}
   if (o.zoom) bindFloatWheelZoom(layer);
   /* 2026-11-25：浮窗内的表格也要支持列宽拖拽（报告/对比分析表） */
   try { mountColResizers(); } catch (e) {}
@@ -9830,6 +9835,7 @@ function uiDialog({ title = '提示', html = '', okText = '确定', cancelText =
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'modal-ov';
+    ov.dataset.wbNoResize = '1';
     ov.style.zIndex = 4000;               // 高于普通弹窗(1000)与框选浮层
     const acts = [];
     if (cancelText)
@@ -10623,10 +10629,10 @@ window.closeUserPop = closeUserPop;
  *  现在每个小节标题挂 data-set，直接定位到那一个标题。
  *  另外顶栏是 sticky 的，块首对齐会被它压住，这里按 topbar 实际高度留偏移。
  */
-const SET_TABS = ['appearance', 'greet', 'avatar', 'data', 'update', 'account'];
+const SET_TABS = ['account', 'appearance', 'greet', 'avatar', 'data', 'update'];
 function setSettingsTabCurrent() {
   var k = LS.get('wb-settings-tab', 'appearance');
-  return SET_TABS.indexOf(k) >= 0 ? k : 'appearance';
+  return SET_TABS.indexOf(k) >= 0 ? k : 'account';
 }
 /** 切换设置页功能页签：并排按钮一屏切换，不用上下长滚动 */
 function setSettingsTab(key, flash) {
@@ -10686,7 +10692,7 @@ function settingsScrollTo(sec) {
       }
     }
   }
-  setSettingsTab(key || 'appearance', true);
+  setSettingsTab(key || 'account', true);   // 默认账号与安全，方便退出登录
 }
 
 function userPopGo(sec) {
@@ -13563,7 +13569,7 @@ function clsPickerHtml() {
     + `<label class="pt-cls">班级
     <select class="sel" title="本页显示哪个班级的数据"
       onchange="setPageClass(this.value)">
-      ${g === 'all' ? `<option value="all"${cur === 'all' ? ' selected' : ''}>全部班级</option>` : ''}
+      <option value="all"${cur === 'all' ? ' selected' : ''}>全部班级</option>
       ${shown.map(c => `<option value="${c.id}"${
         String(c.id) === String(cur) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
     </select></label>`;
@@ -13577,7 +13583,8 @@ function setPageGrade(v) {
   let cls = state.currentClass;
   if (g !== 'all') {
     const inG = (classList() || []).filter(c => wbGradeOf(c) === g);
-    if (!inG.some(c => String(c.id) === String(cls))) cls = inG.length ? inG[0].id : 'all';
+    // 2026-12-28：选年级后不再强落到第一个班，保留「全部班级」以查看该年级所有课表
+    if (!inG.some(c => String(c.id) === String(cls))) cls = 'all';
   }
   setPageClass(cls);
 }
@@ -21731,7 +21738,7 @@ function actTaskWindowsHtml(allMatched, layout) {
           /* 按钮无条件显示，点击时 actDelSmart 实时查 sub_id（不依赖首屏快照） */
           const delBtn = '<button type="button" class="qz-mini danger" style="margin-left:auto;padding:1px 7px;font-size:11px" '
             + 'title="删除这条提交（同时删除资料归档文件，学生可重新提交）" '
-            + 'onclick="actDelSmart(\'' + qzJs(String(actRosterName(s) || '')) + '\',\'' + qzJs(String(actRosterNo(s) || '')) + '\',\'' + qzJs(qsid) + '\',\'' + qzJs(actSid) + '\')">删除</button>';
+            + 'onclick="actDelSmart(\'' + qzJs(String(actRosterName(s) || '')) + '\',\'' + qzJs(String(actRosterNo(s) || '')) + '\',\'' + qzJs(qsid) + '\',\'' + qzJs(actSid) + '\')">' + qzIc('trash') + ' 删除</button>';
           return '<div class="act-win-row"><i style="font-style:normal;font-weight:700;color:var(--brand-primary)">' + (i + 1) + '</i>'
             + '<b style="font-weight:600">' + esc(actRosterName(s) || '—') + '</b>'
             + '<span class="no">' + esc(actRosterNo(s)) + '</span>'
@@ -29868,7 +29875,7 @@ function boxBar() {
                 <span>现有 ${(g.seat_ids||[]).length} 人</span>
               </button>
               <button class="bb-edit" type="button" title="编辑这个小组"
-                onclick="editGroupFromBar(${g.id})">✎ 编辑</button>
+                onclick="editGroupFromBar(${g.id})">' + qzIc('edit') + ' 编辑</button>'
             </div>`).join('')}
         </div>
       </div>
@@ -41034,13 +41041,14 @@ const DEMO_RENDER = {
        外观主题 + 外观与字号合并为「外观设置」，问候与好句改名「问候语和好句」；
        页签顺序与左下角用户菜单名称/顺序保持完全一致。 */
     const _tab = setSettingsTabCurrent();
+    /* 2026-12-28：账号与安全移到最左边并作为默认页，方便直接退出登录 */
     const _SETTINGS_TABS = [
+      ['account',    'gear',    '账号与安全'],
       ['appearance', 'sun',     '外观设置'],
       ['greet',      'pen',     '问候语和好句'],
       ['avatar',     'user',    '头像设置'],
       ['data',       'box',     '数据与备份'],
-      ['update',     'refresh', '软件更新'],
-      ['account',    'gear',    '账号与安全']
+      ['update',     'refresh', '软件更新']
     ];
     return `
     <div class="set-tabs" id="setTabs">
@@ -41318,9 +41326,9 @@ const DEMO_RENDER = {
         onclick="stuToggleBatch()">${stuBatchOn() ? '✕ 退出批量' : '☑ 批量管理'}</button>
       <div class="view-seg" role="tablist" title="切换显示方式">
         <button type="button" class="vs-btn${view === 'card' ? ' on' : ''}"
-          onclick="setStuView('card')" title="卡片视图">▦ 卡片</button>
+          onclick="setStuView('card')" title="卡片视图">' + qzIc('grid') + ' 卡片</button>
         <button type="button" class="vs-btn${view === 'list' ? ' on' : ''}"
-          onclick="setStuView('list')" title="列表视图">☰ 列表</button>
+          onclick="setStuView('list')" title="列表视图">' + qzIc('list') + ' 列表</button>
       </div>
       <button class="btn" style="width:auto;padding:7px 14px;font-size:12px"
         onclick="window.__maskOff=!window.__maskOff;renderContent()">
@@ -44151,11 +44159,6 @@ function cwLibPanelHtml() {
   <div class="notice" data-no-fold style="display:flex;align-items:center;gap:2px">
     资料统一存在服务器上，按课程文件夹分类；勾选文件可批量删除 / 移动 / 推送。${hq('cw', '目录怎么用 · 学生端看到什么')}
   </div>
-  <div id="cwGradeBar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:7px 10px;border:1px solid var(--border,#e6eae8);border-radius:8px;background:rgba(15,110,86,.04)">
-    <b style="font-size:12.5px">年级分类</b>
-    ${wbGradeOptionsHtml(state.currentGrade, 'cwGradeSel', 'cwSetGrade(this.value)')}
-    <span class="cw-muted" style="font-size:12px">目录树与文件夹按年级归类展示（不改服务器实际路径）；同时筛选推送记录与「一键推送给班级」的可选班级</span>
-  </div>
   <div class="cw-wrap">
 
     <div class="cw-card">
@@ -44413,6 +44416,8 @@ async function cwPushDialog(btn, forceIds = null) {
     + '<button type="button" class="btn btn-ghost btn-sm" style="width:auto" onclick="cwPushClsAll(true)">全选当前年级班级</button>'
     + '<button type="button" class="btn btn-ghost btn-sm" style="width:auto" onclick="cwPushClsAll(false)">取消所选</button></div>'
     + cwPushClsPickerHtml(cwPushTmp.grade, defCls)
+    + '<label style="display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:12.5px;cursor:pointer">'
+    + '<input type="checkbox" id="qzPushAllowDl"> 允许学生下载原文件（不勾选＝学生端仅可在线预览，不能下载）</label>'
     + '<div class="cw-push-own"><span class="k">归到课程</span>'
     + picked.map(f => '<span class="v">' + esc(f.course || cwState.course || '未分课程') + '</span>'
         + '<span class="f">' + esc(f.name) + '</span>').join('')
@@ -44424,6 +44429,7 @@ async function cwPushDialog(btn, forceIds = null) {
   if (!ok) return;
   const clsIds = (cwPushTmp.cls || []).filter(Boolean);
   if (!clsIds.length) { toast('请至少选择一个班级'); return; }
+  const allowDl = !!(document.getElementById('qzPushAllowDl') || {}).checked;
   const arr = dbT('materials') || [];
   const d = today();
   const iso = new Date().toISOString();
@@ -44446,6 +44452,7 @@ async function cwPushDialog(btn, forceIds = null) {
         note: '来自资料' + (lesson ? ' · ' + lesson : ''),
         from: 'courseware',
         src_id: f.id,
+        allow_download: allowDl,
         date: d,
         updated_at: iso
       });
@@ -44540,6 +44547,11 @@ function cwPaintPushed() {
     + '<div class="mat-a">'
     +   (m.url ? '<a class="btn btn-sm" style="width:auto;padding:3px 9px;font-size:11.5px" href="'
     +     esc(m.url) + '" target="_blank" rel="noopener">打开</a>' : '')
+    +   '<button class="btn btn-sm" style="width:auto;padding:3px 9px;font-size:11.5px;margin-left:5px;'
+    +     (m.allow_download ? 'color:var(--brand-primary);border-color:var(--brand-primary)' : '') + '" '
+    +   'title="开启后学生端才能下载原文件；关闭时仅可在线预览" '
+    +   'onclick="cwPushDlToggle(\'' + esc(String(m.id)) + '\')">'
+    +   (m.allow_download ? '下载已开' : '下载已关') + '</button>'
     +   '<button class="btn btn-sm" style="width:auto;padding:3px 9px;font-size:11.5px;margin-left:5px" '
     +   'onclick="cwPushWithdraw(\'' + esc(String(m.id)) + '\')">撤回</button>'
     + '</div></div>').join('');
@@ -44547,6 +44559,15 @@ function cwPaintPushed() {
 window.cwPaintPushed = cwPaintPushed;
 
 /** 撤回一条推送（只撤推送，不删服务器上的课件文件） */
+/** 切换已推送文件的学生下载权限 */
+function cwPushDlToggle(id) {
+  const arr = (dbT('materials') || []).map(m =>
+    String(m.id) === String(id) ? Object.assign({}, m, { allow_download: !m.allow_download }) : m);
+  dbSet('materials', arr);
+  cwPaintPushed();
+  toast('已更新下载权限：' + (((arr.find(m=>String(m.id)===String(id))||{}).allow_download) ? '允许学生下载原文件' : '仅在线预览，禁止下载'));
+}
+window.cwPushDlToggle = cwPushDlToggle;
 function cwPushWithdraw(id) {
   const arr = (dbT('materials') || []).map(m =>
     String(m.id) === String(id) ? Object.assign({}, m, { deleted: 1 }) : m);
@@ -47253,7 +47274,8 @@ function cwCollectWorks(rows) {
          活动提交分支没有 sub_id，用姓名/学号回查 QT.board 兜底。 */
       const qsid = actQuizSubIdFor(s);
       out.push({
-        name: name, url: url, student: who, no: no, group: grp, ts: ts,
+        name: name, url: url, student: who, no: no, group: grp,
+        actSid: String(s._submission_id == null ? '' : s._submission_id), ts: ts,
         title: title,                       // 学生填的作品标题（可能为空）
         label: title || name,               // 界面上优先显示标题
         multi: visibleFiles.length > 1,      // 一人多文件时标注序号（素材不单独显示）
@@ -47449,7 +47471,7 @@ function cwWorkCardHtml(w, i) {
     + (w.multi ? '<span class="kbadge" style="left:6px;right:auto;background:rgba(0,0,0,.55)">' + (w.seq + 1) + ' / 多文件</span>' : '')
     + '<button type="button" class="act-del-btn act-work-del" '
       + 'title="删除这条提交（同时删除资料归档文件，学生可重新提交）" '
-      + 'onclick="event.stopPropagation();actDelSmart(\'' + qzJs(String(w.student || '')) + '\',\'' + qzJs(String(w.no || '')) + '\',\'' + qzJs(String(w.subId || '')) + '\',\'\')">删除</button>'
+      + 'onclick="event.stopPropagation();actDelSmart(\'' + qzJs(String(w.student || '')) + '\',\'' + qzJs(String(w.no || '')) + '\',\'' + qzJs(String(w.subId || '')) + '\',\'' + qzJs(String(w.actSid || '')) + '\')">删除</button>'
     + '</div>'
     + '<div class="meta"><div class="who">' + esc(w.student) + (w.no ? '　' + esc(w.no) : '')
     + (w.group ? '<span class="act-wgrp">' + esc(w.group) + '</span>' : '') + '</div>'
@@ -48169,13 +48191,13 @@ function quizRender(keep, skipStats){
       + '<p>大屏管收件 · 本页管分析 · 成绩页管汇总　·　服务端时间 '
       + esc((QT.now||{}).date||'') + ' ' + esc((QT.now||{}).time||'') + '</p>'
       + '<div class="qz-bar" style="margin-top:8px">'
-      + '<button type="button" class="qz-mini" onclick="quizAssignOpen()">👥 批改分工</button>'
-      + '<button type="button" class="qz-mini" onclick="quizMyTasks()">📝 我的批改任务</button></div></div>'
+      + '<button type="button" class="qz-mini" onclick="quizAssignOpen()">' + qzIc('users') + ' 批改分工</button>'
+      + '<button type="button" class="qz-mini" onclick="quizMyTasks()">' + qzIc('task') + ' 我的批改任务</button></div></div>'
       + '<div class="qz-tabs">'
-      + [['papers','📝 试卷库'],
-         ['bank','📚 试题库' + ((QT.bank||[]).length ? ' · ' + QT.bank.length : '')],
-         ['publish','📤 发布与检测'],
-         ['stats','📊 提交与成绩']].map(([k,n])=>
+      + [['papers',qzIc('papers') + ' 试卷库'],
+         ['bank',qzIc('book') + ' 试题库' + ((QT.bank||[]).length ? ' · ' + QT.bank.length : '')],
+         ['publish',qzIc('send') + ' 发布与检测'],
+         ['stats',qzIc('chart') + ' 提交与成绩']].map(([k,n])=>
           '<button type="button" class="qz-tab'+(QT.tab===k?' on':'')+'" onclick="quizTab(\''+k+'\')">'+n+'</button>').join('')
       + '</div><div id="qzBody">' + quizBodyHtml() + '</div>';
   };
@@ -48200,14 +48222,14 @@ function quizPapersHtml(){
   const cards = QT.papers.map(p =>
     '<div class="qz-card"><h4>' + esc(p.title) + '</h4>'
     + '<div class="qz-meta">' + (p.course ? '课程：' + esc(p.course) + '<br>' : '')
-    + (p.questions||[]).length + ' 题 · 满分 ' + (p.total||0) + ' 分<br>更新于 ' + esc((p.updated_at||'').slice(5,16)) + '</div>'
+    + (p.questions||[]).filter(q=>q.type!=='desc' && q.type!=='table').length + ' 题 · 满分 ' + (p.total||0) + ' 分<br>更新于 ' + esc((p.updated_at||'').slice(5,16)) + '</div>'
     + '<div class="qz-acts">'
-    + '<button type="button" class="qz-mini" onclick="quizEditorOpen(\''+esc(p.id)+'\')">✎ 编辑</button>'
-    + '<button type="button" class="qz-mini" onclick="quizPaperPreview(\''+esc(p.id)+'\')">👁 预览</button>'
-    + '<button type="button" class="qz-mini" onclick="quizAnswerOpen(\''+qzJs(p.id)+'\')">✅ 导入答案</button>'
-    + '<button type="button" class="qz-mini" onclick="quizPublishOpen(\'\',\''+esc(p.id)+'\')">📤 发布</button>'
-    + '<button type="button" class="qz-mini" onclick="quizBankAddPaper(\''+esc(p.id)+'\')">📚 加入题库</button>'
-    + '<button type="button" class="qz-mini" onclick="quizShareDialog(\''+qzJs(p.id)+'\')">🤝 分享</button>'
+    + '<button type="button" class="qz-mini" onclick="quizEditorOpen(\''+esc(p.id)+'\')">' + qzIc('edit') + ' 编辑</button>'
+    + '<button type="button" class="qz-mini" onclick="quizPaperPreview(\''+esc(p.id)+'\')">' + qzIc('eye') + ' 预览</button>'
+    + '<button type="button" class="qz-mini" onclick="quizAnswerOpen(\''+qzJs(p.id)+'\')">' + qzIc('ans') + ' 导入答案</button>'
+    + '<button type="button" class="qz-mini" onclick="quizPublishOpen(\'\',\''+esc(p.id)+'\')">' + qzIc('send') + ' 发布</button>'
+    + '<button type="button" class="qz-mini" onclick="quizBankAddPaper(\''+esc(p.id)+'\')">' + qzIc('book') + ' 加入题库</button>'
+    + '<button type="button" class="qz-mini" onclick="quizShareDialog(\''+qzJs(p.id)+'\')">' + qzIc('share') + ' 分享</button>'
     + '<button type="button" class="qz-mini danger" onclick="quizPaperDelete(\''+esc(p.id)+'\')">删除</button>'
     + '</div></div>').join('');
   /* 2026-11-06：试题库只保留顶部页签一个入口。
@@ -48215,11 +48237,11 @@ function quizPapersHtml(){
      看着像两个题库；已移除，题库数量改由页签本身显示。 */
   return '<div class="qz-bar">'
     + '<button type="button" class="btn btn-primary" style="width:auto" onclick="quizEditorOpen(\'\')">＋ 新建试卷</button>'
-    + '<button type="button" class="btn" style="width:auto" onclick="quizImportOpen()">⬆ 导入整份试卷</button>'
+    + '<button type="button" class="btn" style="width:auto" onclick="quizImportOpen()">' + qzIc('upload') + ' 导入整份试卷</button>'
     + hq('quizFormat', '看试卷导入格式')
     + '</div>'
     + (QT.papers.length ? '<div class="qz-grid">' + cards + '</div>'
-      : '<div class="qz-empty">还没有试卷：点「＋ 新建试卷」逐题配置，或「⬆ 导入整份试卷」一次载入。</div>');
+      : '<div class="qz-empty">还没有试卷：点「＋ 新建试卷」逐题配置，或「导入整份试卷」一次载入。</div>');
 }
 function qzJs(s){ return encodeURIComponent(String(s||'')).replace(/'/g, '%27'); }
 function quizPublishListHtml(){
@@ -48240,13 +48262,13 @@ function quizPublishListHtml(){
       /* 2.0.72：停止/恢复不再藏进配置弹窗的下拉第三项，直接外置成卡片首按钮。
          用工作台统一的 .qz-mini；已关闭时换成「恢复发布」，一眼看得出当前状态。 */
       + (p.state === 'closed'
-          ? '<button type="button" class="qz-mini" onclick="quizSetStatus(\''+esc(p.id)+'\',\'published\')">▶ 恢复发布</button>'
-          : '<button type="button" class="qz-mini danger" onclick="quizSetStatus(\''+esc(p.id)+'\',\'closed\')">⏹ 停止提交</button>')
-      + '<button type="button" class="qz-mini" onclick="quizOpenData(\''+esc(p.id)+'\')">📊 查看成绩分析</button>'
-      + '<button type="button" class="qz-mini" onclick="quizMyTasks()" title="打开我的批改任务，逐份批阅">✍ 人工批阅</button>'
-      + '<button type="button" class="qz-mini" onclick="quizPublishOpen(\''+esc(p.id)+'\')">✎ 配置</button>'
-      + '<button type="button" class="qz-mini" onclick="quizMakeupOpen(\''+esc(p.id)+'\')">🔄 补考</button>'
-      + '<button type="button" class="qz-mini" onclick="quizGoScreen(decodeURIComponent(\''+qzJs(p.window||'')+'\'))">🖥 去大屏窗口</button>'
+          ? '<button type="button" class="qz-mini" onclick="quizSetStatus(\''+esc(p.id)+'\',\'published\')">' + qzIc('play') + ' 恢复发布</button>'
+          : '<button type="button" class="qz-mini danger" onclick="quizSetStatus(\''+esc(p.id)+'\',\'closed\')">' + qzIc('stop') + ' 停止提交</button>')
+      + '<button type="button" class="qz-mini" onclick="quizOpenData(\''+esc(p.id)+'\')">' + qzIc('chart') + ' 查看成绩分析</button>'
+      + '<button type="button" class="qz-mini" onclick="quizMyTasks()" title="打开我的批改任务，逐份批阅">' + qzIc('task') + ' 人工批阅</button>'
+      + '<button type="button" class="qz-mini" onclick="quizPublishOpen(\''+esc(p.id)+'\')">' + qzIc('edit') + ' 配置</button>'
+      + '<button type="button" class="qz-mini" onclick="quizMakeupOpen(\''+esc(p.id)+'\')">' + qzIc('makeup') + ' 补考</button>'
+      + '<button type="button" class="qz-mini" onclick="quizGoScreen(decodeURIComponent(\''+qzJs(p.window||'')+'\'))">' + qzIc('screen') + ' 去大屏窗口</button>'
       + '<button type="button" class="qz-mini danger" onclick="quizPublishDelete(\''+esc(p.id)+'\')">删除</button>'
       + '</div></div>';
   }).join('');
@@ -48533,6 +48555,7 @@ function quizImportReadFile(input){
       if (ext === 'doc' || ext === 'xls') {
         toast('老版 ' + ext.toUpperCase() + ' 文件会自动转换解析，请稍候');
       }
+      const _ta = document.getElementById('qzImpText'); if (_ta) _ta.style.display = 'none';
       quizImportOfficePreview();     // 选完直接解析预览，少点一次
     };
     rd.readAsDataURL(f);
@@ -48572,6 +48595,7 @@ async function quizImportOfficePreview(){
     box.innerHTML = quizImportPreviewHtml(j.preview, j.warnings)
       + (j.degraded ? '<div class="qz-note" style="color:var(--status-warning)">⚠ '
         + '老版格式按纯文本提取，复杂排版与图片可能丢失；建议另存为 .docx / .xlsx 后再导入。</div>' : '');
+    try { box.scrollIntoView({block:'start', behavior:'smooth'}); } catch(e){}
   } catch (e) {
     box.innerHTML = '<div class="qz-err" style="padding:10px;border-radius:9px">' + esc(e.message) + '</div>';
   }
@@ -48647,6 +48671,7 @@ async function quizImportPreview(){
     const j = await quizApi('/api/v2/quiz/teacher/import', {text:t.value, preview:true});
     QT.imp = j.preview;
     box.innerHTML = quizImportPreviewHtml(j.preview, j.warnings);
+    try { box.scrollIntoView({block:'start', behavior:'smooth'}); } catch(e){}
   } catch(e){ box.innerHTML = '<div class="qz-err" style="padding:10px;border-radius:9px">'
     + esc(e.message) + '</div>'; }
 }
@@ -48959,11 +48984,27 @@ function quizPreviewEditor(){
 window.quizPreviewEditor = quizPreviewEditor;
 function quizPreviewToggle(){
   if (!QT.preview) return;
+  // 切换答案时保持当前阅读位置，不跳回第一题
+  const oldPanel = document.getElementById('qzPvBody');
+  const oldLayer = document.querySelector('#floatLayer .float-body');
+  const keepInner = oldPanel ? oldPanel.scrollTop : 0;
+  const keepOuter = oldLayer ? oldLayer.scrollTop : 0;
   QT.preview.showAns = !QT.preview.showAns;
   quizPreviewShell();
+  const newPanel = document.getElementById('qzPvBody');
+  const newLayer = document.querySelector('#floatLayer .float-body');
+  if (newPanel) newPanel.scrollTop = keepInner;
+  if (newLayer) newLayer.scrollTop = keepOuter;
 }
 window.quizPreviewToggle = quizPreviewToggle;
 function quizPreviewAns(q){
+  // 多空题：答案存在 blanks / blank_alts 数组里
+  const blanks = Array.isArray(q.blanks) ? q.blanks : [];
+  const alts = Array.isArray(q.blank_alts) ? q.blank_alts : [];
+  if (blanks.length) {
+    return blanks.map((v,k)=>'第'+(k+1)+'空：'+(v==null||v===''?'—':v)
+      + ((alts[k]||'').trim() ? '（另可：'+alts[k]+'）' : '')).join('；');
+  }
   const a = q.answer;
   if (a == null || a === '') return '—';
   if (Array.isArray(a)) return a.map(x=>Array.isArray(x)?x.join('='):String(x)).join('、');
@@ -48996,7 +49037,7 @@ function quizWebFilesHtml(q){
   if (!rows.length) return '<div class="qz-note" style="font-size:12px">未上传模板或素材</div>';
   return '<div class="qz-web-files">'+rows.join('')+'</div>';
 }
-function quizPreviewQBody(q){
+function quizPreviewQBody(q, show){
   const t = q.type;
   if (t==='table') return quizPreviewTable(q);
   if (t==='web') return quizWebFilesHtml(q);   // 网页题：显示已上传模板/素材，不再显示无用的输入框
@@ -49004,13 +49045,39 @@ function quizPreviewQBody(q){
     let opts = (q.options||[]).map(o=>({key:String(o.key||''),text:String(o.text||''),image:o.image||''}));
     if (!opts.length && t==='judge') opts = [{key:'A',text:'对'},{key:'B',text:'错'}];
     const allImg = opts.length>0 && opts.every(o=>o.image && !o.text.trim());
-    const body = opts.map(o=>'<label class="qzx-opt"><input type="'+(t==='multiple'?'checkbox':'radio')+'" name="qzpv_'+esc(q.id)+'">'
+    const _ansSet = show ? String(q.answer||'').split(/[,，\s、]+/).map(x=>x.trim().toUpperCase()
+      .replace('√','对').replace('×','错')).filter(Boolean) : [];
+    const body = opts.map(o=>{
+      const _on = !!_ansSet.length && (_ansSet.includes(String(o.key||'').toUpperCase()) || _ansSet.includes(String(o.text||'').trim()));
+      return '<label class="qzx-opt"'+( _on ? ' style="border-color:var(--brand-primary,#0F6E56);background:rgba(15,110,86,.10)"' : '')+'>'
+      +'<input type="'+(t==='multiple'?'checkbox':'radio')+'" name="qzpv_'+esc(q.id)+'"'+(_on?' checked':'')+'>'
       +'<span>'+(allImg?'<b class="k">'+esc(o.key)+'</b>':'<b>'+esc(o.key)+'.</b> '+qzRich(o.text,q,'qz-img-sm'))
-      +(o.image?'<img src="'+esc(o.image)+'" alt="选项 '+esc(o.key)+' 图片，点击放大">':'')+'</span></label>').join('');
+      +(o.image?'<img src="'+esc(o.image)+'" alt="选项 '+esc(o.key)+' 图片，点击放大">':'')
+      +(_on?' <b style="color:var(--brand-primary,#0F6E56);font-size:12px;margin-left:8px">✓ 正确答案</b>':'')
+      +'</span></label>';
+    }).join('');
     return allImg ? '<div class="qzx-imgopts">'+body+'</div>' : body;
   }
-  if (t==='judge') return ['对','错'].map(v=>'<label class="qzx-opt"><input type="radio" name="qzpv_'+esc(q.id)+'"><span>'+v+'</span></label>').join('');
-  if (t==='blank') return '<input class="qzx-inp" disabled placeholder="在这里填写答案" autocomplete="off">';
+  if (t==='judge') {
+    const _a = show ? String(q.answer||'').trim().replace('√','对').replace('×','错') : '';
+    return ['对','错'].map(v=>{
+      const _on = !!_a && (_a===v || _a===(v==='对'?'A':'B'));
+      return '<label class="qzx-opt"'+(_on?' style="border-color:var(--brand-primary,#0F6E56);background:rgba(15,110,86,.10)"':'')+'>'
+        +'<input type="radio" name="qzpv_'+esc(q.id)+'"'+(_on?' checked':'')+'><span>'+v
+        +(_on?' <b style="color:var(--brand-primary,#0F6E56);font-size:12px;margin-left:8px">✓ 正确答案</b>':'')+'</span></label>';
+    }).join('');
+  }
+  if (t==='blank') {
+    const blanks = Array.isArray(q.blanks) ? q.blanks : [];
+    if (show && blanks.length) {
+      return '<div class="qz-note" style="margin-bottom:5px">逐空答案：</div>'
+        + blanks.map((v,k)=>'<div class="qzx-opt" style="margin:4px 0;cursor:default"><span>第'+(k+1)+'空：</span>'
+          + '<b style="color:var(--brand-primary,#0F6E56)">'+esc(v||'—')+'</b>'
+          + ((q.blank_alts||[])[k] ? '<span style="margin-left:8px;color:var(--ink3)">另可：'+esc((q.blank_alts||[])[k])+'</span>' : '')
+          + '</div>').join('');
+    }
+    return '<input class="qzx-inp" disabled placeholder="在这里填写答案" autocomplete="off">';
+  }
   if (t==='essay') return '<textarea class="qzx-ta" disabled placeholder="写下你的回答"></textarea>';
   if (t==='match'){
     const choices = (q.choices||[]).length ? q.choices : (q.pairs||[]).map(p=>p.r);
@@ -49034,14 +49101,17 @@ function quizSubHtml(q, show){
     const imgs = (sb.imgs||[]).map(n=>q.images && q.images[n]).filter(Boolean);
     const gal = imgs.length ? '<div class="qz-img-grid">'+imgs.map(u=>
       '<img class="qz-img-sm" src="'+esc(u)+'" alt="小题图片">').join('')+'</div>' : '';
-    const ans = show && (sb.answer!=='' && sb.answer!=null)
-      ? '<div class="qzx-ans">参考答案：<span class="ok">'+esc(sb.answer)+'</span></div>' : '';
+    const _sbBlanks = Array.isArray(sb.blanks) ? sb.blanks : [];
+    const _sbAns = _sbBlanks.length
+      ? _sbBlanks.map((v,k)=>'第'+(k+1)+'空：'+(v||'—')).join('；') : String(sb.answer||'');
+    const ans = show && (_sbAns.trim()!=='')
+      ? '<div class="qzx-ans">参考答案：<span class="ok">'+esc(_sbAns)+'</span></div>' : '';
     return '<div class="qz-sub" style="margin:9px 0;padding:9px 11px;border-left:3px solid var(--brand-primary,#0F6E56);background:rgba(127,127,127,.05);border-radius:6px">'
       + '<div style="font-weight:600;margin-bottom:4px">（'+(sb.no||'?')+'）'
       + (sb.score?' <span class="qz-note">'+esc(sb.score)+' 分</span>':'')
       + ' ' + qzRich(sb.text,q,'qz-img-sm') + '</div>'
       + ((String(sb.type||'')==='judge')
-          ? quizPreviewQBody({id:String(q.id||'')+'_s'+sidx, type:'judge'}) : '')
+          ? quizPreviewQBody({id:String(q.id||'')+'_s'+sidx, type:'judge'}, show) : '')
       + ((String(sb.type||'')==='file')
           ? '<div class="qzx-img" style="margin-top:6px"><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">'
             + '<label class="btn" style="width:auto">📄 选择文件<input type="file" multiple disabled style="display:none"></label>'
@@ -49099,26 +49169,28 @@ function quizPreviewHtml(p){
       +'<span class="qzx-pill" style="padding:2px 8px;font-size:11.5px">'+esc(q.score||0)+' 分</span> '
       +qzRich(q.title,q,'qzx-title-img')+'</div>'
       +(q.title_image?'<img class="qzx-title-img" src="'+esc(q.title_image)+'" alt="题干图片">':'')
-      + ((q.subQuestions||[]).length?'':quizPreviewQBody(q)) + quizSubHtml(q, show) + ans + '</div>';
+      + ((q.subQuestions||[]).length?'':quizPreviewQBody(q, show)) + quizSubHtml(q, show) + ans + '</div>';
   }).join('');
   const foot = '<div class="qzx-foot" style="position:static;box-shadow:none;margin-top:8px"><div class="qzx-foot-in">'
     +'<span class="qzx-prog">共 '+nReal+' 题'+(nDesc?' · '+nDesc+' 条说明':'')+'</span>'
-    +'<button type="button" class="btn" onclick="quizPreviewToggle()">'
-    +(show?'🙈 隐藏答案':'👁 显示答案')+'</button>'
-    +'<button type="button" class="btn" onclick="closeFloat()">关闭预览</button></div></div>';
+    +'</div></div>';
   return '<div class="qzx-wrap" id="qzPvStudent" style="padding:0 0 6px">'+head+cards+foot+'</div>';
 }
 function quizPreviewShell(){
   if (!QT.preview) return;
   quizPreviewCss(); qzLightboxInit();
-  const body = '<div id="qzPvBody" style="max-height:64vh;overflow:auto;padding-right:4px">'
+  const body = '<div id="qzPvBody" style="max-height:76vh;overflow:auto;padding-right:4px">'
     + quizPreviewHtml(QT.preview.paper) + '</div>';
   const back = !!(QT.preview && QT.preview.fromEditor) && !!QT.editor;
   const closeFn = back
     ? 'quizPreviewBackToEditor()'
     : 'closeFloat()';
   showFloat('预览试卷 · ' + String(QT.preview.paper.title||''), body,
-    { footer:'', onClose:closeFn, closeLabel: back ? '← 返回编辑' : '关闭' });
+    { width:1180, footer:'', onClose:closeFn, closeLabel: back ? '← 返回编辑' : '关闭',
+      actions:[{ label: qzIc(QT.preview.showAns ? 'eyeOff' : 'eye')
+                 + (QT.preview.showAns ? ' 隐藏答案' : ' 显示答案'),
+                 cls:'btn-ghost', onclick:'quizPreviewToggle()',
+                 title:'随时切换显示 / 隐藏正确答案' }] });
   const layer = document.getElementById('floatLayer');
   if (layer) {
     layer.classList.add('wide');
@@ -50492,7 +50564,8 @@ async function quizShareDialog(pid) {
   if (!targets.length) { toast('请勾选要共享的老师'); return; }
   try {
     const j = await quizApi('/api/v2/quiz/teacher/share', { paper: pid, targets: targets });
-    toast('已共享给 ' + ((j && j.copies || []).length) + ' 位老师');
+    const n = ((j && j.copies) || []).length, sk = (j && j.skipped) || [];
+    toast('已共享给 ' + n + ' 位老师' + (sk.length ? '；' + sk.length + ' 位未成功（' + sk[0].reason + '）' : ''));
   } catch (e) { toast('共享失败：' + ((e && e.message) || e)); }
 }
 window.quizShareDialog = quizShareDialog;
@@ -50687,7 +50760,13 @@ async function quizPublishSave(id){
   const title = v('qzPubTitle').trim() || (paper?paper.title:'未命名测验');
   const dupe = quizActivePubForPaper(paperId, id, title);
   if (dupe) { await quizAlreadyPublishedDialog(dupe); return; }
-  const savePath = v('qzPubCourse') || (paper||{}).course || '';
+  const savePath = String(v('qzPubCourse') || (paper||{}).course || '').trim();
+  /* 提交资料保存位置必选：学生提交的文件要归档到该文件夹，不设无法发布 */
+  if (!savePath) {
+    toast('请先选择「提交资料保存位置」再发布');
+    const el = document.getElementById('qzPubCourse'); if (el) el.focus();
+    return;
+  }
   const payload = { id:id||'', paper_id:paperId, title:title, course:savePath,
     class_ids:classes, open_at:v('qzPubOpen').replace('T',' '), close_at:v('qzPubClose').replace('T',' '),
     max_attempts:Number(v('qzPubMax'))||1, allow_multiple:ck('qzPubMulti'),
@@ -51030,6 +51109,36 @@ function quizQuestionStatHtml(q, i, t, dispNo, showSec) {
 }
 window.quizQuestionStatHtml = quizQuestionStatHtml;
 
+/* 测验卡片统一线性图标（工作台主题：currentColor，14px，无彩色 emoji） */
+function qzIc(name){
+  const P = {
+    edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff:'<path d="M3 3l18 18"/><path d="M10.6 10.6a3 3 0 0 0 4.2 4.2"/><path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4"/>',
+    ans:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>',
+    send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+    share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M8.6 10.5l6.8-4"/>',
+    papers:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/>',
+    chart:'<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8" rx="0.5"/><rect x="12" y="6" width="3" height="12" rx="0.5"/><rect x="17" y="13" width="3" height="5" rx="0.5"/>',
+    upload:'<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+    users:'<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5"/><path d="M17 14a5 5 0 0 1 4 5"/>',
+    task:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 10 2 2 4-4"/><path d="M8 16h8"/>',
+    play:'<polygon points="6 4 20 12 6 20 6 4"/>',
+    stop:'<rect x="5" y="5" width="14" height="14" rx="2"/>',
+    makeup:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    screen:'<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>',
+    trash:'<path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14"/><path d="M10 11v6M14 11v6"/>',
+    grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    list:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+    globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
+    printer:'<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 15h12v6H6z"/>',
+    image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    download:'<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'
+  };
+  return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px" aria-hidden="true">'+(P[name]||'')+'</svg>';
+}
+window.qzIc = qzIc;
 function quizDataHtml(){
   const opts = QT.publishes.map(p=>'<option value="'+esc(p.id)+'"'+(String(QT.curPub)===String(p.id)?' selected':'')+'>'+esc(p.title)+'</option>').join('');
   const s = QT.stats;
@@ -51069,8 +51178,8 @@ function quizDataHtml(){
     + '<div class="qz-bar"><label class="qz-note">选择测验</label>'
     + '<select id="qzPubSel" class="qz-sel" style="width:auto;min-width:210px" onchange="quizSelectPub(this.value)" '+(opts?'':'disabled')+'>'
     + (opts||'<option value="">暂无测验</option>') + '</select>'
-    + '<button type="button" class="qz-mini" onclick="quizStatsLoad()">🔄 刷新</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportMenuToggle(event)">⬇ 导出 ▾</button>'
+    + '<button type="button" class="qz-mini" onclick="quizStatsLoad()"> ' + qzIc('makeup') + ' 刷新</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportMenuToggle(event)"> ' + qzIc('download') + ' 导出 ▾</button>'
     + '<span class="qz-note">共 '+(s?s.submitted:0)+' 人提交 · 平均 '+(s?s.avg:0)+' 分 · 满分 '+(s?s.full:0)+'</span></div>'
     + '<div id="qzExpMenu" class="qz-exp-menu"></div>'
     + '<div id="qzStatsBody" data-qz-keep="stats">'+inner+'</div>';
@@ -51113,16 +51222,16 @@ window.quizStatsLoad = quizStatsLoad;
 function quizExportMenuToggle(ev){
   const m = document.getElementById('qzExpMenu'); if(!m) return;
   if (m.classList.contains('on')) { m.classList.remove('on'); return; }
-  m.innerHTML = '<button type="button" class="qz-mini" onclick="quizExportCsv(false)">📄 CSV总分</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportCsv(true)">📊 CSV明细</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportXlsx(false)">📗 Excel总分</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportXlsx(true)">📗 Excel明细</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportStats(\'html\')">🌐 网页 HTML</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportStats(\'pdf\')">📕 PDF（打印）</button>'
-    + '<button type="button" class="qz-mini" onclick="quizExportStats(\'png\')">🖼 图片 PNG</button>'
+  m.innerHTML = '<button type="button" class="qz-mini" onclick="quizExportCsv(false)"> ' + qzIc('papers') + ' CSV总分</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportCsv(true)"> ' + qzIc('list') + ' CSV明细</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportXlsx(false)"> ' + qzIc('book') + ' Excel总分</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportXlsx(true)"> ' + qzIc('task') + ' Excel明细</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportStats(\'html\')"> ' + qzIc('globe') + ' 网页 HTML</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportStats(\'pdf\')"> ' + qzIc('printer') + ' PDF（打印）</button>'
+    + '<button type="button" class="qz-mini" onclick="quizExportStats(\'png\')"> ' + qzIc('image') + ' 图片 PNG</button>'
     + ((QT.stats && QT.stats.makeup && (QT.stats.makeup.students||[]).length)
-        ? '<button type="button" class="qz-mini" onclick="quizExportCsv(false,true)">📄 补考班 CSV总分</button>'
-          + '<button type="button" class="qz-mini" onclick="quizExportCsv(true,true)">📊 补考班 CSV明细</button>'
+        ? '<button type="button" class="qz-mini" onclick="quizExportCsv(false,true)"> ' + qzIc('papers') + ' 补考班 CSV总分</button>'
+          + '<button type="button" class="qz-mini" onclick="quizExportCsv(true,true)"> ' + qzIc('list') + ' 补考班 CSV明细</button>'
           + '<button type="button" class="qz-mini" onclick="quizExportXlsx(false,true)">📗 补考班 Excel总分</button>'
           + '<button type="button" class="qz-mini" onclick="quizExportXlsx(true,true)">📗 补考班 Excel明细</button>'
         : '')
@@ -53213,10 +53322,15 @@ function actQuizSubIdFor(s){
      或 QT.board 是旧快照，三处就一起没按钮。这里加一条最可靠的来源：
      测验文件 URL 形如 /api/v2/quiz/file?sub=sub8&q=...&n=1，sub 就是提交 id，
      直接从行里的 _files / attachment / files 提取，不依赖 board 快照。 */
-  const direct = (s && s.from === 'quiz' && (s.sub_id || s._quiz_sub_id))
-    ? String(s.sub_id || s._quiz_sub_id)
-    : (s && s._quiz_sub_id ? String(s._quiz_sub_id) : '')
-      || (s && s.sub_id ? String(s.sub_id) : '');
+  /* 2026-12-28：像素画/学习单等「活动提交」的 sub_id 是纯数字活动记录号，
+     不是测验提交 id（sub8 这种）。以前无脑取 s.sub_id 会把活动删除误送到
+     quiz/teacher/sub-delete，报「提交记录不存在」，且永远删不掉作品墙里的文件。
+     只有明确来自测验、或带 _quiz_sub_id、或形如 sub<N> 才认作测验提交 id。 */
+  if (s && s._submission_id != null && !(s.from === 'quiz' || s._fromBoard || s._quiz_sub_id))
+    return '';
+  const _rawSid = s && (s._quiz_sub_id || s.sub_id) ? String(s._quiz_sub_id || s.sub_id) : '';
+  const direct = (s && (s.from === 'quiz' || s._quiz_sub_id) && _rawSid)
+    || (/^sub\d/i.test(_rawSid) ? _rawSid : '');
   if (direct) return direct;
   /* 从这条提交自带的文件地址里反查 sub=（最稳，文件地址一定有） */
   const links = [];
@@ -53390,6 +53504,7 @@ async function actDelSmart(name, no, hintSid, actSid){
   name = dec(name).trim(); no = dec(no).trim();
   let subId = dec(hintSid).trim(), sheetTask = '';
   actSid = dec(actSid).trim();
+  if (!subId && /^\d+$/.test(actSid)) return actDelSub(actSid);
   /* 2026-12-21 23:56：SSE 局部刷新渲染的按钮 hintSid 可能为空；先无条件回查全局
       board 按姓名/学号取当前真实 sub_id，再退回原来的带 task 查询。 */
   if (!subId) {
@@ -53464,26 +53579,9 @@ async function actDelSmart(name, no, hintSid, actSid){
       if (no) hit = rows.find(s => String((s && (s['学号'] || s.student_no || s.sid)) || '').trim() === no);
       if (!hit && name) hit = rows.find(s => String((s && (s['姓名'] || s.name)) || '').trim() === name);
       if (hit) {
-        /* 2026-12-22 00:06：SSE 刷新出来的按钮可能带空 sub_id，前面两轮回查偶发
-           落空后会误入「活动提交删除」actDelSub —— 那删的是学习单副本，测验
-           提交记录纹丝不动，老师就得点第二次。这里再回查一次全局测验看板，
-           只要该学生有测验提交，一律走 actQuizDelSub（支持姓名/学号兜底删净）。 */
-        const hitNo = String(hit['学号'] || hit.student_no || hit.sid || '').trim();
-        const hitName = String(hit['姓名'] || hit.name || '').trim();
-        try {
-          const qb = await quizApi('/api/v2/quiz/board');
-          const qw = (qb && qb.board && qb.board.windows) || {};
-          let qhit = null;
-          for (const w of Object.keys(qw)) {
-            for (const r of (qw[w] || [])) {
-              if (!r) continue;
-              const rn = String(r.no || '').trim(), rm = String(r.name || '').trim();
-              if ((hitNo && rn === hitNo) || (hitName && rm === hitName)) { qhit = r; break; }
-            }
-            if (qhit) break;
-          }
-          if (qhit) return actQuizDelSub(String(qhit.sub_id || ''), hitName || name, hitNo || no);
-        } catch (e) {}
+        /* 2026-12-28：已确认没有测验 sub_id 且命中了活动提交记录，
+           直接删这条活动提交（含归档文件）。不再回查测验看板误路由，
+           否则删像素画作品时会错删该生的测验提交，或报「提交记录不存在」。 */
         const sheetSid = String(hit._submission_id == null ? '' : hit._submission_id).trim();
         if (/^\d+$/.test(sheetSid)) return actDelSub(sheetSid);
       }

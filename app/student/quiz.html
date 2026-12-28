@@ -90,8 +90,19 @@ html[data-mode="dark"] .qzx-err{background:rgba(240,121,111,.16);border-color:rg
   function api(url,opt){var _o=Object.assign({credentials:'same-origin',
       headers:{'Content-Type':'application/json'}},opt||{});
       _o.headers=Object.assign({},_o.headers||{},{'X-WB-Role':'student'});  /* 2026-11-29 会话 cookie 分离 */
-      return fetch(url,_o).then(function(r){
-      return r.json().catch(function(){return {};}).then(function(j){j._status=r.status;return j;});});}
+      var _once=function(){
+        var _ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+        if(_ctl) _o.signal=_ctl.signal;
+        var _tm=setTimeout(function(){try{_ctl.abort();}catch(e){}},15000);
+        return fetch(url,_o).then(function(r){
+          return r.json().catch(function(){return {};}).then(function(j){j._status=r.status;return j;});})
+          .finally(function(){clearTimeout(_tm);});
+      };
+      // TLS 偶发抖动时服务端可能不回响应；只读请求自动重试一次
+      return _once().catch(function(e){
+        if(!_o.method || String(_o.method).toUpperCase()==='GET') return _once();
+        throw e;
+      });}
   function qs(k){var m=new RegExp('[?&]'+k+'=([^&]*)').exec(location.search);
     return m?decodeURIComponent(m[1]):'';}
   function toast(msg){
@@ -329,7 +340,7 @@ function qzSubHtml(q){
     /* 2026-12-21：网页设计题不再拦截整份答卷提交，也不显示「未完成」错误提示。 */
     /* 已提交且老师开启「提交后可查看试卷」：试卷正文不再下发，
        但网页设计题仍给一个只读查看入口（不能改、也不能再次提交）。 */
-    var reviewWeb=(!can && p.allow_review && !locked) ? webReviewHtml(paper) : '';
+    var reviewWeb=(!can && p.allow_review && !locked) ? reviewWebHtml(paper) : '';
     var foot='<div class="qzx-foot"><div class="qzx-foot-in">'
       +'<span class="qzx-prog" id="qzxProg">共 '+Object.keys(counters).reduce(function(a,k){return a+counters[k];},0)+' 题</span>'
       +(can?'<button class="btn" id="qzxSubmit">'+qzxSubmitLabel(p,tries)+'</button>'
@@ -675,9 +686,12 @@ function qzSubHtml(q){
       fq.forEach(function(qid){
         S.qfiles[qid].forEach(function(x){ fd.append('file_'+qid,x.file,x.name); });
       });
+      var _sctl=(typeof AbortController!=='undefined')?new AbortController():null;
+      var _stm=setTimeout(function(){try{_sctl.abort();}catch(e){}},15000);
       req=fetch('/api/v2/quiz/student/submit',{method:'POST',body:fd,
-        credentials:'same-origin',headers:{'X-WB-Role':'student'}})
-        .then(function(r){return r.json().catch(function(){return {};});});
+        credentials:'same-origin',headers:{'X-WB-Role':'student'},signal:_sctl?_sctl.signal:undefined})
+        .then(function(r){return r.json().catch(function(){return {};});})
+        .finally(function(){clearTimeout(_stm);});
     } else {
       req=api('/api/v2/quiz/student/submit',{method:'POST',body:JSON.stringify({pub:PUB,answers:answers,void_ts:Number(S.voidBase||0)})});
     }
@@ -697,8 +711,10 @@ function qzSubHtml(q){
           /* 次数用完时回执卡片本身就是成功提示，不再弹 toast */
         });
       }).catch(function(){
-        S.busy=false; toast('连不上老师电脑，请确认在同一 Wi-Fi');
-        if(btn){btn.disabled=false;btn.textContent=qzxSubmitLabel(p,tries);}
+        S.busy=false;
+        if(S.receipt){ render(); toast('已提交成功，刷新状态失败请稍后重试'); }
+        else { toast('提交请求被中断，请检查网络后重试');
+               if(btn){btn.disabled=false;btn.textContent=qzxSubmitLabel(p,tries);} }
       });
   }
   function fmt(v){
@@ -888,7 +904,7 @@ function qzSubHtml(q){
     if(!r) return '';
     return receiptPaperHtml(r);
   }
-  function boot(){
+  function boot(retry){
     if(!PUB){$('#qzxApp').innerHTML='<div class="qzx-err">缺少测验编号，请从学生端「测验」页进入。</div>';return;}
     api('/api/v2/quiz/student/paper?pub='+encodeURIComponent(PUB)).then(function(j){
       if(!j.ok){ $('#qzxApp').innerHTML='<div class="qzx-err">'+esc(j.msg||'打不开这份测验')
@@ -910,8 +926,18 @@ function qzSubHtml(q){
         }
         render();
       });
-    }).catch(function(){
-      $('#qzxApp').innerHTML='<div class="qzx-err">连不上老师电脑，请确认在同一 Wi-Fi 后刷新。</div>';
+    }).catch(function(e){
+      // 偶发断连自动延迟重试一次；仍失败才显示错误页
+      var _d=(e&&e.name?e.name+': ':'')+(e&&e.message?e.message:'');
+      if((retry||0)<2){
+        setTimeout(function(){ boot((retry||0)+1); }, 1200);
+        $('#qzxApp').innerHTML='<div class="qzx-err">正在重新加载试卷…<br>'
+          +'<span style="font-size:12px;opacity:.75">'+esc(_d||'请求被中断')+'</span></div>';
+        return;
+      }
+      $('#qzxApp').innerHTML='<div class="qzx-err">加载试卷失败，请点下方重试。<br>'
+        +'<span style="font-size:12px;opacity:.75">'+esc(_d||'请求被中断')+'</span><br><br>'
+        +'<button type="button" class="btn" onclick="location.reload()">重新加载</button></div>';
     });
   }
   boot();

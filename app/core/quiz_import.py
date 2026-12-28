@@ -258,15 +258,58 @@ def normalize_inline_answer(val, q):
     return (parts[0] if parts else v), (parts[1:] if parts else [])
 
 
+def _marks_are_noise(paper):
+    """整份试卷正文都被标红（如红色字体排版）时，彩色标记不是答案标注。
+    统计 [[ANS]] 覆盖字符占正文比例，超过 30% 即判定为「非答案彩标」，
+    此时只去标记壳，绝不抠掉题干/选项文字。"""
+    chunks = []
+    for q in (paper.get("questions") or []):
+        if not isinstance(q, dict):
+            continue
+        chunks.append(str(q.get("title") or ""))
+        for o in (q.get("options") or []):
+            if isinstance(o, dict):
+                chunks.append(str(o.get("text") or ""))
+        for sb in (q.get("subQuestions") or []):
+            if isinstance(sb, dict):
+                chunks.append(str(sb.get("text") or ""))
+    text = "\n".join(chunks)
+    if not text:
+        return False
+    inner = sum(len(m.group(1)) for m in _ANS_MARK_RE.finditer(text))
+    return inner > 0 and inner / max(1, len(text)) > 0.30
+
+
 def apply_inline_answers(paper):
     """把内嵌/彩色答案回填到题目，并把答案从题干里清掉，防止泄题。"""
     if not isinstance(paper, dict):
         return paper, 0, []
+    # 整卷红字排版：只去 [[ANS]] 壳，保留全部正文，不把题干当答案抠掉
+    if _marks_are_noise(paper):
+        def _strip_all(v):
+            if isinstance(v, str):
+                return v.replace(_ANS_OPEN, "").replace(_ANS_CLOSE, "")
+            if isinstance(v, list):
+                return [_strip_all(x) for x in v]
+            if isinstance(v, dict):
+                return {k: _strip_all(x) for k, x in v.items()}
+            return v
+        return {k: _strip_all(v) for k, v in paper.items()}, 0, []
     n = 0
     for q in (paper.get("questions") or []):
         if not isinstance(q, dict):
             continue
-        title, marks = strip_answer_marks(q.get("title"), placeholder="（ ）")
+        raw_title = str(q.get("title") or "")
+        if q.get("type") == "desc":
+            # 说明/材料里的红字是强调，不是答案：只去掉 [[ANS]] 壳，不抠文字
+            title, marks = strip_answer_marks(raw_title)
+        else:
+            title, marks = strip_answer_marks(raw_title, placeholder="（ ）")
+            # 整段题干被标红时抠完只剩括号 → 只去标记壳，保留题干文字
+            body = re.sub(r"[（(）)\s＿_—－?？·…]", "", title)
+            if not body and marks:
+                title, _ = strip_answer_marks(raw_title)
+                marks = []
         title = re.sub(r"[（(]\s*[（(]\s*[)）]\s*[)）]", "（ ）", title)
         opt_marks = []
         for o in (q.get("options") or []):
@@ -278,6 +321,8 @@ def apply_inline_answers(paper):
             clean, om = strip_answer_marks(raw_opt)
             if _ANS_OPEN in raw_opt:
                 clean = raw_opt.replace(_ANS_OPEN, "").replace(_ANS_CLOSE, "").strip()
+            # 去掉选项文字里重复的字母前缀（如「A. 4层」→「4层」）
+            clean = re.sub(r"^[A-Za-z]\s*[.、．)）]\s*", "", clean).strip()
             o["text"] = clean
             if om:
                 opt_marks.append((str(o.get("key") or "").upper(), om[0]))
@@ -513,6 +558,12 @@ def parse_paper_text(text, default_title="导入试卷"):
     # Word 常把选项前的空格存成零宽空格 U+200B，必须清掉才能识别 A./B. 选项标记
     text = str(text or "").replace("\u200b", "").replace("\ufeff", "") \
                 .replace("\r\n", "\n").replace("\r", "\n").strip()
+    # 整卷正文都是红字（彩色字体排版）时，[[ANS]] 不是答案标注：
+    # 必须在解析前只去标记壳、保留全文，否则整段题干会被当成答案抠空
+    if text:
+        _inner = sum(len(m.group(1)) for m in _ANS_MARK_RE.finditer(text))
+        if _inner / max(1, len(text)) > 0.30:
+            text = text.replace(_ANS_OPEN, "").replace(_ANS_CLOSE, "")
     if not text:
         return {"ok": False, "errors": ["试卷内容是空的"], "warnings": [], "paper": None}
 
@@ -854,7 +905,8 @@ def parse_paper_text(text, default_title="导入试卷"):
                 "warnings": warns, "paper": None}
 
     # 内嵌答案（题干括号 / 「答案：」/ Word 彩色标注）回填，并从题干清掉
-    _, n_inline, w_inline = apply_inline_answers({"questions": questions})
+    _cleaned, n_inline, w_inline = apply_inline_answers({"questions": questions})
+    questions = _cleaned.get("questions") or questions
     if n_inline:
         warns.extend(w_inline)
 
@@ -882,7 +934,8 @@ def parse_paper_text(text, default_title="导入试卷"):
             r"(?:[\s\u3000]*覆盖[^。；;]*?)?\s*$")
         meta["desc"] = "\n".join(x for x in intro_lines
                                   if x.strip() and not _overview.match(x.strip())).strip()
-    paper = {"title": meta["title"], "course": meta["course"], "desc": meta["desc"],
+    paper = {"title": meta["title"], "course": meta["course"],
+             "desc": strip_answer_marks(meta["desc"])[0],
              "no_mode": "section", "questions": questions}
     # 卷内自带答案：紧跟题目的已在上面写入，这里再按题号扫一遍答案区/末尾答案
     try:
@@ -948,7 +1001,7 @@ def _from_json(d, default_title):
         return {"ok": False, "errors": ["JSON 里没有有效题目"], "warnings": [], "paper": None}
     paper = {"title": str(d.get("title") or src.get("title") or default_title),
              "course": str(d.get("course") or ""),
-             "desc": str(d.get("desc") or src.get("intro") or ""),
+             "desc": strip_answer_marks(str(d.get("desc") or src.get("intro") or ""))[0],
              "questions": out}
     return {"ok": True, "paper": paper, "warnings": warns, "errors": []}
 
@@ -1227,6 +1280,71 @@ def _doc_via_soffice(blob, default_title):
         except Exception: pass
 
 
+def apply_table_answers(paper, tables):
+    """卷末「题号/答案/解析」答案表回填到题目（按题型分段、题号匹配）。
+    只填空答案，不覆盖题干内嵌答案；判断题 √/× 转 对/错。"""
+    if not paper or not tables:
+        return 0
+    qs = paper.get("questions") or []
+    ans_tables = []
+    for tb in tables:
+        if not tb:
+            continue
+        head = [_norm_head(x) for x in (tb[0] or [])]
+        if "题号" in head and "答案" in head:
+            qi, ai = head.index("题号"), head.index("答案")
+            an = head.index("解析") if "解析" in head else -1
+            rows = []
+            for r in tb[1:]:
+                if not r or qi >= len(r) or ai >= len(r):
+                    continue
+                no = str(r[qi] or "").strip()
+                if not no.isdigit():
+                    continue
+                ans = str(r[ai] or "").strip().replace("√", "对").replace("×", "错")
+                ana = str(r[an] or "").strip() if an >= 0 and an < len(r) else ""
+                rows.append((int(no), ans, ana))
+            if rows:
+                ans_tables.append(rows)
+    if not ans_tables:
+        return 0
+    # 按题型分段：题号回落或题型变化即新段（单选1-20 / 判断1-10 ...）
+    segs, cur, prev = [], [], None
+    for q in qs:
+        if q.get("type") in ("desc", "table"):
+            continue
+        no, t = int(q.get("qno") or 0), q.get("type")
+        if cur and (no <= prev[0] or t != prev[1]):
+            segs.append(cur)
+            cur = []
+        cur.append(q)
+        prev = (no, t)
+    if cur:
+        segs.append(cur)
+    n = 0
+    for rows, seg in zip(ans_tables, segs):
+        m = {no: (ans, ana) for no, ans, ana in rows}
+        for q in seg:
+            if str(q.get("answer") or "").strip():
+                continue
+            hit = m.get(int(q.get("qno") or 0))
+            if hit:
+                q["answer"] = hit[0]
+                if hit[1] and not q.get("analysis"):
+                    q["analysis"] = hit[1]
+                n += 1
+        # 题号重启的段（如判断题 21-30 对答案表 1-10）：行数一致时按段内顺序对应
+        if len(rows) == len(seg) and any(not str(q.get("answer") or "").strip() for q in seg):
+            for q, (_, ans, ana) in zip(seg, rows):
+                if str(q.get("answer") or "").strip():
+                    continue
+                q["answer"] = ans
+                if ana and not q.get("analysis"):
+                    q["analysis"] = ana
+                n += 1
+    return n
+
+
 def parse_office_blob(filename, blob, default_title="导入试卷"):
     """Office 文件 → 与 parse_paper_text 同结构的结果（含 degraded 标记）。
 
@@ -1249,11 +1367,17 @@ def parse_office_blob(filename, blob, default_title="导入试卷"):
             res = parse_table_rows(tbl, default_title)
         if not res or not res.get("ok"):
             res = parse_paper_text(r.get("text") or "", default_title)
+            # 卷末「题号/答案/解析」表回填答案
+            if res.get("ok") and r.get("tables"):
+                apply_table_answers(res["paper"], r["tables"])
             # 没有被当成「题目表」的 Word 表格也别丢：作为题目说明保留原文
             if res.get("ok") and r.get("tables"):
                 qs = res["paper"].setdefault("questions", [])
                 for ti, tb in enumerate(r["tables"]):
                     if not tb or tb is tbl:
+                        continue
+                    _h = [_norm_head(x) for x in (tb[0] or [])]
+                    if "题号" in _h and "答案" in _h:   # 答案表不作为题目展示
                         continue
                     rows = [[str(c or "").strip() for c in row]
                             for row in tb if any(str(c or "").strip() for c in row)]

@@ -436,11 +436,22 @@ def _quiz_unarchive_files(rec):
             for _ans in (rec.get("answers") or {}).values():
                 if not isinstance(_ans, dict):
                     continue
+                # 归档时按 label+ext 命名（见 _quiz_archive_files），
+                # 只收原始文件名会漏掉「第1题-像素画.png」这类归档副本
+                _lb = LEG.CW.safe_name(str(_ans.get("label") or "")).lower()
                 for _f in (_ans.get("files") or []):
                     if isinstance(_f, dict):
                         _n = str(_f.get("name") or "").strip()
                         if _n:
-                            wanted.add(os.path.basename(_n).lower())
+                            _base = os.path.basename(_n).lower()
+                            wanted.add(_base)
+                            _ext = os.path.splitext(_base)[1]
+                            if _lb and _ext:
+                                wanted.add(_lb + _ext)
+                        _flb = LEG.CW.safe_name(str(_f.get("label") or "")).lower()
+                        _fext = os.path.splitext(os.path.basename(str(_f.get("name") or "")))[1].lower()
+                        if _flb and _fext:
+                            wanted.add(_flb + _fext)
         except Exception:
             pass
         for _suf in ("-网页作品.png", "-网页源码.html"):
@@ -452,7 +463,9 @@ def _quiz_unarchive_files(rec):
                 low = fn.lower()
                 if wanted:
                     bare = re.sub(r"^第\d+题-[^_]*_", "", low)
-                    if low not in wanted and bare not in wanted:
+                    # 归档名带题号/题目标签前缀，用子串双向匹配覆盖
+                    if not (low in wanted or bare in wanted
+                            or any(w in low for w in wanted if len(w) >= 4)):
                         continue
                 rel = LEG.CW.rel_of(os.path.join(dirpath, fn)) or os.path.relpath(os.path.join(dirpath, fn), root)
                 try:
@@ -844,23 +857,79 @@ def _quiz_cross(handler, path, body):
     if not targets:
         handler._json({"ok": False, "msg": "没有可用的目标教师账号"}, 400)
         return True
-    copies = []
+    copies, skipped = [], []
     for tid in targets:
+        # 目标账号的加密密钥只有对方登录后才在内存里；没解锁就别写，
+        # 否则 save_paper 先把试卷塞进内存、_save() 再抛错，造成「报失败却收到多份重复」
+        tgt_fek = ENC.cached_account_fek(tid)
+        _enc_ready = bool((ACCOUNTS.enc_status(tid) or {}).get("ready"))
+        # 未启用文件加密的账号是明文存储，没有 FEK 也完全可写；
+        # 只有「已启用加密但密钥未解锁」才是目标老师未登录。
+        if _enc_ready and not tgt_fek:
+            skipped.append({"target": tid, "reason": "目标老师尚未登录（数据密钥未解锁），请对方先登录一次"})
+            STORE.audit("teacher", "share-quiz-fail", "%s 目标账号密钥未解锁" % tid)
+            continue
+        old_fek = ENC.get_fek()
         try:
+            # 明文账号必须显式清空 FEK，否则会沿用源账号密钥加密写进对方目录
+            ENC.set_fek(tgt_fek if _enc_ready else None)
+            dstq = QUIZ.for_account(tid)
+            # 目标账号是否加密决定落盘形态：明文账号必须把 _locked 置 False，
+            # 否则 save_paper 的 _save() 会按密文账号要求 FEK，误报「数据密钥不可用」
+            try:
+                dstq._locked = bool(_enc_ready)
+            except Exception:
+                pass
+            # 幂等：对方已有同名且同题量的试卷就不再复制，避免重复点击刷出多份
+            _dup = any(
+                str(x.get("title") or "") == str(src.get("title") or "")
+                and len(x.get("questions") or []) == len(src.get("questions") or [])
+                for x in (dstq.data.get("papers") or {}).values()
+            )
+            if _dup:
+                skipped.append({"target": tid, "reason": "对方已有同名试卷，未重复创建"})
+                continue
             # 目标账号自动生成新 id，不覆盖对方已有试卷；题目保留原答案
-            newp = QUIZ.for_account(tid).save_paper({
+            newp = dstq.save_paper({
                 k: v for k, v in src.items() if k != "id"
             })
             if newp:
                 copies.append({"target": tid, "id": newp.get("id"),
                                "title": newp.get("title")})
+            else:
+                skipped.append({"target": tid, "reason": "保存失败"})
         except Exception as e:
-            STORE.audit("teacher", "share-quiz-fail", "%s %s" % (tid, e))
+            # 2026-12-28：落盘后恢复 FEK / 通知阶段偶发异常也会触发这里，
+            # 而试卷其实已经写进目标账号。核实副本确已落地就当成功，避免误报失败。
+            _landed = False
+            try:
+                ENC.set_fek(tgt_fek if _enc_ready else None)
+                _dst = QUIZ.for_account(tid)
+                _landed = any(
+                    str(x.get("title") or "") == str(src.get("title") or "")
+                    and len(x.get("questions") or []) == len(src.get("questions") or [])
+                    for x in (_dst.data.get("papers") or {}).values()
+                )
+            except Exception:
+                pass
+            import traceback as _tb
+            try:
+                STORE.audit("teacher", "share-quiz-fail",
+                            "%s %s" % (tid, _tb.format_exc()[-600:]))
+            except Exception:
+                pass
+            if _landed:
+                copies.append({"target": tid, "title": str(src.get("title") or "")})
+            else:
+                skipped.append({"target": tid, "reason": str(e)[:80]})
+        finally:
+            ENC.set_fek(old_fek)
     if not copies:
-        handler._json({"ok": False, "msg": "分享失败，目标账号可能不可写"}, 500)
+        _why = "；".join(x["reason"] for x in skipped) or "目标账号可能不可写"
+        handler._json({"ok": False, "msg": "分享失败：" + _why, "skipped": skipped}, 500)
         return True
     STORE.audit("teacher", "share-quiz", "%s → %s" % (pid, ",".join(t for t in targets)))
-    handler._json({"ok": True, "copies": copies})
+    handler._json({"ok": True, "copies": copies, "skipped": skipped})
     return True
 
 
@@ -3228,6 +3297,11 @@ class Handler(LEG.Handler):
             # 这些内部细节送给任何能触发错误的人。
             eid = "%08x" % (int(time.time() * 1000) & 0xFFFFFFFF)
             sys.stderr.write("[get] %s -> [%s] %r\n" % (path, eid, e))
+            if path.startswith("/api/v2/quiz/student/"):
+                try:
+                    STORE.audit("student", "quiz-get-fail", "%s [%s] %s" % (path, eid, str(e)[:300]))
+                except Exception:
+                    pass
             try:
                 self._json({"ok": False, "msg": "服务端出错了（错误号 %s），请查看服务端日志（docker compose logs workbench）" % eid}, 500)
             except Exception:
@@ -3999,6 +4073,16 @@ class Handler(LEG.Handler):
         # 走 ?download=1 强制 attachment，否则浏览器多数内联打开、点了像没反应。
         # 鉴权已在上面 _courseware_resolve 完成，这里只切换响应头。
         if qs and str((qs.get("download") or [""])[0]) in ("1", "true", "yes"):
+            # 下载权限：教师端未开启 allow_download 的推送文件，学生只能在线预览
+            _ss = self._session("student")
+            if _ss and _ss.get("role") == "student":
+                _r = student_row(_ss.get("student_id"))
+                _mid = self._material_of_file(fid, _student_class_set(_r)) if _r else None
+                _mrow = next((x for x in STORE.table_rows("materials")
+                              if _mid and str(x.get("id")) == str(_mid)), None)
+                if not _mrow or not _mrow.get("allow_download"):
+                    return self._html(_tip_page("老师未开放下载权限",
+                        "这份资料只允许在线查看，不能下载原文件。如需保存请联系老师开启下载权限。"), 403)
             return self._serve_abs(full, download=True, name=os.path.basename(full))
         # 学生打开网页学习单 → 转到带票的注入页（见 _sheet_task_of_file）。
         # 老师预览不受影响（role=teacher）；图片/PDF 等非网页也不动。
@@ -4021,6 +4105,49 @@ class Handler(LEG.Handler):
                 return self._redirect(self._sheet_entry_url(r, task, course))
         return self._serve_abs(full)
 
+    def _student_dl_allowed(self, fid):
+        """该学生对这个下发文件是否有下载原文件权限（教师端 allow_download）。"""
+        # 必须强制读学生 cookie：同机教师/学生同时登录时 _session() 会先读
+        # 到教师会话，导致权限校验被当成教师而放行原始 PDF
+        ss = self._session("student")
+        if not ss or ss.get("role") != "student":
+            return True
+        r = student_row(ss.get("student_id"))
+        mid = self._material_of_file(fid, _student_class_set(r)) if r else None
+        mrow = next((x for x in STORE.table_rows("materials")
+                     if mid and str(x.get("id")) == str(mid)), None)
+        return bool(mrow and mrow.get("allow_download"))
+
+    def _pdf_readonly_html(self, pdf_path):
+        """未开放下载权限时：把 PDF 逐页栅格化成内嵌图片只读页，
+        不暴露 PDF 文件地址，避开浏览器 PDF 查看器的「打印 / 另存为」。"""
+        import base64 as _b64, glob as _glob, hashlib as _md5, subprocess as _sp, tempfile as _tmp
+        try:
+            key = _md5.md5((str(pdf_path) + str(os.path.getmtime(pdf_path))).encode()).hexdigest()[:12]
+            cache = os.path.join(_tmp.gettempdir(), "wb_pv_" + key)
+            os.makedirs(cache, exist_ok=True)
+            imgs = sorted(_glob.glob(os.path.join(cache, "p-*.jpg")))
+            if not imgs:
+                _sp.run(["pdftoppm", "-jpeg", "-jpegopt", "quality=72", "-r", "100",
+                         str(pdf_path), os.path.join(cache, "p")],
+                        check=True, timeout=180,
+                        stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+                imgs = sorted(_glob.glob(os.path.join(cache, "p-*.jpg")))
+            parts = []
+            for p in imgs[:80]:
+                with open(p, "rb") as fh:
+                    parts.append('<img src="data:image/jpeg;base64,' + _b64.b64encode(fh.read()).decode()
+                                 + '" style="display:block;max-width:100%;margin:0 auto 10px">')
+            return ('<!doctype html><html><head><meta charset="utf-8">'
+                    '<style>body{margin:0;padding:12px;background:#eef0f2}'
+                    '@media print{body{display:none!important}}</style>'
+                    '<script>document.oncontextmenu=function(e){e.preventDefault();return false;};'
+                    'document.onkeydown=function(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="p")'
+                    '{e.preventDefault();return false;};};</script></head><body>'
+                    + "".join(parts) + '</body></html>')
+        except Exception:
+            return None
+
     def _courseware_preview_gate(self, path):
         """课件在线预览闸门（2026-11-02）：与 /cw/ 同权限，但会按类型选择
         浏览器能直接看的形式返回 —— 图片/音视频/PDF/文本原样内联；.pptx/.docx/
@@ -4031,19 +4158,29 @@ class Handler(LEG.Handler):
         if err:
             return err
         ext = _ext_of(full)
+        can_dl = self._student_dl_allowed(fid)
         if ext in _OFFICE_EXTS:
             # 保真预览：转 PDF，浏览器原生显示。账号/FEK 已由 _bind_account 注入，
             # office_pdf 里的缓存目录也按账号隔离，不会跨教师串味。
             try:
                 pdf = OOPDF.ensure_pdf(full, ext)
                 if pdf:
-                    return self._serve_abs(pdf, ctype="application/pdf")
+                    if can_dl:
+                        return self._serve_abs(pdf, ctype="application/pdf")
+                    ro = self._pdf_readonly_html(pdf)
+                    if ro:
+                        return self._html(ro, 200)
             except Exception:
                 pass
             page, e = _office_to_html(full)
             if page:
                 return self._html(page, 200)
             return self._html(_preview_fallback_html(os.path.basename(full), fid, e), 200)
+        # PDF：未开下载权限时同样转只读图片页，去掉 PDF 查看器的打印/下载按钮
+        if ext == "pdf" and not can_dl:
+            ro = self._pdf_readonly_html(full)
+            if ro:
+                return self._html(ro, 200)
         # 其余类型（图片/音视频/PDF/HTML/纯文本等）原样输出，交给浏览器原生渲染
         return self._serve_abs(full)
 
@@ -4941,8 +5078,20 @@ class Handler(LEG.Handler):
                 return
             eid = "%08x" % (int(time.time() * 1000) & 0xFFFFFFFF)
             sys.stderr.write("[post] %s -> [%s] %r\n" % (path, eid, e))
+            # 2026-12-28：删除类请求若数据其实已落库、只是后置通知/加密状态异常，
+            # 核实后直接回成功，避免「提示失败但刷新后已删除」。
+            _done = False
+            if path == "/api/v2/quiz/teacher/paper/delete":
+                try:
+                    _pid = str(body.get("id") or "")
+                    _done = bool(_pid) and not QUIZ.current().paper(_pid)
+                except Exception:
+                    pass
             try:
-                self._json({"ok": False, "msg": "服务端出错了（错误号 %s），请查看服务端日志（docker compose logs workbench）" % eid}, 500)
+                if _done:
+                    self._json({"ok": True, "deleted": True})
+                else:
+                    self._json({"ok": False, "msg": "服务端出错了（错误号 %s），请查看服务端日志（docker compose logs workbench）" % eid}, 500)
             except Exception:
                 pass
 
@@ -7422,6 +7571,16 @@ class Handler(LEG.Handler):
             # 同名文件已存在，归档会加「第N题-网页设计_」前缀另存一份。
             un = _act_unarchive_submission(task, sub) if task else {"removed": 0}
             ok = ACT.delete_submission(int(sub))
+            if not ok:
+                # 2026-12-28：归档已清理但提交记录已不存在（旧快照重复点击 / 学生重交）
+                # 时，delete_submission 返回 False，前端误报「删除失败：404」，
+                # 而作品墙过一会确实少了这条。核实记录确已不存在就当删除成功。
+                try:
+                    _exists = any(str(x.get("_submission_id")) == str(sub)
+                                  for x in (ACT.submissions(task) if task else []))
+                except Exception:
+                    _exists = False
+                ok = not _exists
             extra = ("，并清理归档文件 %d 个" % un.get("removed")) if un.get("removed") else ""
             return self._json({"ok": ok, "removed": un.get("removed") or 0,
                                "message": ("提交数据已删除" + extra) if ok else "提交数据不存在"},
@@ -7878,11 +8037,10 @@ class Handler(LEG.Handler):
         if path == "/api/v2/auth/logout":
             tok = self._cookie_token()
             SESS.drop(tok)
-            # 2026-11-29：退出时把两端 cookie 都清掉，防止同机另一端残留旧令牌。
-            _other = "wb_sid" if self._cookie_name() == "wb_ssid" else "wb_ssid"
-            return self._set_session_headers(
-                "", expire=True,
-                extra_cookie="%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % _other)
+            # 2026-12-28：只清当前端的会话 cookie，绝不连带清掉另一端。
+            # 同机学生端退出/切换账号时，以前会把教师端 wb_sid 一起清掉，
+            # 导致教师端被踢下线、学生端随后报「未连接教师端」。
+            return self._set_session_headers("", expire=True)
 
         # ---------------- 密保问题：忘记密码时自助改密（按账号定位） ----------------
         if path == "/api/v2/auth/qa/question":
@@ -8943,7 +9101,8 @@ class Handler(LEG.Handler):
             r = ACCOUNTS.update_teacher(body.get("id"),
                                         username=body.get("username"),
                                         password=body.get("password"),
-                                        name=body.get("name"))
+                                        name=body.get("name"),
+                                        recovery=body.get("recovery"))
             if r.get("ok"):
                 STORE.audit("admin", "teacher-update", str(body.get("id") or ""))
                 notify_cfg()
@@ -10848,25 +11007,48 @@ def main():
         print("            可以手动指定端口：python server.py --port 20200")
         sys.exit(2)
 
-    # HTTPS（2026-11-25）：截图工具的 getDisplayMedia / showDirectoryPicker
-    # 只在安全上下文开放，纯 HTTP 下截图功能废掉。离线包默认开 HTTPS，
-    # 用随包自签证书（app/certs/），用户首次点「继续访问」即可，无需装证书。
-    # Docker 路径不设 WB_HTTPS（nginx 网关已做 TLS），保持原样。
+    # HTTPS（2026-12-28：数据目录独立自签证书 + 优先加载）
+    # 每套数据目录首次启动生成自己的密钥与证书，公开仓库内置证书绝不使用，
+    # 保证每个实例的证书各不相同、私钥不随代码分发、不跨实例通用。
+    # 生成命令（仅首次，无新增 Python 依赖）：
+    #   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=班级工作台" \
+    #     -keyout server.key -out server.crt
+    # Windows 可用系统 PowerShell New-SelfSignedCertificate 或离线包随附 openssl.exe。
+    # 老用户升级：数据目录无证书时自动生成一次，需重新点一次「继续访问」。
     USE_TLS = os.environ.get("WB_HTTPS", "").strip() in ("1", "true", "yes")
     if USE_TLS:
         try:
-            import ssl
-            _cert_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs")
+            import ssl, subprocess as _sp
+            _cert_dir = os.path.join(DATA_DIR, "certs")
+            os.makedirs(_cert_dir, exist_ok=True)
+            _crt = os.path.join(_cert_dir, "server.crt")
+            _key = os.path.join(_cert_dir, "server.key")
+            if not (os.path.isfile(_crt) and os.path.isfile(_key)):
+                _openssl = "openssl"
+                if os.name == "nt":
+                    _cand = os.path.join(ROOT, "openssl.exe")
+                    if os.path.isfile(_cand):
+                        _openssl = _cand
+                _cmd = [_openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-days", "3650", "-subj", "/CN=班级工作台",
+                        "-keyout", _key, "-out", _crt]
+                _r = _sp.run(_cmd, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL, timeout=120)
+                if _r.returncode != 0 or not (os.path.isfile(_crt) and os.path.isfile(_key)):
+                    raise RuntimeError("数据目录证书生成失败（请确保 openssl 可用）")
+                try:
+                    os.chmod(_key, 0o600)
+                except Exception:
+                    pass
+                print("[workbench] 已为数据目录生成独立 HTTPS 证书：%s" % _cert_dir)
             _ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            _ctx.load_cert_chain(os.path.join(_cert_dir, "server.crt"),
-                                 os.path.join(_cert_dir, "server.key"))
+            _ctx.load_cert_chain(_crt, _key)
             # 握手在 WorkbenchHTTPServer.process_request_thread() 里按连接做，带 8 秒超时；
             # 监听 socket 保持明文 TCP，按首字节分流 TLS / HTTP，供下载器免证书直连。
             httpd.tls_ctx = _ctx
-            print("[workbench] HTTPS 已启用（内置自签证书；同端口兼容明文 HTTP 下载）")
+            print("[workbench] HTTPS 已启用（数据目录独立证书；同端口兼容明文 HTTP 下载）")
         except Exception as e:
-            # 证书缺失/损坏不能让整个服务起不来——退回 HTTP，截图功能不可用但其他功能正常
-            print("[workbench] HTTPS 启用失败，退回 HTTP：%s" % e)
+            # 绝不回退到仓库内置证书；证书不可用时退回 HTTP，其他功能正常
+            print("[workbench] 数据目录 HTTPS 证书不可用，退回 HTTP：%s" % e)
             USE_TLS = False
 
     # v2 考勤：缺勤自动扫描线程（上课 15 分钟未登录 → 缺勤）

@@ -497,7 +497,7 @@ class AccountStore(object):
         return {"ok": True, "teacher": {"id": t["id"], "username": t["username"],
                                         "name": t["name"]}}
 
-    def update_teacher(self, tid, username=None, password=None, name=None):
+    def update_teacher(self, tid, username=None, password=None, name=None, recovery=None):
         with self.lock:
             for t in self.data["teachers"]:
                 if t["id"] != str(tid):
@@ -519,16 +519,29 @@ class AccountStore(object):
                     except Exception:
                         pass
                 if password is not None and str(password) != "":
-                    # 静态加密（P5，牛哥拍板）：管理员不能重置已加密教师的密码。
-                    # 改密会让 FEK 失包，账号下全部文件永久打不开 —— 只能本人
-                    # 用离线保管的恢复码自助重置。
-                    if (t.get("enc") or {}).get("ready"):
-                        return {"ok": False, "msg":
-                                "该教师已启用文件加密，管理员不能重置密码；"
-                                "请让老师用恢复码在登录页自助重置（否则加密文件将永久无法打开）"}
                     bad = A.weak_password(str(password))
                     if bad:
                         return {"ok": False, "msg": bad}
+                    e = t.get("enc") or {}
+                    if e.get("ready") and FEC and FEC.available():
+                        # 2026-12-28：加密账号也能由管理员重置密码，关键是「重包裹 FEK」，
+                        # 绝不能只改 password_hash（那会让 FEK 失包、文件全打不开）。
+                        # 两种安全来源：①该教师当前在线，内存已缓存 FEK；②提供其离线恢复码。
+                        try:
+                            import enc_ctx as ENC
+                            fek = ENC.cached_account_fek(t["id"])
+                        except Exception:
+                            fek = None
+                        if not fek:
+                            rec = str(recovery or "").strip()
+                            if not rec or not FEC.verify_recovery_code(rec, e.get("recovery_hash")):
+                                return {"ok": False, "msg":
+                                        "该教师已启用文件加密：请让该老师先登录一次，或填写该账号的恢复码后再重置（否则数据密钥无法重包裹）"}
+                            fek = FEC.unseal_fek(e.get("recovery_sealed"), rec, domain="rec")
+                        if not fek:
+                            return {"ok": False, "msg": "无法解包该账号的数据密钥，重置已取消"}
+                        sealed, _ = FEC.seal_fek(fek, str(password), domain="pw")
+                        t["enc"]["pw_sealed"] = sealed
                     t["password_hash"] = A.hash_password(str(password))
                 if name is not None:
                     t["name"] = str(name).strip() or t["username"]

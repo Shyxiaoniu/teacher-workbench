@@ -441,6 +441,12 @@ class QuizStore(object):
 
     def _save(self):
         import enc_ctx as ENC
+        # 2026-12-28：_locked 按「磁盘文件是否密文」动态校正。
+        # 未启用文件加密的账号（如 teacher-test01/t14）其 quiz.json 是明文，
+        # 实例却可能因全局 ENC.available() 误标 _locked=True，导致分享/删除时
+        # 误报「数据密钥不可用」，而数据其实已可正常写入。
+        if getattr(self, "_locked", False) and not ENC.is_encrypted_path(self.path):
+            self._locked = False
         if getattr(self, "_locked", False):
             if not ENC.get_fek():
                 raise ENC.NoFekError("数据密钥不可用（请重新登录后再保存）")

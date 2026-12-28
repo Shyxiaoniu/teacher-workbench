@@ -133,6 +133,42 @@ MAX_IMAGE = 2 * 1024 * 1024          # 单张 2MB（base64 解码后）
 MAX_IMAGES = 6                        # 单次提交最多 6 张
 
 
+def _shuffle_by_section(qs, mode, seed):
+    """按大题分段打乱：段落说明（desc/table）原位不动，题目只在所属大题段内重排。
+    within_type = 大题内按题型分组打乱；all = 大题内整体打乱。"""
+    import random as _rnd
+    rnd = _rnd.Random(str(seed))
+    out = list(qs)
+    n, i = len(qs), 0
+    while i < n:
+        if str(qs[i].get("type")) in ("desc", "table"):
+            i += 1
+            continue
+        sec = str(qs[i].get("section") or "")
+        j = i
+        while (j < n and str(qs[j].get("type")) not in ("desc", "table")
+               and str(qs[j].get("section") or "") == sec):
+            j += 1
+        seg = list(range(i, j))
+        if len(seg) > 1:
+            if mode == "within_type":
+                groups = {}
+                for idx in seg:
+                    groups.setdefault(str(qs[idx].get("type") or "single"), []).append(idx)
+                order = []
+                for k in sorted(groups):
+                    cp = groups[k][:]
+                    rnd.shuffle(cp)
+                    order.extend(cp)
+            else:
+                order = seg[:]
+                rnd.shuffle(order)
+            for slot, src in zip(seg, order):
+                out[slot] = qs[src]
+        i = j
+    return out
+
+
 class QuizAPI(object):
     def __init__(self, handler, quiz, store, act, files_dir,
                  student_row_fn, class_name_fn, notify_fn, cross_account=None):
@@ -1751,6 +1787,8 @@ class QuizAPI(object):
                            class_name=self.class_name(cid), class_id=cid)
 
         if path == "/api/v2/quiz/student/paper":
+            import time as _t, traceback as _tb
+            _t0 = _t.time()
             s, row = self.me()
             if not s:
                 return self.err("未登录", 401)
@@ -1769,28 +1807,13 @@ class QuizAPI(object):
             paper = self.q.paper_for_student(pub.get("paper_id"))
             if not paper:
                 return self.err("试卷不存在", 404)
-            # 试卷乱序：每位学生按自己的 seed 打乱，题目彼此不同但同一学生稳定。
-            # 说明块（desc）保持原位，避免题干与说明错位；题目 id 不变，判分不受影响。
-            import random as _rnd
+            # 试卷乱序（2026-12-28）：按「大题内部」打乱，说明块（desc/table）原位不动，
+            # 不跨大题、不改动段落说明，避免情境材料与题目串位。同一学生 seed 稳定。
             mode = str(pub.get("shuffle") or "none")
             if mode in ("within_type", "all"):
                 seed = str(s.get("student_id") or "") + "|" + str(pid)
-                rnd = _rnd.Random(seed)
                 qs = list(paper.get("questions") or [])
-                slots = [i for i,q in enumerate(qs) if str(q.get("type")) not in ("desc","table")]
-                if mode == "within_type":
-                    groups = {}
-                    for i in slots:
-                        groups.setdefault(str(qs[i].get("type")), []).append(i)
-                    buckets = []
-                    for k, idxs in groups.items():
-                        cp = idxs[:]; rnd.shuffle(cp); buckets.append(cp)
-                    order = [x for b in buckets for x in b]
-                else:
-                    order = slots[:]; rnd.shuffle(order)
-                newqs = qs[:]
-                for slot, src in zip(slots, order):
-                    newqs[slot] = qs[src]
+                newqs = _shuffle_by_section(qs, mode, seed)
                 paper = dict(paper); paper["questions"] = newqs
             safe = {k: pub.get(k) for k in ("id", "title", "course", "max_attempts",
                                             "allow_multiple", "open_at", "close_at",
@@ -1798,6 +1821,11 @@ class QuizAPI(object):
             safe["state"] = st
             safe["open"] = ok
             safe["attempts"] = self.q.attempt_count(pid, s.get("student_id"))
+            try:
+                self.store.audit("student", "paper-ok", "%s %s %.2fs q=%d" % (
+                    pid, (s or {}).get("account") or "", _t.time() - _t0, len(paper.get("questions") or [])))
+            except Exception:
+                pass
             return self.ok(paper=paper, publish=safe, now=self.now(),
                            web_void=self._pub_void_ts(self.files_dir, pid, row.get("id"), paper),
                            class_name=self.class_name(row.get("class_id")),
@@ -2241,13 +2269,28 @@ class QuizAPI(object):
 
         if path == "/api/v2/quiz/teacher/paper/delete":
             pid = str(body.get("id") or "")
-            # 已发布的试卷不能删：发布记录会指向不存在的试卷
-            used = [p for p in (self.q.publishes() or [])
-                    if str(p.get("paper_id") or "") == pid]
-            if used:
-                return self.err("这份试卷已被发布使用，请先删除对应测验", 403)
-            ok = self.q.delete_paper(pid)
-            return self.ok(deleted=ok) if ok else self.err("试卷不存在", 404)
+            try:
+                # 已发布的试卷不能删：发布记录会指向不存在的试卷
+                used = [p for p in (self.q.publishes() or [])
+                        if str(p.get("paper_id") or "") == pid]
+                if used:
+                    return self.err("这份试卷已被发布使用，请先删除对应测验", 403)
+                ok = self.q.delete_paper(pid)
+                return self.ok(deleted=ok) if ok else self.err("试卷不存在", 404)
+            except Exception as e:
+                import traceback as _tb
+                try:
+                    self.store.audit("teacher", "paper-delete-err",
+                                     "%s %s" % (pid, _tb.format_exc()[-600:]))
+                except Exception:
+                    pass
+                # 2026-12-28：内存里已删、落盘后后置异常时，核实确实已不在就回成功
+                try:
+                    if pid not in (self.q.data.get("papers") or {}):
+                        return self.ok(deleted=True)
+                except Exception:
+                    pass
+                return self.err("删除失败：" + str(e)[:80], 500)
 
         if path == "/api/v2/quiz/teacher/publish/save":
             raw = body.get("publish") or body

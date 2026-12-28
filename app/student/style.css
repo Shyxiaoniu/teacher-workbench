@@ -838,13 +838,15 @@ body:has(.main) .wb-bottom-bar{display:block}
 /* 拖拽手柄：标题栏（排除关闭按钮 / 链接），避免触屏滚动被吞 */
 .sheet .sh{cursor:move;touch-action:none}
 .sheet .sh .x{cursor:pointer}
-.sheet-rs{
-  position:absolute;right:3px;bottom:3px;width:20px;height:20px;z-index:6;
-  cursor:nwse-resize;touch-action:none;opacity:.45;border-radius:0 0 8px 0;
-  background:linear-gradient(135deg,transparent 46%,var(--brand,#0F6E56) 46% 54%,
-    transparent 54% 64%,var(--brand,#0F6E56) 64% 72%,transparent 72%);
-}
-.sheet-rs:hover{opacity:.9}
+.sheet-rs-h{position:absolute;z-index:6;touch-action:none}
+.sheet-rs-h[data-d="n"]{top:0;left:14px;right:14px;height:7px;cursor:n-resize}
+.sheet-rs-h[data-d="s"]{bottom:0;left:14px;right:14px;height:7px;cursor:s-resize}
+.sheet-rs-h[data-d="e"]{right:0;top:14px;bottom:14px;width:7px;cursor:e-resize}
+.sheet-rs-h[data-d="w"]{left:0;top:14px;bottom:14px;width:7px;cursor:w-resize}
+.sheet-rs-h[data-d="nw"]{top:0;left:0;width:14px;height:14px;cursor:nwse-resize}
+.sheet-rs-h[data-d="ne"]{top:0;right:0;width:14px;height:14px;cursor:nesw-resize}
+.sheet-rs-h[data-d="sw"]{bottom:0;left:0;width:14px;height:14px;cursor:nesw-resize}
+.sheet-rs-h[data-d="se"]{bottom:0;right:0;width:14px;height:14px;cursor:nwse-resize}
 /* 窄屏：预览窗改成整幅底部抽屉（否则 left/right/width 打架会挤成半宽） */
 @media (max-width:860px){
   .sheet--preview{left:0;right:0;top:auto;bottom:0;width:auto;height:88vh;
