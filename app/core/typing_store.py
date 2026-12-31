@@ -106,7 +106,7 @@ EGG_PRICE = 300
 DEFAULT_RECORD = {
     "best": {},            # levelKey -> {wpm, acc, stars, ts}
     "stars": 0,            # 累计星数（经验）
-    "week": {"k": "", "stars": 0},
+    "week": {"k": "", "stars": 0, "speeds": {}},
     "pets": [],            # 已拥有宠物 id（系统自带 SVG 宠物）
     "studio_pets": [],     # 已拥有的学生设计宠物 id（sd_ 前缀，PNG 出战）
     "studio_themes": [],   # 已拥有的学生设计界面主题 id（只能积分兑换）
@@ -445,8 +445,10 @@ class TypingStore:
                 pts = base_pts + bonus_pts_for(stars, stage, chapter, False)
                 wk = week_key()
                 if stu["week"].get("k") != wk:
-                    stu["week"] = {"k": wk, "stars": 0}
+                    stu["week"] = {"k": wk, "stars": 0, "speeds": {}}
                 stu["week"]["stars"] += gained
+                # 2026-12-30：手速之王按本周各关平均 KPM 排名，每周一自动重置
+                stu["week"].setdefault("speeds", {})[key] = wpm
                 stu["stars"] += gained
                 # 星数里程碑 → 解锁装扮
                 owned = stu["decos"]
@@ -1142,25 +1144,29 @@ class TypingStore:
         with self.lock:
             for uid in ids:
                 stu = self.data.get("students", {}).get(uid) or {}
+                wk_rec = stu.get("week") or {}
                 if scope == "week":
-                    v = stu["week"]["stars"] if stu.get("week", {}).get("k") == wk else 0
+                    v = wk_rec.get("stars", 0) if wk_rec.get("k") == wk else 0
                 elif scope == "speed":
-                    # 2.1.20：牛哥定版——排行榜速度取各关平均，不再取单关最高
-                    ws = [float(b.get("wpm", 0) or 0)
-                          for b in stu.get("best", {}).values()]
+                    # 2026-12-30：手速之王每周重置——只统计本周各关平均 KPM
+                    # （旧档案没有 week.speeds 时按 0，新的一周自然归零）
+                    ws = [float(x or 0)
+                          for x in (wk_rec.get("speeds") or {}).values()] \
+                        if wk_rec.get("k") == wk else []
                     v = round(sum(ws) / len(ws), 1) if ws else 0
                 else:
-                    v = stu.get("stars", 0)
+                    # 2026-12-30：累计总星改为积分排名（与顶栏「积分」同一口径）
+                    v = stu.get("pts", 0)
                 out[uid] = {"value": v,
                             "stars": stu.get("stars", 0),
                             **_equip_for_lb(stu)}
         return out
 
     def reset_week(self):
-        """教师手动清零本周星光榜（新的一周本来也会自动清）"""
+        """教师手动清零本周星光榜与手速之王（新的一周本来也会自动清）"""
         with self.lock:
             for stu in self.data["students"].values():
-                stu["week"] = {"k": week_key(), "stars": 0}
+                stu["week"] = {"k": week_key(), "stars": 0, "speeds": {}}
             self._save()
 
     def overview(self):

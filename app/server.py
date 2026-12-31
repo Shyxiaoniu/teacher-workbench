@@ -1657,7 +1657,7 @@ PET_IDS = ["cat", "dog", "rabbit", "penguin", "panda", "dino", "unicorn", "drago
            "duck", "bear"]
 COND = threading.Condition()
 STARTED = time.time()
-VERSION = "V2.1-2612281742"
+VERSION = "V2.1-2612311113"
 ONLINE_WINDOW = 300      # 5 分钟内活跃算在线
 # 可内联直出的附件类型（其余一律按下载处理，防止同源执行脚本）
 _INLINE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "pdf",
@@ -5804,6 +5804,7 @@ class Handler(LEG.Handler):
                                  "name": str(t.get("username") or "老师"),
                                  "student_no": "", "class_name": ""}
                     out["draft"] = PIXEL.draft("t:" + str(acc))
+                    out["drafts"] = PIXEL.slots("t:" + str(acc))
                     out["last"] = None
                 return self._json(out)
             if s["role"] != "student":
@@ -5820,6 +5821,7 @@ class Handler(LEG.Handler):
                          "student_no": r.get("student_no", ""),
                          "class_name": self._class_name(r.get("class_id"))}
             out["draft"] = PIXEL.draft(uid)
+            out["drafts"] = PIXEL.slots(uid)   # 2026-12-30：最多 3 个草稿槽
             # 已交几次 / 还能交几次（-1 = 老师没限次数）：学生页据此提示与禁用按钮
             used_n = len(_pixel_student_subs(cfg["course"], r.get("student_no"), r.get("name")))
             lim = _max_submit_of(cfg)
@@ -5976,6 +5978,15 @@ class Handler(LEG.Handler):
             # 残留档案被新班复用的 id 串到榜单上（牛哥：新班排行榜出现个别学生记录）。
             _roster = [r for r in STORE.table_rows("students") if not r.get("deleted")]
             _valid_ids = set(str(r.get("id")) for r in _roster)
+            # 2026-12-31 惰性清理：历史删除留下的 typing.json 档案（已不在册）
+            # 直接抹掉，彻底避免旧 id 复用或缓存把已删学生带到排行榜。
+            try:
+                stale = [uid for uid in list((TYPING.data.get("students") or {}).keys())
+                         if str(uid) not in _valid_ids]
+                for uid in stale:
+                    TYPING.wipe_student(uid)
+            except Exception:
+                pass
             data = TYPING.leaderboard_data(scope, valid_ids=_valid_ids)
             rows = []
             for st in _roster:
@@ -8598,8 +8609,14 @@ class Handler(LEG.Handler):
                 return self._json({"ok": False, "msg": "这个账号没有像素画草稿"}, 403)
             if body.get("clear"):
                 return self._json(PIXEL.clear_draft(uid))
+            sid = body.get("slot_id")
+            if body.get("delete"):
+                return self._json(PIXEL.delete_slot(uid, str(sid or "")))
+            if body.get("activate"):
+                return self._json(PIXEL.activate_slot(uid, str(sid or "")))
             res = PIXEL.save_draft(uid, body.get("w"), body.get("h"), body.get("px"),
-                                   body.get("pal"), body.get("title"), body.get("grid"))
+                                   body.get("pal"), body.get("title"), body.get("grid"),
+                                   slot_id=sid, new_slot=bool(body.get("new_slot")))
             return self._json(res)
         if path == "/api/v2/pixel/submit":
             # 一键提交：作品图（PNG，前端按格放大导出）+ 工程文件（json，可再编辑）
@@ -8951,6 +8968,19 @@ class Handler(LEG.Handler):
             base_rev = body.get("base_rev") or 0
             res = STORE.apply_changes(changes, base_rev, "teacher")
             res["ok"] = True
+            # 2026-12-31：删学生时同步清掉 typing.json 里的打字档案，
+            # 避免老 id 被新班复用后把已删学生的星星/积分/宠物带到新排行榜。
+            try:
+                for ch in (changes or []):
+                    if str(ch.get("table")) != "students":
+                        continue
+                    for row in (ch.get("rows") or []):
+                        if isinstance(row, dict) and row.get("deleted"):
+                            sid = row.get("id")
+                            if sid is not None:
+                                TYPING.wipe_student(str(sid))
+            except Exception:
+                pass
             if res.get("applied"):
                 notify()
             return self._json(res)

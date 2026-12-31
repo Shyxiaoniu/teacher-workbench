@@ -21,6 +21,10 @@
       <small id="brandSub">一格一格画 · 做好一键交给老师</small>
     </div>
     <div class="ds-actions">
+      <label class="px-title-box" title="作品名（新建 / 提交前会提醒确认）">
+        <span>作品名</span>
+        <input type="text" id="inpTitle" maxlength="40" placeholder="我的像素画">
+      </label>
       <div class="seg" id="sizeSeg" title="画布尺寸：格子越少越好画，越多细节越足">
         <button type="button" data-sz="16">16</button>
         <button type="button" data-sz="24">24</button>
@@ -34,7 +38,9 @@
       <button class="btn ghost sm" id="btnUndo" title="撤销（Ctrl+Z）">撤销</button>
       <button class="btn ghost sm" id="btnRedo" title="重做（Ctrl+Y）">重做</button>
       <button class="btn ghost sm" id="btnClear" title="清空整张画布">清空</button>
+      <button class="btn ghost sm" id="btnNew" title="起个新名字，开始画一幅新作品">＋ 新建作品</button>
       <button class="btn sm" id="btnSave" title="保存到服务器，换台电脑也能接着画（Ctrl+S）">保存草稿</button>
+      <button class="btn ghost sm" id="btnDrafts" title="打开已经保存的草稿继续画">📂 我的草稿</button>
       <button class="btn sm" id="btnAvatar" title="把当前这幅像素画设为账号头像">🖼 设为头像</button>
       <button class="btn primary sm" id="btnSubmit" title="导出作品图并交给老师（Ctrl+Enter）">提交作品</button>
     </div>
@@ -106,11 +112,6 @@
         <button class="btn ghost sm" id="btnAddColor" style="width:100%;margin-top:9px">＋ 加进调色板</button>
       </div>
 
-      <div class="px-sec">
-        <div class="px-sec-h">作品名</div>
-        <input type="text" id="inpTitle" maxlength="40" placeholder="我的像素画">
-      </div>
-
       <div class="px-sec px-tips">
         <b>怎么画</b><br>
         点一下画一格，按住拖动连着画。<br>
@@ -124,6 +125,38 @@
 
 <div class="ds-toast" id="toast"></div>
 <div id="busyBox"></div>
+
+<!-- 作品命名弹窗（2026-12-30）：新建 / 开始创作 / 提交前都必须确认作品名 -->
+<div class="px-modal" id="nameModal" hidden>
+  <div class="px-modal-box" style="width:min(440px,94vw)">
+    <div class="px-modal-h">
+      <b id="nameTitle">设置作品名称</b>
+      <button class="px-modal-x" id="nameClose" type="button" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div style="padding:16px 18px 18px">
+      <div id="nameHint" style="font-size:12.5px;color:var(--ink3);line-height:1.7;margin-bottom:11px"></div>
+      <input type="text" id="nameInp" maxlength="40" placeholder="给作品起个名字，如：我的小猫"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line-2,#d8cfc0);
+        border-radius:10px;background:var(--card,#fffcf4);color:var(--ink,#2b2620);font:inherit;font-size:14px">
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:15px">
+        <button class="btn ghost sm" id="nameCancel" type="button" style="width:auto">取消</button>
+        <button class="btn primary sm" id="nameOk" type="button" style="width:auto">确认名称</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 我的草稿（2026-12-30）：从保存草稿处一键打开继续画 -->
+<div class="px-modal" id="draftModal" hidden>
+  <div class="px-modal-box" style="width:min(480px,94vw)">
+    <div class="px-modal-h">
+      <b>我的草稿</b>
+      <span>保存后换台电脑登录也能接着画</span>
+      <button class="px-modal-x" id="draftClose" type="button" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div id="draftBody" style="padding:16px 18px 18px;font-size:13px;line-height:1.8"></div>
+  </div>
+</div>
 
 <!-- 模板库（2.0.49）：8 个 16×16 小图，照着画或直接载入 -->
 <div class="px-modal" id="tplModal" hidden>

@@ -112,23 +112,138 @@
        · noopener：新标签拿不到学生端的 window；
        · 被浏览器拦下时只提示，绝不用 location.href 把学生端顶掉（那正是要避免的）。 */
   var _wbTabs = {};                     /* 绝对地址 → window 引用 */
-  function openNewTab(url) {
+  var _wbOpened = [];                   /* {abs,label,at} 供「已打开新标签」提示条快速切回 */
+  /* 2026-12-30：测验页交卷后广播 wb-focus-student，学生端收到就把自己切到前台，
+     并回一条 wb-student-focused；测验页据此关闭自己而非另开一个学生端标签。 */
+  var _wbCh = null;
+  try { _wbCh = new BroadcastChannel('wb-student-tabs'); } catch (e) {}
+  var _wbTabHintTimer = 0, _wbHintDismissed = false;
+  function wbFocusStudent(m) {
+    if (!m) return;
+    var hash = m.hash || '#quiz';
+    try { if (location.hash !== hash) location.hash = hash; } catch (e) {}
+    try { window.focus(); } catch (e) {}
+    /* 从测验返回时，那个新标签已经关掉了：立刻清掉「已在新标签页打开」
+       的常驻提示条，别让学生端一直挂着旧提示（2026-12-30 牛哥反馈）。 */
+    _wbOpened = _wbOpened.filter(function (x) {
+      var w = _wbTabs[x.abs];
+      return w && !w.closed;
+    });
+    paintTabHint();
+    var ack = { type: 'wb-student-focused', id: m.id, from: 'student' };
+    try { if (_wbCh) _wbCh.postMessage(ack); } catch (e) {}
+    try { localStorage.setItem('wb-tab-msg', JSON.stringify(Object.assign({ at: Date.now() }, ack))); } catch (e) {}
+  }
+  try {
+    if (_wbCh) _wbCh.onmessage = function (e) {
+      var m = e.data || {};
+      if (m.type === 'wb-focus-student') wbFocusStudent(m);
+    };
+  } catch (e) {}
+  window.addEventListener('storage', function (e) {
+    if (e.key !== 'wb-tab-msg' || !e.newValue) return;
+    try {
+      var m = JSON.parse(e.newValue);
+      if (Date.now() - (m.at || 0) > 3000) return;
+      if (m.type === 'wb-focus-student') wbFocusStudent(m);
+    } catch (e2) {}
+  }, false);
+  function paintTabHint() {
+    var box = document.getElementById('wbTabHint');
+    if (!box) return;
+    /* 清理已关闭的标签记录，避免关掉页面后提示条一直留着 */
+    _wbOpened = _wbOpened.filter(function (x) {
+      var w = _wbTabs[x.abs];
+      return !w || !w.closed;
+    });
+    /* 只在「测验」页提示；切到像素/打字等页面不显示，点过 ✕ 后不再弹。
+       用 style.display 而不是 hidden 属性——内联 display:flex 会盖掉 [hidden]。 */
+    var show = !_wbHintDismissed && _wbOpened.length > 0 && S.view === 'quiz';
+    clearTimeout(_wbTabHintTimer);
+    if (!show) { box.style.display = 'none'; return; }
+    _wbTabHintTimer = setTimeout(function () {
+      _wbOpened = [];
+      paintTabHint();
+    }, 15000);                       // 15 秒后自动收起，不长期占页面
+    box.style.display = 'flex';
+    var last = _wbOpened[_wbOpened.length - 1];
+    box.innerHTML = '<span>已在新标签页打开「' + esc(last.label) + '」，请切换到那个标签页操作</span>'
+      + '<button type="button" id="wbTabGo">切到「' + esc(last.label) + '」</button>'
+      + '<button type="button" id="wbTabX" title="收起提示">×</button>';
+    var go = document.getElementById('wbTabGo');
+    if (go) go.onclick = function () {
+      var w = _wbTabs[last.abs];
+      if (w && !w.closed) { try { w.focus(); } catch (e) {} }
+      /* 固定窗口名复用：即使 focus() 被浏览器忽略，也会切到已打开的同一个
+         测验标签页，而不是新开一个或点了没反应（2026-12-31 牛哥反馈）。 */
+      try {
+        var n = window.open(last.abs, last.name || '_blank');
+        if (n) { try { n.opener = null; } catch (e) {} _wbTabs[last.abs] = n; }
+      } catch (e) {}
+    };
+    var x = document.getElementById('wbTabX');
+    if (x) x.onclick = function (e) {
+      if (e) { e.stopPropagation(); e.preventDefault(); }
+      _wbHintDismissed = true;
+      _wbOpened = [];
+      clearTimeout(_wbTabHintTimer);
+      box.style.display = 'none';
+    };
+  }
+  function ensureTabHint() {
+    if (document.getElementById('wbTabHint')) return;
+    var box = document.createElement('div');
+    box.id = 'wbTabHint';
+    box.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:46px;z-index:9999;'
+      + 'align-items:center;gap:10px;max-width:92vw;padding:9px 14px;border-radius:12px;'
+      + 'background:#2B4F3E;color:#fff;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.22);display:none';
+    document.body.appendChild(box);
+    var st = document.createElement('style');
+    st.textContent = '#wbTabHint button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);'
+      + 'color:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}'
+      + '#wbTabHint button:hover{background:rgba(255,255,255,.28)}';
+    document.head.appendChild(st);
+  }
+  function openNewTab(url, label, winName) {
     var abs = String(url || '');
     try { abs = new URL(abs, location.href).href; } catch (e) {}
+    var name = String(label || '新页面').replace(/^[📎\s]+/, '').slice(0, 26) || '新页面';
     var old = abs ? _wbTabs[abs] : null;
     if (old && !old.closed) {
-      try { old.focus(); return true; } catch (e) {}
+      try { old.focus(); toast('已切到「' + name + '」标签页', 'ok'); } catch (e) {}
+      _wbOpened = [];
+      paintTabHint();
+      return true;
     }
     var w = null;
-    try { w = window.open(abs, '_blank'); } catch (e) { w = null; }
+    try { w = window.open(abs, winName || '_blank'); } catch (e) { w = null; }
     if (!w) {
       toast('浏览器拦住了新标签页：请允许本站弹出窗口，或长按链接选「在新标签页打开」');
       return false;
     }
-    try { w.opener = null; } catch (e) {}   // 断开引用，别人拿不到本页的 window
+    /* 测验页保留 opener 以便交卷点「返回学生端」时能自己 window.close()；
+       其它资料/学习单仍断开引用 */
+    if (!winName || String(winName).indexOf('wb_quiz_') !== 0) {
+      try { w.opener = null; } catch (e) {}
+    }
     if (abs) _wbTabs[abs] = w;
+    _wbHintDismissed = false;
+    _wbOpened.push({ abs: abs, label: name, name: winName || '', at: Date.now() });
+    if (_wbOpened.length > 6) _wbOpened.shift();
+    ensureTabHint(); paintTabHint();
+    toast('已在新标签页打开「' + name + '」，请切换到那个标签页操作；做完切回学生端即可', 'ok');
     return true;
   }
+  /* 统一接管所有 target="_blank" 的资料/学习单链接：去重 + 明确提示，
+     避免学生点完不知道去哪儿找、越点越多标签页。 */
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
+    if (!a || a.hasAttribute('download') || a.classList.contains('repo-ic')) return;
+    var href = a.getAttribute('href');
+    if (!href || /^javascript:/i.test(href)) return;
+    e.preventDefault();
+    openNewTab(href, (a.textContent || '').trim() || '资料');
+  }, true);
   function todayStr() {
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
@@ -995,7 +1110,9 @@
        同一件事只留一个入口。资料行现在只有「打开 / 预览 / 下载」。 */
     // 测验/检测（2.0.38）：点「开始检测」在独立新标签里作答，原页不关
     document.querySelectorAll('[data-quiz]').forEach(function (el) {
-      el.onclick = function () { quizOpen(el.getAttribute('data-quiz')); };
+      el.onclick = function () {
+        quizOpen(el.getAttribute('data-quiz'), el.getAttribute('data-title') || '测验');
+      };
     });
     // 「我的」里已完成的活动可回看详情
     document.querySelectorAll('[data-rec]').forEach(function (el) {
@@ -1005,6 +1122,8 @@
     document.querySelectorAll('[data-mor]').forEach(function (el) {
       el.onclick = function () { openMorSheet(); };
     });
+    /* 新标签页提示条挂在 body 上，body 重建后补回来 */
+    try { ensureTabHint(); paintTabHint(); } catch (e) {}
   }
 
   /* 「网页」页签可用 = 老师开了服务 + 允许学生用。
@@ -1472,7 +1591,9 @@
     var d = S.quiz.list;
     var head = '<div class="card"><div class="note" style="margin:0">'
       + '这里只显示<b>老师下发给本班</b>的测验，班级按你的登录身份自动匹配。'
-      + '开放与截止时间、还能不能重交，都以老师电脑上的时间为准。'
+      + '开放与截止时间、还能不能重交，都以老师电脑上的时间为准。<br>'
+      + '<b>点「开始检测」会在新标签页打开试卷</b>，请切换到那个标签页作答；'
+      + '交卷后点「返回学生端」会自动切回这里。'
       + '</div></div>';
     if (!d) return head + '<div class="card"><div class="empty">正在读取测验列表…</div></div>';
     if (!d.ok) return head + '<div class="card"><div class="empty">' + esc(d.msg || '读取失败') + '</div></div>';
@@ -1495,9 +1616,11 @@
         + (p.close_at ? ' · 截止 ' + esc(p.close_at) : '')
         + ' · 已交 ' + (p.attempts || 0) + ' 次</div>'
         + last
-        + (can ? '<button class="btn" style="width:auto;margin-top:10px" data-quiz="' + esc(p.id) + '">开始检测 →</button>'
+        + (can ? '<button class="btn" style="width:auto;margin-top:10px" data-quiz="' + esc(p.id)
+                 + '" data-title="' + esc(p.title || '测验') + '">开始检测 →</button>'
                : ((Number(p.attempts) > 0 && p.allow_review)
-                    ? '<button class="btn" style="width:auto;margin-top:10px" data-quiz="' + esc(p.id) + '">查看试卷 →</button>'
+                    ? '<button class="btn" style="width:auto;margin-top:10px" data-quiz="' + esc(p.id)
+                      + '" data-title="' + esc(p.title || '测验') + '">查看试卷 →</button>'
                     : '<div class="note" style="margin-top:10px;color:var(--ink3)">' + esc(why) + '</div>'))
         + '</div>';
     }).join('');
@@ -1506,9 +1629,10 @@
   }
   function quizRefreshList() { S.quiz.list = null; render(); }
   window.quizRefreshList = quizRefreshList;
-  function quizOpen(id) {
+  function quizOpen(id, title) {
     if (!id) return;
-    openNewTab('/s/quiz.html?pub=' + encodeURIComponent(id) + '&v=2.1.42-20261218a');
+    openNewTab('/s/quiz.html?pub=' + encodeURIComponent(id) + '&v=2.1.42-20261218a',
+               '测验：' + (title || ''), 'wb_quiz_' + String(id));
   }
   window.quizOpen = quizOpen;
 

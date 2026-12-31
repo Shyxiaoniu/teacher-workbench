@@ -196,6 +196,7 @@
     w: 32, h: 32, cells: null, pal: [], cur: 0,
     tool: 'pen', brush: 1, mirror: false, grid: true,
     title: '', dirty: false, saving: false, submitting: false,
+    slotId: '', slots: [],   // 2026-12-30：每人最多 3 个草稿槽
     lastSavedAt: 0, last: null, loaded: false, ref: null,
     used: 0, left: -1,          // 已交几版 / 还能交几版（-1=不限，2.0.53）
     undo: [], redo: [], stroke: null, saveTimer: 0, rafId: 0
@@ -560,21 +561,37 @@
     S.saving = true;
     setSavedText('保存中…');
     var payload = { w: S.w, h: S.h, px: pxString(), pal: S.pal,
-                    title: S.title, grid: S.grid ? 1 : 0 };
+                    title: S.title, grid: S.grid ? 1 : 0, slot_id: S.slotId || '',
+                    new_slot: !!S.newPending };
     return api('/api/v2/pixel/draft', { method: 'POST', body: JSON.stringify(payload) })
       .then(function (j) {
         S.saving = false;
         if (!j.ok) {
-          setSavedText('保存失败', 'err');
-          if (manual) toast(j.msg || '保存失败', 'err');
+          setSavedText(j.throttled ? '稍后再存' : '保存失败', 'err');
+          if (manual) {
+            toast(j.msg || '保存失败', 'err');
+            if (j.code === 'draft_limit') {
+              openDrafts('草稿最多 3 个，删除一个旧草稿后再保存这幅新作品。');
+            }
+          }
           return false;
         }
+        if (j.slot_id) S.slotId = j.slot_id;
+        if (j.slots) S.slots = j.slots;
+        S.newPending = false;
         S.lastSavedAt = j.updated || Math.floor(Date.now() / 1000);
         S.dirty = false;
         setSavedText('已保存 ' + hhmm(), 'ok');
         if (manual) {
-          toast(S.practice ? '练习进度已保存，下次接着画'
-                           : '草稿已保存，换台电脑登录也能接着画', 'ok');
+          /* 2026-12-31：手动保存必须弹确认框，学生一眼知道保存成功 */
+          var n = (j.slots && j.slots.length) || S.slots.length || 1;
+          var msg = '作品名：' + (S.title || '未命名作品') + '\n'
+            + '已保存 ' + n + ' / 3 个草稿，点顶部「我的草稿」可随时打开继续画。';
+          if (window.WBUI && WBUI.alert) {
+            WBUI.alert({ title: '草稿已保存', message: msg, tone: 'ok', confirmText: '知道了' });
+          } else {
+            toast('草稿已保存：' + (S.title || '未命名作品'), 'ok');
+          }
         }
         return true;
       }).catch(function () {
@@ -740,7 +757,19 @@
       return;
     }
     if (!filledCount()) { toast('画布还是空的，先画几笔再交', 'err'); return; }
-
+    /* 2026-12-30：提交前先确认作品名，避免漏填或忘记改名导致同名冲突/覆盖 */
+    askName({
+      title: '提交前确认作品名称',
+      hint: '请确认或修改作品名称后再提交；名字不能与已提交作品重复，避免归档时覆盖之前的作品。',
+      value: S.title || '', okText: '确认并提交'
+    }).then(function (name) {
+      if (name === null) return;
+      if (!name) { toast('请填写作品名称后再提交', 'err'); return; }
+      setName(name);
+      doSubmitWork();
+    });
+  }
+  function doSubmitWork() {
     S.submitting = true;
     busy('正在生成作品图…');
     setTimeout(function () {
@@ -1043,6 +1072,189 @@
     });
   }
 
+  /* ================= 作品命名 / 新建 / 我的草稿（2026-12-30） ================= */
+  function askName(opt) {
+    return new Promise(function (resolve) {
+      var m = $('#nameModal'), inp = $('#nameInp');
+      if (!m || !inp) { resolve(String(opt.value || '').trim()); return; }
+      $('#nameTitle').textContent = opt.title || '设置作品名称';
+      $('#nameHint').textContent = opt.hint || '给作品起个名字，方便在大屏和归档里找到它。';
+      $('#nameOk').textContent = opt.okText || '确认名称';
+      inp.value = opt.value || '';
+      m.hidden = false;
+      setTimeout(function () { try { inp.focus(); inp.select(); } catch (e) {} }, 30);
+      function done(val) {
+        m.hidden = true;
+        document.removeEventListener('keydown', onKey, true);
+        resolve(val);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); done(null); }
+        else if (e.key === 'Enter') { e.preventDefault(); done(String(inp.value || '').trim()); }
+      }
+      document.addEventListener('keydown', onKey, true);
+      $('#nameOk').onclick = function () { done(String(inp.value || '').trim()); };
+      $('#nameCancel').onclick = function () { done(null); };
+      $('#nameClose').onclick = function () { done(null); };
+    });
+  }
+  function setName(title) {
+    S.title = String(title || '').trim().slice(0, 40);
+    var inp = $('#inpTitle'); if (inp) inp.value = S.title;
+  }
+  function startNewWork() {
+    if (S.demo && !S.practice) { toast('演示模式不能新建作品，请从学生端进入', 'err'); return; }
+    /* 2026-12-31：新建作品任何时候都允许；最多 3 个草稿只在「保存第 4 个」
+       时提示删除旧草稿，不拦在新建这一步。 */
+    var has = !!filledCount();
+    askName({
+      title: '新建作品 · 先设置作品名称',
+      hint: has ? '先给新作品起个名字，确认后会立刻清空画布开始新创作（当前未保存的内容会被清掉，已保存的草稿不会丢）。'
+                : '先给作品起个名字，确认名称后就可以开始画了。',
+      value: '', okText: '确认并开始创作'
+    }).then(function (name) {
+      if (name === null) return;
+      if (!name) { toast('作品名称不能为空，请填写后再开始', 'err'); return; }
+      resetCells(S.cfg.size || 32, S.cfg.size || 32, false);
+      S.grid = true;
+      $('#btnGrid').setAttribute('aria-pressed', 'true');
+      $('#btnGrid').style.opacity = '';
+      setName(name);
+      S.slotId = '';
+      S.newPending = true;      // 下一次保存会新建一个草稿槽，不覆盖旧草稿
+      S.dirty = false;
+      setSavedText('新作品 · 未保存');
+      paint();                  // 2026-12-30：确认后立即清空画布，不用等点画板
+      toast('新作品「' + name + '」已就绪，可以开始画了', 'ok');
+    });
+  }
+  function applyDraft(d) {
+    var w = SIZES.indexOf(d.w) >= 0 ? d.w : (S.cfg.size || 32);
+    var h = SIZES.indexOf(d.h) >= 0 ? d.h : w;
+    initPalette(d.pal);
+    resetCells(w, h, false);
+    if (d.px) loadPx(d.px, w, h);
+    setName(d.title || '');
+    S.slotId = String(d.id || '');
+    S.newPending = false;
+    S.grid = d.grid === 0 ? false : true;
+    $('#btnGrid').setAttribute('aria-pressed', S.grid ? 'true' : 'false');
+    $('#btnGrid').style.opacity = S.grid ? '' : '.55';
+    markSize(w); paintSwatches(); selectColor(0); paint();   // 立刻重绘，不等点击
+    S.dirty = false;
+    setSavedText(d.updated ? ('已保存 ' + hhmmFrom(d.updated)) : '草稿已打开');
+    if (S.slotId && !S.demo) {
+      api('/api/v2/pixel/draft', { method: 'POST',
+        body: JSON.stringify({ activate: true, slot_id: S.slotId }) }).catch(function () {});
+    }
+  }
+  /* 2026-12-31：按草稿的 px/pal 在前端生成小预览 PNG，方便学生挑草稿 */
+  function draftPreview(d, size) {
+    size = size || 72;
+    var w = Number(d.w) || 32, h = Number(d.h) || w;
+    var px = String(d.px || ''), pal = d.pal || [];
+    var cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+    var cw = size / w, ch = size / h;
+    for (var i = 0; i < px.length && i < w * h; i++) {
+      var k = PAL_CHARS.indexOf(px.charAt(i));
+      if (k < 0) continue;
+      var x = i % w, y = (i - x) / w;
+      ctx.fillStyle = pal[k] || '#2f2a26';
+      var x0 = Math.round(x * cw), y0 = Math.round(y * ch);
+      ctx.fillRect(x0, y0, Math.round((x + 1) * cw) - x0,
+                   Math.round((y + 1) * ch) - y0);
+    }
+    return cv.toDataURL('image/png');
+  }
+  function openDrafts(tip) {
+    if (typeof tip !== 'string') tip = '';   // 防止 onclick 直接传入 PointerEvent
+    var m = $('#draftModal'), box = $('#draftBody');
+    if (!m || !box) return;
+    if (S.demo && !S.practice) { toast('演示模式下没有草稿，请从学生端进入', 'err'); return; }
+    box.innerHTML = '正在读取草稿…';
+    m.hidden = false;
+    /* 教师练习模式的草稿存在 "t:<账号>" 下，必须带 ?practice=1 才读得到 */
+    api('/api/v2/pixel/me' + (S.practice ? '?practice=1' : '')).then(function (j) {
+      S.slots = (j && j.drafts) || [];
+      var head = (tip ? '<div style="color:var(--status-error,#c0392b);font-size:12.5px;margin-bottom:10px">'
+        + esc(tip) + '</div>' : '')
+        + '<div id="draftSummary" style="color:var(--ink3);font-size:12px;margin-bottom:10px">'
+        + '最多保存 <b>3</b> 个草稿，当前已保存 <b id="draftCount">' + S.slots.length + ' / 3</b> 个；'
+        + '保存新作品不会覆盖旧草稿。</div>';
+      if (!S.slots.length) {
+        box.innerHTML = head + '<div style="text-align:center;padding:14px 0;color:var(--ink3)">'
+          + '还没有保存过草稿。<br>画几笔后点顶部「保存草稿」，就能在这里打开继续画。</div>';
+        return;
+      }
+      var cards = S.slots.map(function (d, i) {
+        var prev = draftPreview(d, 76);
+        return '<div data-draft-card="' + esc(d.id) + '" style="display:flex;align-items:center;gap:12px;'
+          + 'padding:10px 12px;border:1px solid var(--line);border-radius:12px;'
+          + 'background:var(--bg-page,#faf6ee);margin-bottom:8px">'
+          + '<div style="flex:1;min-width:0">'
+          + '<div><b class="draft-card-title">草稿 ' + (i + 1) + '：' + esc(d.title || '未命名作品') + '</b>'
+          + (d.active ? ' <span style="font-size:10.5px;color:var(--brand-primary);'
+            + 'background:var(--brand-soft);padding:1px 6px;border-radius:6px">当前</span>' : '')
+          + '</div>'
+          + '<div style="color:var(--ink3);font-size:12px;margin-top:4px">画布 ' + esc(d.w) + '×' + esc(d.h)
+          + (d.updated ? ' · 保存于 ' + esc(hhmmFrom(d.updated)) : '') + '</div>'
+          + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'
+          + '<button class="btn primary sm" data-open="' + esc(d.id) + '" type="button" style="width:auto">打开继续画</button>'
+          + '<button class="btn ghost sm" data-del="' + esc(d.id) + '" type="button" style="width:auto;color:var(--status-error)">删除</button>'
+          + '</div></div>'
+          + '<img src="' + prev + '" alt="草稿预览" style="width:76px;height:76px;flex:none;'
+          + 'border:1px solid var(--line);border-radius:9px;background:#fff;object-fit:contain;'
+          + 'image-rendering:pixelated;cursor:pointer" data-open="' + esc(d.id) + '" title="点预览图打开继续画">'
+          + '</div>';
+      }).join('');
+      box.innerHTML = head + cards
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">'
+        + '<button class="btn sm" id="draftNewBtn" type="button" style="width:auto">＋ 新建作品</button>'
+        + '<button class="btn ghost sm" id="draftCloseBtn" type="button" style="width:auto">关闭</button></div>';
+      box.querySelectorAll('[data-open]').forEach(function (b) {
+        b.onclick = function () {
+          var d = S.slots.find(function (x) { return String(x.id) === b.getAttribute('data-open'); });
+          if (!d) return;
+          m.hidden = true; applyDraft(d); toast('草稿「' + (d.title || '未命名') + '」已打开', 'ok');
+        };
+      });
+      box.querySelectorAll('[data-del]').forEach(function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute('data-del');
+          b.disabled = true;
+          api('/api/v2/pixel/draft', { method: 'POST',
+            body: JSON.stringify({ delete: true, slot_id: id }) }).then(function (r) {
+            if (!r || !r.ok) { b.disabled = false; toast((r && r.msg) || '删除失败', 'err'); return; }
+            /* 2026-12-31：只移除这一张卡片并更新计数，不重绘整个弹窗（避免闪动） */
+            var card = box.querySelector('[data-draft-card="' + CSS.escape(id) + '"]');
+            if (card) card.remove();
+            S.slots = S.slots.filter(function (x) { return String(x.id) !== String(id); });
+            var cnt = document.getElementById('draftCount');
+            if (cnt) cnt.textContent = S.slots.length + ' / 3';
+            box.querySelectorAll('[data-draft-card]').forEach(function (c, i) {
+              var t = c.querySelector('.draft-card-title');
+              if (t) t.textContent = t.textContent.replace(/^草稿\s*\d+：/, '草稿 ' + (i + 1) + '：');
+            });
+            if (!box.querySelector('[data-draft-card]')) {
+              box.innerHTML = head + '<div style="text-align:center;padding:14px 0;color:var(--ink3)">'
+                + '还没有保存过草稿。<br>画几笔后点顶部「保存草稿」，就能在这里打开继续画。</div>';
+            }
+            toast('已删除该草稿', 'ok');
+          }).catch(function () { b.disabled = false; toast('连不上服务器', 'err'); });
+        };
+      });
+      var nb = document.getElementById('draftNewBtn');
+      if (nb) nb.onclick = function () { m.hidden = true; startNewWork(); };
+      var cb = document.getElementById('draftCloseBtn');
+      if (cb) cb.onclick = function () { m.hidden = true; };
+    }).catch(function () {
+      box.innerHTML = '<div style="color:var(--ink3)">连不上服务器，暂时读不到草稿。</div>';
+    });
+  }
+
   function bindUi() {
     $$('#tools .px-tool').forEach(function (b) {
       b.onclick = function () {
@@ -1089,7 +1301,10 @@
         title: '清空画布', message: msg, confirmText: '清空', cancelText: '取消', danger: true
       }).then(function (ok) { if (ok) doClear(); });
     };
+    $('#btnNew').onclick = startNewWork;
     $('#btnSave').onclick = function () { saveDraft(true); };
+    $('#btnDrafts').onclick = function () { openDrafts(); };
+    $('#draftClose').onclick = function () { $('#draftModal').hidden = true; };
     $('#btnAvatar').onclick = setAvatar;
     $('#btnSubmit').onclick = function () { submitWork(); };
 
@@ -1154,6 +1369,11 @@
 
     $('#btnBack').onclick = function () {
       if (S.dirty) saveDraft(false);
+      /* 回到进入练习时的原页面（含参数），不再固定跳默认画板/设置页 */
+      var m = /[?&]back=([^&]*)/.exec(location.search || '');
+      var back = m ? decodeURIComponent(m[1]) : '';
+      if (back && /^\/[\w\-./?=&%]*$/.test(back)) { location.href = back; return; }
+      if (window.parent && window.parent !== window) { try { history.back(); return; } catch (e) {} }
       location.href = '/pixel/teacher.html';
     };
 
@@ -1279,6 +1499,9 @@
         S.left = (typeof j.left === 'number') ? j.left : -1;
 
         var d = j.draft || {};
+        S.slots = (j.drafts || []).slice(0, 3);
+        S.slotId = String(d.id || '');
+        S.newPending = !(d.px && d.w && d.h);
         var size = S.cfg.size || 32;
         var w = SIZES.indexOf(d.w) >= 0 ? d.w : size;
         var h = SIZES.indexOf(d.h) >= 0 ? d.h : w;
@@ -1299,6 +1522,12 @@
         $('#btnGrid').style.opacity = S.grid ? '' : '.55';
         selectColor(0);
         S.loaded = true;
+        /* 2026-12-30：iframe/窗口 resize 可能在草稿加载前就调用 layout() 把
+           cv._side 定好，那时 S.cells 还是空，paint() 直接 return；等草稿回来
+           layout() 又因「尺寸没变」提前 return，于是画布一直空白，要等点一下
+           才触发 schedulePaint。这里显式补一次 paint()，首屏立即显示白底+格子。 */
+        layout();
+        paint();
 
         paintDemo();
         layoutWhenReady();
@@ -1307,6 +1536,21 @@
         if (d.updated) setSavedText('已保存 ' + hhmmFrom(d.updated), 'ok');
         else if (S.last) setSavedText('上次提交 ' + String(S.last.at || '').slice(5, 16), '');
         else setSavedText('未保存');
+        /* 2026-12-30：第一次开始新的创作（没有草稿）先弹窗设作品名，确认后再画 */
+        if (!S.demo && !S.practice && !(d.px && d.w && d.h)) {
+          setTimeout(function () {
+            askName({
+              title: '开始新的创作 · 先设置作品名称',
+              hint: '先给这幅作品起个名字，确认名称后就可以开始画了；之后可随时在右侧「作品名」修改。',
+              value: '', okText: '确认并开始创作'
+            }).then(function (name) {
+              if (name === null) { toast('已跳过命名，提交作品前会再提醒设置', 'err'); return; }
+              if (!name) { toast('作品名称不能为空，请填写后再开始', 'err'); return; }
+              setName(name);
+              toast('作品「' + name + '」已命名，可以开始画了', 'ok');
+            });
+          }, 160);
+        }
       })
       .catch(function (e) {
         // 连不上也要能画：进演示模式，至少不白屏

@@ -3198,8 +3198,9 @@ html.wb-modal-open, html.wb-modal-open body { overflow:hidden !important; }
   width:30px; height:30px; flex:none; border-radius:10px;
   display:grid; place-items:center; color:#fff;
   font-size:14px; font-weight:700; letter-spacing:.5px;
-  background:linear-gradient(135deg, var(--brand-primary),
-    color-mix(in srgb, var(--brand-primary) 52%, #ffffff));
+  /* 2026-12-30：原渐变终点混 52% 白 → 浅粉/浅绿底配白字，Windows 浅色下
+     头像名字几乎看不见；改成纯品牌色底，任何主题/浏览器都保证白字可读。 */
+  background:var(--brand-primary);
   box-shadow:0 2px 6px color-mix(in srgb, var(--brand-primary) 30%, transparent);
 }
 .su-av.lg { width:38px; height:38px; border-radius:12px; font-size:17px; }
@@ -3773,7 +3774,9 @@ body:has(.mini-bar) .corner-credit { display:none; }
 }
 
 /* ===== 计时器 / 番茄钟 ===== */
-.timer-wrap { width:340px; max-width:84vw; }
+/* 2026-12-30：原写死 340px，比 .float-body 内容宽(360-48=312)还宽，
+   右侧说明文字/按钮被 overflow-x:hidden 裁掉；改为自适应 + 居中。 */
+.timer-wrap { width:100%; max-width:340px; margin:0 auto; }
 .timer-stage {
   position:relative; width:180px; height:180px; margin:0 auto 12px;
 }
@@ -3983,6 +3986,12 @@ body:has(.mini-bar) .corner-credit { display:none; }
   border-radius:2px; background:transparent; transition:background .15s; }
 .colw-h:hover::after, .colw-h.on::after { background:var(--brand-primary); }
 body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resize !important; }
+/* 2026-12-30：表头点击排序 */
+.stu-th-btn { border:none; background:transparent; font-family:inherit; font-size:inherit;
+  font-weight:inherit; color:inherit; cursor:pointer; padding:0; white-space:nowrap; }
+.stu-th-btn:hover { color:var(--brand-primary); }
+.stu-th-sorted { color:var(--brand-primary) !important; }
+.stu-th-ind { font-size:10px; opacity:.65; }
 /* 2026-11-25：学生列表视图滚动时表头吸顶常驻（容器 .stu-tb-wrap 已可纵向滚动） */
 .stu-tb thead th { position:sticky; top:0; z-index:2; }
 .stu-tb td { padding:6px 10px; border-bottom:1px solid var(--border); color:var(--text-primary); }
@@ -4032,6 +4041,12 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
   border-radius:2px; background:transparent; transition:background .15s; }
 .colw-h:hover::after, .colw-h.on::after { background:var(--brand-primary); }
 body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resize !important; }
+/* 2026-12-30：表头点击排序 */
+.stu-th-btn { border:none; background:transparent; font-family:inherit; font-size:inherit;
+  font-weight:inherit; color:inherit; cursor:pointer; padding:0; white-space:nowrap; }
+.stu-th-btn:hover { color:var(--brand-primary); }
+.stu-th-sorted { color:var(--brand-primary) !important; }
+.stu-th-ind { font-size:10px; opacity:.65; }
 /* 2026-11-25：学生列表视图滚动时表头吸顶常驻（容器 .stu-tb-wrap 已可纵向滚动） */
 .stu-tb thead th { position:sticky; top:0; z-index:2; }
 .stu-tb td { padding:6px 10px; border-bottom:1px solid var(--border); color:var(--text-primary); }
@@ -4204,6 +4219,10 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
    暗色主题适配：把写死的浅色修掉，原生控件也转深色
    ============================================================ */
 [data-mode="dark"] { color-scheme: dark; }
+/* 2026-12-30：浅色模式也要显式声明 color-scheme，否则 Windows 系统夜间 +
+   工作台浅色时，原生下拉/滚动条/日期控件跟着系统变深底，浅色文字看不清。 */
+[data-mode="light"] { color-scheme: light; }
+[data-mode="light"] select option { background:#FFFFFF; color:var(--text-primary); }
 /* 原生下拉弹层（2026-11-17 牛哥反馈：夜色下「班级」下拉选项几乎看不见）：
    Windows 的 Chromium 弹层底色跟系统深浅色走（系统浅色 = 白弹层），
    而 option 文字继承 select 的浅色（--text-primary）→ 白底浅字看不见。
@@ -4968,12 +4987,15 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
 .set-sec-title { font-size:15px; font-weight:700; color:var(--text-primary); margin-bottom:10px; }
 .set-sub-title { font-size:12px; font-weight:700; color:var(--text-secondary); margin:0 0 6px; }
 [data-ui="skeuo"] .set-tab.on {
-  background:linear-gradient(180deg,
-    color-mix(in srgb, var(--brand-primary) 84%, #fff), var(--brand-primary));
-  border-color:color-mix(in srgb, var(--brand-primary) 70%, #000);
+  /* 不依赖 color-mix：老版 Windows WebView 不支持时整条 background 失效，
+     白字落到浅底上直接看不见（2026-12-30 牛哥反馈设置页「头像设置」无字）。 */
+  background:var(--brand-primary);
+  border-color:var(--brand-primary);
   box-shadow:0 2px 4px color-mix(in srgb, var(--brand-primary) 26%, transparent),
              0 1px 0 rgba(255,255,255,.35) inset;
 }
+.set-tab.seg.on { background:var(--brand-primary); color:#fff;
+  border-color:var(--brand-primary); }
 
 
 /* 座位序号（右上角小字，按排座顺序） */
@@ -6295,12 +6317,14 @@ body.colw-dragging { user-select:none; -webkit-user-select:none; cursor:col-resi
   line-height:1.6; }
 .sync-actions { display:flex; gap:8px; margin-top:16px; }
 .sync-foot { margin-top:12px; font-size:12px; color:var(--text-tertiary); line-height:1.6; }
+/* 2026-12-30：只在「工作台确实是暗色」时套暗色徽章；原来只看系统偏好，
+   Windows 系统夜间 + 工作台浅色时会出现深底 + 深色字不可读。 */
 @media (prefers-color-scheme: dark) {
-  .sync-badge.ok    { background:#16281F; border-color:#2A4A38; color:#7FD3A3; }
-  .sync-badge.info  { background:#16222E; border-color:#284257; color:#8FC0F0; }
-  .sync-badge.warn  { background:#2A2314; border-color:#4A3D1E; color:#E5C069; }
-  .sync-badge.danger{ background:#2C1917; border-color:#4E2724; color:#F0A09A; }
-  .sync-warn { background:#2C1917; border-color:#4E2724; color:#F0A09A; }
+  [data-mode="dark"] .sync-badge.ok    { background:#16281F; border-color:#2A4A38; color:#7FD3A3; }
+  [data-mode="dark"] .sync-badge.info  { background:#16222E; border-color:#284257; color:#8FC0F0; }
+  [data-mode="dark"] .sync-badge.warn  { background:#2A2314; border-color:#4A3D1E; color:#E5C069; }
+  [data-mode="dark"] .sync-badge.danger{ background:#2C1917; border-color:#4E2724; color:#F0A09A; }
+  [data-mode="dark"] .sync-warn        { background:#2C1917; border-color:#4E2724; color:#F0A09A; }
 }
 .content {
   /* 底部留 62px 安全区：常驻吸底栏 .wb-bottom-bar 高 34px，另有迷你计时条
@@ -8904,7 +8928,7 @@ function showFloat(title, bodyHtml, opts) {
             type="button" onclick="${o.onClose || 'closeFloat()'}">${esc(o.closeLabel || '关闭')}</button>
         </span>
       </div>
-      <div class="float-body" style="padding:${o.bodyPad === false ? '0' : '22px 24px'}">${bodyHtml}</div>
+      <div class="float-body" style="padding:${o.bodyPad === false ? '0' : (typeof o.bodyPad === 'string' ? o.bodyPad : '22px 24px')}">${bodyHtml}</div>
       ${o.footer ? `<div class="float-foot">${o.footer}</div>` : ''}
     </div>`;
   /* 2026-12-27：显式控制本弹窗是否缩放（默认按内容大小自动判定） */
@@ -10784,9 +10808,10 @@ window.entryOpen = entryOpen;
    ============================================================ */
 /** 学生密码状态徽标：卡片视图与列表视图共用，避免只在一个视图显示 */
 function stuPwdBadgeHtml(sid) {
+  const attr = 'class="spw-badge" data-spw-badge="' + esc(sid) + '" ';
   return stuHasCustomPwd(sid)
-    ? '<span class="spw-badge" title="这名学生单独设过密码，初始密码对其无效">独立密码</span>'
-    : '<span class="spw-badge" style="background:var(--status-warning-surface,rgba(239,159,39,.14));color:var(--status-warning,#985F13);border-color:var(--status-warning,rgba(239,159,39,.4))" title="仍在使用班级初始密码，任何人都能登录，建议提醒修改">默认密码</span>';
+    ? '<span ' + attr + 'title="这名学生单独设过密码，初始密码对其无效">独立密码</span>'
+    : '<span ' + attr + 'style="background:var(--status-warning-surface,rgba(239,159,39,.14));color:var(--status-warning,#985F13);border-color:var(--status-warning,rgba(239,159,39,.4))" title="仍在使用班级初始密码，任何人都能登录，建议提醒修改">默认密码</span>';
 }
 window.stuPwdBadgeHtml = stuPwdBadgeHtml;
 
@@ -10863,6 +10888,25 @@ async function stuAuthRefresh(opts) {
     const j = await r.json();
     if (j && j.ok && j.student_auth) state.__stuAuth = j.student_auth;
   } catch (e) { /* 服务端没起 / 预览模式：卡片保持读取中 */ }
+  /* 2026-12-30：单个学生重置密码后不再整页重绘（重绘会重建 .content，
+     某些浏览器/滚动容器下列表会跳回顶部，连续改密码容易点错人）。
+     只原地换掉该生的「独立密码/默认密码」徽章 + 顶栏胶囊 + 短暂高亮。 */
+  if (state.route === 'students' && opts && opts.keepScroll) {
+    stuPwdPaint();
+    const sid = opts.highlightSid;
+    if (sid != null) {
+      const badge = document.querySelector('[data-spw-badge="' + String(sid) + '"]');
+      const card = document.querySelector('.stu-card[data-stu-id="' + String(sid) + '"]')
+        || (badge && badge.closest('.stu-tr'));
+      if (badge) badge.outerHTML = stuPwdBadgeHtml(sid);
+      if (card) {
+        card.style.borderColor = 'var(--brand-primary)';
+        card.style.boxShadow = '0 0 0 2px var(--brand-primary)';
+        setTimeout(() => { card.style.borderColor = ''; card.style.boxShadow = ''; }, 5000);
+      }
+    }
+    return;
+  }
   if (state.route === 'students') {
     renderContent();
     keepScrolls.forEach(function (s) {
@@ -12065,16 +12109,18 @@ async function syncRun(reason) {
     }
 
     // ③ 再拉：每张表按 updated_at 增量翻页（墓碑也要拉，不然删了的对端不知道）
-    let cursor = {};
+    let cursor = {}, changedTotal = 0;
     try { cursor = JSON.parse(LS.get(SYNC_CURSOR, '') || '{}'); } catch (e) { cursor = {}; }
     for (const t of tables) {
       try {
         const since0 = cursor[t] || '1970-01-01T00:00:00.000Z';
         const got = await syncPullTable(t, since0);
         if (got.rows.length) {
-          applyRemoteRows(t, got.rows);
+          const ch = applyRemoteRows(t, got.rows);
           cursor[t] = got.since;
           pulled += got.rows.length;
+          /* 只统计「真的改了本机数据」的行：远端行重复拉回但内容一致时不再重绘整页 */
+          if (ch) changedTotal += ch;
           LS.set(SYNC_CURSOR, JSON.stringify(cursor));
         }
       } catch (e) {
@@ -12090,7 +12136,9 @@ async function syncRun(reason) {
     const pushErr = (failed > 0 && pushed === 0) ? (lastPushErr || '上传失败') : '';
     const st = nowErr > 0 ? (pushErr ? 'error' : 'pending') : 'ok';
     syncSetStatus(st, st === 'ok' ? new Date().toISOString() : '', pushErr);
-    if (rows_changed(pulled)) { try { renderContent(); } catch (e) {} }
+    /* 2026-12-30：只有远端数据真的改变了本机行才重绘，且合并到下一帧、
+       保持滚动位置；避免切回标签/30 秒轮询时页面无规律闪一下。 */
+    if (changedTotal > 0) scheduleDataRender();
     return { ok:true, pushed, pulled, pending: nowErr, failed };
   } catch (e) {
     syncSetStatus('error', '', (e && e.message) || 'sync error');
@@ -12106,6 +12154,16 @@ async function syncRun(reason) {
 window.syncRun = syncRun;
 
 function rows_changed(n) { return n > 0; }
+/* 后台同步拉到真实变更后的合并重绘：120ms 防抖 + 保住滚动，
+   多张表同时变化也只重绘一次；生成的 HTML 若完全一致则连 DOM 都不碰。 */
+let __dataRenderTimer = 0;
+function scheduleDataRender() {
+  clearTimeout(__dataRenderTimer);
+  __dataRenderTimer = setTimeout(() => {
+    __dataRenderTimer = 0;
+    try { renderContent({ keepScroll: true }); } catch (e) {}
+  }, 120);
+}
 
 /**
  * 拉一张表的增量，自动翻页。返回 { rows, since }。
@@ -13996,6 +14054,14 @@ function colwReset(e) {
 }
 window.mountColResizers = mountColResizers;
 
+/* 2026-12-30：同页局部数据更新时若生成的 HTML 与当前 DOM 完全一致，
+   就不碰 innerHTML —— 避免无意义的整页重建、闪动、iframe 重载与滚动跳动。 */
+function wbSetContentHtml(c, html) {
+  if (c.__wbLastHtml === html) return false;
+  c.__wbLastHtml = html;
+  c.innerHTML = html;
+  return true;
+}
 function renderContent(opts = {}) {  const nav = NAV.find(n => n.id === state.route);
   const c = $('#content');
   if (!c) return;
@@ -14014,12 +14080,13 @@ function renderContent(opts = {}) {  const nav = NAV.find(n => n.id === state.ro
      innerHTML 一换 scrollTop 就归零——值日/分组等页切个班级，
      整页内容会"自己动一下"（滚回顶部）。传 keepScroll 的重绘
      （页内切班级、搜索这类原地刷新）先记下滚动位置，渲染完还原。 */
-  const prevScrollTop = opts.keepScroll ? c.scrollTop : 0;
+  /* 同页原地刷新一律保住滚动位置，不再因漏传 keepScroll 跳回顶部 */
+  const prevScrollTop = (opts.keepScroll || state.__lastRoute === state.route) ? c.scrollTop : 0;
 
   /* 各页面渲染函数内部统一走 dbT()，预览模式读 DEMO_DATA、登录后读 DB，
      所以两种模式都能直接渲染。只有缺渲染函数的模块才回落到占位页。 */
   if (state.route === 'home') {
-    c.innerHTML = renderHome();
+    wbSetContentHtml(c, renderHome());
   } else if (state.route === 'guide') {
     /* 活动页已删除（2026-11-01）：课堂活动（选择活动 / 设计学习单 /
        数据大屏 / 学生作品）整块在「上课」页，actInit 随之挂在这里。
@@ -14030,11 +14097,11 @@ function renderContent(opts = {}) {  const nav = NAV.find(n => n.id === state.ro
     if (c.querySelector('#actPaneDash')) {
       try { actRenderDash(); } catch (e) {}
     } else {
-      c.innerHTML = DEMO_RENDER.guide();
+      wbSetContentHtml(c, DEMO_RENDER.guide());
       actInit();
     }
   } else if (state.route === 'courseware') {
-    c.innerHTML = renderCourseware();
+    wbSetContentHtml(c, renderCourseware());
     cwInit();
   } else if (state.route === 'typing') {
     /* 打字冒险岛管理面板（2026-11-02）：独立页面 iframe 内嵌，
@@ -14098,9 +14165,9 @@ function renderContent(opts = {}) {  const nav = NAV.find(n => n.id === state.ro
         'style="width:100%;height:100%;border:0"></iframe></div>';
     }
   } else if (DEMO_RENDER[state.route]) {
-    c.innerHTML = DEMO_RENDER[state.route]();
+    wbSetContentHtml(c, DEMO_RENDER[state.route]());
   } else {
-    c.innerHTML = renderPlaceholder(nav);
+    wbSetContentHtml(c, renderPlaceholder(nav));
   }
 
   /* 设置页的「账号与密码」卡片要读服务端状态（账号名、密保是否已设置），
@@ -14188,7 +14255,8 @@ function renderContent(opts = {}) {  const nav = NAV.find(n => n.id === state.ro
   try { mountColResizers(); } catch (e) {}
 
   /* 还原滚动位置：内容与工具条都挂载完、高度定型后再拨回去，才拨得准 */
-  if (opts.keepScroll && prevScrollTop) c.scrollTop = prevScrollTop;
+  if (prevScrollTop) c.scrollTop = prevScrollTop;
+  state.__lastRoute = state.route;
 }
 
 /* ============================================================
@@ -15241,7 +15309,8 @@ function rollPanelBody() {
 }
 /** 打开随机点名（浮窗） */
 function openRollCall() {
-  showFloat('随机点名', `<div id="rollBody">${rollPanelBody()}</div>`, { mini: 'roll' });
+  showFloat('随机点名', `<div id="rollBody">${rollPanelBody()}</div>`,
+    { mini: 'roll', width: 480, bodyPad: '26px 28px' });
   rollCounts();
 }
 window.openRollCall = openRollCall;
@@ -15450,7 +15519,7 @@ function openTimer() {
         <a href="javascript:void 0" style="cursor:pointer;text-decoration:underline"
           onclick="alarmStart('试听响铃', 'timer')">试听（计时器三连音）</a>
       </div>
-    </div>`, { mini: 'timer' });
+    </div>`, { mini: 'timer', width: 480, bodyPad: '26px 28px' });
   renderTimerCard();
 }
 window.openTimer = openTimer;
@@ -15662,7 +15731,7 @@ function openPomodoro() {
         <a href="javascript:void 0" style="cursor:pointer;text-decoration:underline"
           onclick="alarmStart('试听响铃', 'pomo')">试听（番茄专属叮咚声）</a>
       </div>
-    </div>`, { mini: 'pomo' });
+    </div>`, { mini: 'pomo', width: 480, bodyPad: '26px 28px' });
   renderPomoCard();
 }
 window.openPomodoro = openPomodoro;
@@ -15780,45 +15849,72 @@ function miniPosRead() {
 function miniPosApply(bar) {
   const p = miniPosRead();
   if (!p) return;                                    // 没拖过 → 用默认右下角
-  const left = Math.max(4, Math.min(window.innerWidth - 60, p.left));
-  const top = Math.max(4, Math.min(window.innerHeight - 40, p.top));
+  const w = bar.offsetWidth || 220, h = bar.offsetHeight || 60;
+  const left = Math.max(4, Math.min(window.innerWidth - w - 4, p.left));
+  const top = Math.max(4, Math.min(window.innerHeight - h - 4, p.top));
   bar.style.left = left + 'px';
   bar.style.top = top + 'px';
   bar.style.right = 'auto';
   bar.style.bottom = 'auto';
 }
-/** 拖动：按住小窗任意非按钮处移动 */
+/** 拖动：按住小窗任意非按钮处移动。
+ *  2026-12-30：原实现每次 pointermove 都读 offsetWidth/offsetHeight 并写 left/top，
+ *  强制同步重排 + 触发 wbSyncOverlays 的 MutationObserver，拖动明显卡顿甚至无响应。
+ *  改为按下时缓存尺寸、rAF 合并、translate3d 合成层移动，松手才落 left/top。 */
 function miniDragWire(bar) {
   if (bar.__dragWired) return;
   bar.__dragWired = true;
-  let drag = null;
+  let drag = null, raf = 0, pending = null;
   bar.addEventListener('pointerdown', e => {
+    if (e.button != null && e.button !== 0) return;
     if (e.target.closest('button')) return;
     const r = bar.getBoundingClientRect();
-    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    drag = { pid: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top,
+             w: r.width, h: r.height, x: r.left, y: r.top,
+             baseLeft: r.left, baseTop: r.top, moved: false };
     bar.classList.add('dragging');
+    state.__miniDragging = true;
     try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
   });
   bar.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const x = Math.max(4, Math.min(window.innerWidth - drag.w - 4, e.clientX - drag.dx));
+    const y = Math.max(4, Math.min(window.innerHeight - drag.h - 4, e.clientY - drag.dy));
+    if (Math.abs(x - drag.baseLeft) > 4 || Math.abs(y - drag.baseTop) > 4) drag.moved = true;
+    pending = { x, y };
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (!drag || !pending) return;
+      bar.style.transform = 'translate3d(' + (pending.x - drag.baseLeft).toFixed(1) + 'px,'
+        + (pending.y - drag.baseTop).toFixed(1) + 'px,0)';
+      drag.x = pending.x; drag.y = pending.y;
+    });
+  });
+  const end = () => {
     if (!drag) return;
-    const w = bar.offsetWidth, h = bar.offsetHeight;
-    const left = Math.max(4, Math.min(window.innerWidth - w - 4, e.clientX - drag.dx));
-    const top = Math.max(4, Math.min(window.innerHeight - h - 4, e.clientY - drag.dy));
-    bar.style.left = left + 'px';
-    bar.style.top = top + 'px';
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const d = drag; drag = null; pending = null;
+    state.__miniDragging = false;
+    bar.classList.remove('dragging');
+    bar.style.transform = '';
+    bar.style.left = d.x + 'px';
+    bar.style.top = d.y + 'px';
     bar.style.right = 'auto';
     bar.style.bottom = 'auto';
-  });
-  const end = e => {
-    if (!drag) return;
-    drag = null;
-    bar.classList.remove('dragging');
-    const left = parseInt(bar.style.left, 10);
-    const top = parseInt(bar.style.top, 10);
-    if (!isNaN(left) && !isNaN(top)) LS.set('wb-mini-pos', JSON.stringify({ left, top }));
+    LS.set('wb-mini-pos', JSON.stringify({ left: Math.round(d.x), top: Math.round(d.y) }));
+    if (d.moved) {
+      bar.__suppressClick = true;
+      setTimeout(() => { bar.__suppressClick = false; }, 80);
+    }
   };
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
+  bar.addEventListener('lostpointercapture', end);
+  bar.addEventListener('click', e => {
+    if (bar.__suppressClick) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  window.addEventListener('blur', end);
 }
 function renderMiniBar() {
   const layer = document.getElementById('floatLayer');
@@ -19469,8 +19565,60 @@ window.dbFixSubjectRows = dbFixSubjectRows;
 /* ============================================================
    学生：新增 / 编辑 / 删除（单个添加，另一条路是班级管理里的 Excel 导入）
    ============================================================ */
+/* 2026-12-30：列表视图表头点击排序（姓名 / 学号 / 性别 / 班级 / 小组 / 座位 / 电话）
+   默认按学号升序，方便快速查找学生；点击同一列切换升/降序，选择记本地。 */
+function stuSortState() {
+  if (!state.stuSort) {
+    let s = null;
+    try { s = JSON.parse(LS.get('wb-stu-sort', '') || 'null'); } catch (e) {}
+    state.stuSort = (s && s.key) ? s : { key: 'student_no', dir: 1 };
+  }
+  return state.stuSort;
+}
+function stuSortBy(key) {
+  const s = stuSortState();
+  if (s.key === key) s.dir = -s.dir;
+  else { s.key = key; s.dir = 1; }
+  LS.set('wb-stu-sort', JSON.stringify(s));
+  renderContent();
+}
+window.stuSortBy = stuSortBy;
+function stuSortList(list, grpOf) {
+  const s = stuSortState();
+  const key = s.key, dir = s.dir;
+  const clsName = id => ((dbT('classes') || []).find(c => Number(c.id) === Number(id)) || {}).name || '';
+  const seatOf = sid => (dbT('seats') || []).find(x => x.student_id === sid);
+  const val = x => {
+    switch (key) {
+      case 'name': return String(x.name || '');
+      case 'gender': return x.gender === 'female' ? '女' : '男';
+      case 'class': return clsName(x.class_id);
+      case 'group': { const g = grpOf(x.id); return g ? g.name : ''; }
+      case 'seat': { const st = seatOf(x.id); return st ? (Number(st.seat_no) || 0) : -1; }
+      case 'phone': return String(x.phone1 || '');
+      default: return String(x.student_no || '');
+    }
+  };
+  return list.slice().sort((a, b) => {
+    const va = val(a), vb = val(b);
+    let r;
+    if (key === 'seat' || (key === 'student_no' && /^\d+$/.test(va) && /^\d+$/.test(vb))) {
+      r = Number(va) - Number(vb);
+    } else if (key === 'name' || key === 'class' || key === 'group') {
+      r = String(va).localeCompare(String(vb), 'zh-CN', { numeric: true });
+    } else {
+      r = String(va).localeCompare(String(vb), 'zh-CN', { numeric: true });
+    }
+    return r * dir;
+  });
+}
 /** 学生页「列表视图」：紧凑表格，一屏看更多人的关键信息 */
 function stuTableHTML(list, showAll, grpOf) {
+  const sort = stuSortState();
+  const th = (k, label) => `<th${sort.key === k ? ' class="stu-th-sorted"' : ''}>
+    <button type="button" class="stu-th-btn" onclick="stuSortBy('${k}')"
+      title="点击按${label}排序">${label}<span class="stu-th-ind">${
+        sort.key === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ' ↕'}</span></button></th>`;
   const batch = stuBatchOn();
   const rows = list.map(s => {
     const c = dbT('classes').find(x => x.id === s.class_id);
@@ -19529,8 +19677,8 @@ function stuTableHTML(list, showAll, grpOf) {
   return `<table class="stu-tb">
     <thead><tr>
       ${batch ? '<th style="width:34px"></th>' : ''}
-      <th>姓名</th><th>学号</th><th>性别</th><th>班级</th><th>小组</th>
-      <th>座位</th><th>家长电话</th><th style="width:112px">操作</th>
+      ${th('name','姓名')}${th('student_no','学号')}${th('gender','性别')}${th('class','班级')}${th('group','小组')}
+      ${th('seat','座位')}${th('phone','家长电话')}<th style="width:112px">操作</th>
     </tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
@@ -19753,13 +19901,62 @@ function saveStudentDialog(id) {
 }
 window.saveStudentDialog = saveStudentDialog;
 
+/** 当前正在查看的班级（'all' → 0）。兼属班删除/移除时用它判断是「解除兼属」还是「真删档案」。 */
+function stuViewClass() {
+  const c = state.currentClass;
+  return (c !== undefined && c !== null && c !== 'all' && c !== '' && Number.isFinite(Number(c)))
+    ? Number(c) : 0;
+}
+/** 从兼属班摘除学生：只解除该班归属，绝不动主班档案和历史数据。
+ *  2026-12-30：原「在兼属班点删除」直接走 delStudent 整条档案+考勤/作业/
+ *  成绩全清，导致 260703 陈奕龙在原班的数据丢失。 */
+function stuDetachFromClass(sid, cid) {
+  const id = Number(sid), cls = Number(cid);
+  const stus = dbT('students') || [];
+  const s0 = stus.find(x => Number(x.id) === id);
+  if (!s0 || Number(s0.class_id) === cls) return false;
+  dbSet('students', stus.map(s => Number(s.id) === id ? Object.assign({}, s, {
+    class_ids: (Array.isArray(s.class_ids) ? s.class_ids : [])
+      .filter(x => Number(x) !== cls)
+  }) : s));
+  /* 只清该兼属班的座位/小组/积分流水，主班全部记录保持不动 */
+  dbSet('seats', (dbT('seats') || [])
+    .filter(x => !(Number(x.student_id) === id && Number(x.class_id) === cls)));
+  dbSet('groups', (dbT('groups') || []).map(g => {
+    if (Number(g.class_id) !== cls || !Array.isArray(g.student_ids)) return g;
+    return Object.assign({}, g, {
+      student_ids: g.student_ids.filter(x => Number(x) !== id) });
+  }));
+  dbSet('morality_records', (dbT('morality_records') || [])
+    .filter(r => !(Number(r.student_id) === id && Number(r.class_id) === cls)));
+  syncClassCount();
+  dbSet('classes', dbT('classes'));
+  return true;
+}
+window.stuDetachFromClass = stuDetachFromClass;
+
 /** 删学生：连 TA 自己的记录一起清。
  *  只删 students 会留下“有学号没名字”的孤儿行——作业率、考勤统计、
- *  成绩报表里都会出现空名条目，而且越积越多。 */
+ *  成绩报表里都会出现空名条目，而且越积越多。
+ *  2026-12-30：若在兼属班视图里删「主班不是本班」的学生，只解除兼属关系，
+ *  原班档案和全部历史数据一律保留。 */
 async function delStudent(id) {
   const sid = Number(id);
   const s0 = (dbT('students') || []).find(x => x.id === sid);
   if (!s0) return;
+  const viewCls = stuViewClass();
+  if (viewCls && Number(s0.class_id) !== viewCls && stuInClass(s0, viewCls)) {
+    const c = (dbT('classes') || []).find(x => Number(x.id) === viewCls);
+    const home = (dbT('classes') || []).find(x => Number(x.id) === Number(s0.class_id));
+    if (!(await uiConfirm(`把「${s0.name}」从兼属班「${c ? c.name : viewCls}」移除？\n\n` +
+      `TA 的原班「${home ? home.name : s0.class_id}」档案、考勤、作业、成绩和积分都会完整保留。`,
+      { title: '移出兼属班', okText: '移出' }))) return;
+    if (stuDetachFromClass(sid, viewCls)) {
+      renderContent();
+      toast(`已将「${s0.name}」移出兼属班，原班数据未受影响`);
+    }
+    return;
+  }
   const REL = [['attendance', '考勤'], ['homework_records', '作业记录'],
                ['scores', '成绩'], ['exam_scores', '考试分数'],
                ['morality_records', '积分流水'], ['leave_requests', '请假申请']];
@@ -19830,37 +20027,62 @@ async function delStudentsMulti(ids) {
   const stus = dbT('students') || [];
   const victims = stus.filter(s => idset.has(Number(s.id)));
   if (!victims.length) return;
+  /* 2026-12-30：兼属班学生只解除兼属，不删原班档案与历史数据 */
+  const viewCls = stuViewClass();
+  const detachers = viewCls ? victims.filter(s =>
+    Number(s.class_id) !== viewCls && stuInClass(s, viewCls)) : [];
+  const fullIds = new Set(victims
+    .filter(s => !detachers.includes(s)).map(s => Number(s.id)));
+  if (detachers.length && !fullIds.size) {
+    const c = (dbT('classes') || []).find(x => Number(x.id) === viewCls);
+    if (!(await uiConfirm(`把 ${detachers.length} 名兼属学生从「${c ? c.name : viewCls}」移除？` +
+      `\n\n${detachers.slice(0, 8).map(s => s.name).join('、')}${detachers.length > 8 ? ' 等' : ''}` +
+      `\n\n他们在原班级的档案和历史数据都会完整保留。`,
+      { title: '移出兼属班', okText: '移出' }))) return;
+    detachers.forEach(s => stuDetachFromClass(s.id, viewCls));
+    window.__stuBatch = false;
+    window.__stuSel = new Set();
+    renderContent();
+    toast(`已移出 ${detachers.length} 名兼属学生，原班数据未受影响`);
+    return;
+  }
   const REL = [['attendance', '考勤'], ['homework_records', '作业记录'],
                ['scores', '成绩'], ['exam_scores', '考试分数'],
                ['morality_records', '积分流水'], ['leave_requests', '请假申请']];
+  const fullList = victims.filter(s => fullIds.has(Number(s.id)));
   const hits = REL.map(([t, n]) => [t, n, (dbT(t) || [])
-    .filter(r => idset.has(Number(r.student_id))).length]).filter(x => x[2] > 0);
+    .filter(r => fullIds.has(Number(r.student_id))).length]).filter(x => x[2] > 0);
   const total = hits.reduce((a, b) => a + b[2], 0);
   const detail = hits.map(x => `${x[1]} ${x[2]} 条`).join('、');
-  const preview = victims.slice(0, 8).map(s => s.name).join('、')
-    + (victims.length > 8 ? ` 等 ${victims.length} 人` : '');
+  const preview = fullList.slice(0, 8).map(s => s.name).join('、')
+    + (fullList.length > 8 ? ` 等 ${fullList.length} 人` : '');
   const warn = total
     ? `\n\n他们的 ${total} 条记录会一并清除（${detail}）。`
     : '';
-  if (!(await uiConfirm(`删除 ${victims.length} 名学生：${preview}？${warn}` +
+  const detTip = detachers.length
+    ? `\n\n另有 ${detachers.length} 名兼属学生仅移出本班，原班档案与数据保留。`
+    : '';
+  if (!(await uiConfirm(`删除 ${fullList.length} 名学生：${preview}？${warn}${detTip}` +
       `\n\n座位和小组归属也会清空，此操作不可撤销。`, { title: '批量删除学生', okText: '删除' })))
     return;
-  dbSet('students', stus.filter(s => !idset.has(Number(s.id))));
+  detachers.forEach(s => stuDetachFromClass(s.id, viewCls));
+  dbSet('students', stus.filter(s => !fullIds.has(Number(s.id))));
   hits.forEach(([t]) =>
-    dbSet(t, (dbT(t) || []).filter(r => !idset.has(Number(r.student_id)))));
+    dbSet(t, (dbT(t) || []).filter(r => !fullIds.has(Number(r.student_id)))));
   dbSet('seats', (dbT('seats') || []).map(x =>
-    idset.has(Number(x.student_id)) ? Object.assign({}, x, { student_id: null }) : x));
+    fullIds.has(Number(x.student_id)) ? Object.assign({}, x, { student_id: null }) : x));
   dbSet('groups', (dbT('groups') || []).map(g => {
     if (!Array.isArray(g.student_ids)) return g;
     return Object.assign({}, g, {
-      student_ids: g.student_ids.filter(x => !idset.has(Number(x))) });
+      student_ids: g.student_ids.filter(x => !fullIds.has(Number(x))) });
   }));
   syncClassCount();
   dbSet('classes', dbT('classes'));
   window.__stuBatch = false;
   window.__stuSel = new Set();
   renderContent();
-  toast(`已删除 ${victims.length} 名学生${total ? '及其 ' + total + ' 条记录' : ''}`);
+  toast(`已删除 ${fullList.length} 名学生${total ? '及其 ' + total + ' 条记录' : ''}${
+    detachers.length ? `，另移出 ${detachers.length} 名兼属学生` : ''}`);
 }
 window.delStudentsMulti = delStudentsMulti;
 
@@ -28206,6 +28428,10 @@ function seatCfgFetch() {
       const o = j.cfg;
       if (!Object.keys(o).length) return;
       if (curSeatClass() !== cid) return;   // 期间切了班，别把配置写到别的班
+      /* 2026-12-30：切班级时 seatCfgLoad 已按本地配置重绘一次，这里异步拉回
+         服务端配置若与当前一致就绝不再重绘（原来无条件 renderContent 导致闪两次）。 */
+      const before = ['seatRows','seatCols','seatOrder','seatStart','snakeDir','stageSide']
+        .map(k => String(state[k])).join('|');
       if (o.rows) state.seatRows = Number(o.rows);
       if (o.cols) state.seatCols = Number(o.cols);
       if (o.order) state.seatOrder = o.order;
@@ -28216,12 +28442,14 @@ function seatCfgFetch() {
       state.seatFromCol = 1; state.seatToCol = state.seatCols;
       state.seatRowHeights = normalizeSizeArr(state.seatRowHeights, state.seatRows);
       state.seatColWidths = normalizeSizeArr(state.seatColWidths, state.seatCols);
+      const after = ['seatRows','seatCols','seatOrder','seatStart','snakeDir','stageSide']
+        .map(k => String(state[k])).join('|');
       try {                              // 只写本地缓存，不再回头打服务端
         const dump = {};
         SEAT_CFG_KEYS.forEach(k => { dump[k] = state[k]; });
         LS.set('wb-seat-cfg-' + cid, JSON.stringify(dump));
       } catch (e) {}
-      if (state.route === 'seats') renderContent();
+      if (state.route === 'seats' && after !== before) renderContent({ keepScroll: true });
     }).catch(() => { seatCfgFetch._busy = 0; });
 }
 window.seatCfgFetch = seatCfgFetch;
@@ -29875,7 +30103,7 @@ function boxBar() {
                 <span>现有 ${(g.seat_ids||[]).length} 人</span>
               </button>
               <button class="bb-edit" type="button" title="编辑这个小组"
-                onclick="editGroupFromBar(${g.id})">' + qzIc('edit') + ' 编辑</button>'
+                onclick="editGroupFromBar(${g.id})">${qzIc('edit')} 编辑</button>
             </div>`).join('')}
         </div>
       </div>
@@ -34933,22 +35161,53 @@ function saveClassDialog(id) {
   if (createdId && done) done(createdId);
 }
 window.saveClassDialog = saveClassDialog;
-/** 删除班级（连同学生与座位） */
+/** 删除班级（主班学生连同档案删除；兼属学生只解除兼属，原班数据保留）
+ *  2026-12-30：原实现只按 class_id 删学生，若删的是「兼属班」，
+ *  主班在别的班的学生会被整条档案+考勤/作业/成绩级联删掉（260703 陈奕龙事故）。 */
 async function deleteClass(id) {
   const c = (dbT('classes') || []).find(x => x.id === Number(id));
   if (!c) return;
-  const n = dbT('students').filter(s => s.class_id === c.id).length;
-  if (!(await uiConfirm(`确定删除「${c.name}」？\n\n该班的 ${n} 名学生、座位表和小组都会一并删除，此操作不可撤销。`, { title: '删除班级', okText: '删除' }))) return;
-  dbSet('classes', dbT('classes').filter(x => x.id !== c.id));
-  dbSet('students', dbT('students').filter(s => s.class_id !== c.id));
-  dbSet('seats', dbT('seats').filter(s => s.class_id !== c.id));
-  dbSet('groups', dbT('groups').filter(g => g.class_id !== c.id));
+  const cid = Number(c.id);
+  const stus = dbT('students') || [];
+  const home = stus.filter(s => Number(s.class_id) === cid);
+  const extra = stus.filter(s => Number(s.class_id) !== cid && stuInClass(s, cid));
+  const homeIds = new Set(home.map(s => Number(s.id)));
+  const msg = `确定删除「${c.name}」？\n\n` +
+    (home.length
+      ? `该班主班的 ${home.length} 名学生及其全部记录、座位表和小组都会一并删除，此操作不可撤销。`
+      : '该班没有主班学生，不会删除任何学生档案。') +
+    (extra.length
+      ? `\n\n另有 ${extra.length} 名兼属学生，只会解除与本班的兼属关系，他们在原班的学生档案与历史数据完整保留。`
+      : '');
+  if (!(await uiConfirm(msg, { title: '删除班级', okText: '删除' }))) return;
+  /* 先摘兼属：只清本班的兼属标记和本班座位/小组/积分，不动原班 */
+  extra.forEach(s => stuDetachFromClass(s.id, cid));
+  /* 再删主班学生及其关联记录 */
+  if (homeIds.size) {
+    const REL = ['attendance', 'homework_records', 'scores', 'exam_scores',
+                 'morality_records', 'leave_requests'];
+    REL.forEach(t => dbSet(t, (dbT(t) || [])
+      .filter(r => !homeIds.has(Number(r.student_id)))));
+    dbSet('seats', (dbT('seats') || []).map(x =>
+      homeIds.has(Number(x.student_id)) ? Object.assign({}, x, { student_id: null }) : x));
+    dbSet('groups', (dbT('groups') || []).map(g => {
+      if (!Array.isArray(g.student_ids)) return g;
+      return Object.assign({}, g, {
+        student_ids: g.student_ids.filter(x => !homeIds.has(Number(x))) });
+    }));
+  }
+  dbSet('classes', dbT('classes').filter(x => x.id !== cid));
+  dbSet('students', dbT('students').filter(s => !homeIds.has(Number(s.id))));
+  dbSet('seats', dbT('seats').filter(s => s.class_id !== cid));
+  dbSet('groups', dbT('groups').filter(g => g.class_id !== cid));
   dbSet('morality_records', (dbT('morality_records') || [])
-    .filter(r => r.class_id !== c.id));
-  if (curSeatClass() === c.id) { state.currentClass = 'all'; state.seatSelStudent = null; }
+    .filter(r => r.class_id !== cid));
+  syncClassCount();
+  dbSet('classes', dbT('classes'));
+  if (curSeatClass() === cid) { state.currentClass = 'all'; state.seatSelStudent = null; }
   loadClasses();
   renderContent();
-  toast(`已删除「${c.name}」`);
+  toast(`已删除「${c.name}」${extra.length ? `，${extra.length} 名兼属学生已保留原班数据` : ''}`);
 }
 window.deleteClass = deleteClass;
 /** 清空某个班的座位（不影响当前正在看的班） */
@@ -41287,6 +41546,9 @@ const DEMO_RENDER = {
       const g = grpOf(s.id); return g && g.id === state.activeGroup;
     });
 
+    /* 排序：表头点击切换，默认学号升序（与名单习惯一致） */
+    list = stuSortList(list, grpOf);
+
     /* 分页：1100 人的学校一页全渲会卡（实测 1100 卡片渲染 629ms、HTML 1.18MB），
        每页 60 人 + 页码条。搜索/筛选变了回到第 1 页。 */
     const STU_PAGE_SIZE = 60;
@@ -41326,9 +41588,9 @@ const DEMO_RENDER = {
         onclick="stuToggleBatch()">${stuBatchOn() ? '✕ 退出批量' : '☑ 批量管理'}</button>
       <div class="view-seg" role="tablist" title="切换显示方式">
         <button type="button" class="vs-btn${view === 'card' ? ' on' : ''}"
-          onclick="setStuView('card')" title="卡片视图">' + qzIc('grid') + ' 卡片</button>
+          onclick="setStuView('card')" title="卡片视图">${qzIc('grid')} 卡片</button>
         <button type="button" class="vs-btn${view === 'list' ? ' on' : ''}"
-          onclick="setStuView('list')" title="列表视图">' + qzIc('list') + ' 列表</button>
+          onclick="setStuView('list')" title="列表视图">${qzIc('list')} 列表</button>
       </div>
       <button class="btn" style="width:auto;padding:7px 14px;font-size:12px"
         onclick="window.__maskOff=!window.__maskOff;renderContent()">
@@ -43675,7 +43937,10 @@ async function boot() {
   try {
     wbSyncOverlays();
     if (!window.__wbOverlayObserver) {
-      window.__wbOverlayObserver = new MutationObserver(() => wbSyncOverlays());
+      window.__wbOverlayObserver = new MutationObserver(() => {
+        if (state.__miniDragging) return;   // 小窗拖动中不跑 getComputedStyle，避免卡顿
+        wbSyncOverlays();
+      });
       window.__wbOverlayObserver.observe(document.body, {childList:true, attributes:true,
         attributeFilter:['style','class']});
     }

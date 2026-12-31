@@ -200,17 +200,22 @@ body.embed .stick-top{margin:-20px -4px 0;padding:20px 4px 6px}
 .pts-live b{font-weight:800;font-size:14.5px;min-width:1.2em;text-align:center}
 .pts-live.pts-bump{animation:ptsBump .42s ease}
 @keyframes ptsBump{0%{transform:scale(1)}38%{transform:scale(1.14);filter:brightness(1.12)}100%{transform:scale(1)}}
-.pet-mini{width:44px;height:44px;border-radius:13px;flex:none;overflow:hidden;
+.pet-mini{width:44px;height:44px;border-radius:13px;flex:none;overflow:hidden;box-sizing:border-box;
+  padding:2px;
   background:radial-gradient(72% 62% at 50% 74%,var(--paper) 0%,var(--card) 100%);
   border:1px solid var(--line);
   box-shadow:inset 0 1px 0 var(--surface),0 1px 3px var(--shadow)}
-.pet-mini svg{width:100%;height:100%}
+.pet-mini svg{width:100%;height:100%;object-fit:contain}
 /* 2.1.27：教师登录态顶栏直接显示服务端账号头像（data:image），填满小像框 */
-.pet-mini img{width:100%;height:100%;object-fit:cover;display:block}
+.pet-mini img{width:100%;height:100%;object-fit:contain;display:block}
 /* 学生作品宠物（PNG）小像：顶栏 / 牧场舞台 / 牧场卡片。
    .sd-stack 必须是正方形，翅膀/尾巴的遮罩坐标按正方形舞台算的，
    拉成长方形会让局部动作的位置偏掉。 */
-.pet-mini .sd-stack{width:100%;height:100%}
+.pet-mini .sd-stack{width:100%;height:100%;transform-origin:50% 50%}
+/* 2026-12-30：顶栏小像里关掉局部动作层，避免尾巴/翅膀伸出被圆角裁切、看不全 */
+#app .top .pet-mini .sd-stack{animation:none!important}
+#app .top .pet-mini .sd-part{display:none}
+.ty-ic{display:inline-block;vertical-align:-4px;flex:none;margin-right:4px}
 .stage-studio{display:block;width:194px;height:194px;position:relative}
 .stage-studio .sd-stack{width:100%;height:100%}
 .pet-card .sd-card-stack{height:100%;aspect-ratio:1/1;width:auto;max-width:100%}
@@ -327,6 +332,45 @@ html[data-mode="dark"] .sd-origin-pin{
 .lv .stars .off{color:var(--line)}
 .lv.boss{border-color:var(--sun-line);background:linear-gradient(160deg,var(--card),var(--sun-bg))}
 .lv.boss .nm{color:var(--sun-ink)}
+/* 2026-12-30：当前关卡强高亮——粗品牌描边 + 呼吸光晕 + 左上角「▶ 当前进度」标签，
+   再配一条「继续这一关」进度条，学生一眼就知道该点哪一关。 */
+.lv.cur{
+  border:3px solid var(--brand)!important;
+  background:linear-gradient(160deg,var(--brand-soft),var(--card));
+  box-shadow:0 0 0 4px rgba(180,91,51,.16),0 8px 22px rgba(180,91,51,.2);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 22%,transparent),
+             0 8px 22px color-mix(in srgb,var(--brand) 28%,transparent);
+  transform:translateY(-3px);z-index:2;
+  animation:lvPulse 2.2s ease-in-out infinite;
+}
+@keyframes lvPulse{
+  0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 22%,transparent),
+                     0 8px 22px color-mix(in srgb,var(--brand) 28%,transparent)}
+  50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--brand) 10%,transparent),
+                 0 10px 26px color-mix(in srgb,var(--brand) 38%,transparent)}
+}
+.lv.cur .no,.lv.cur .nm{color:var(--brand);font-weight:800}
+.lv.cur .cur-tag{
+  position:absolute;top:-11px;left:10px;background:var(--brand);color:#fff;
+  font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;
+  box-shadow:0 2px 6px rgba(0,0,0,.16);white-space:nowrap;
+}
+.cur-level-bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:0 0 12px;padding:10px 14px;border-radius:14px;
+  border:2px solid var(--brand);background:var(--brand-soft);
+  color:var(--ink);font-size:13.5px;
+}
+.cur-level-bar.done{border-color:var(--ok);background:var(--card)}
+.cur-level-bar .clb-ico{color:var(--brand);font-size:16px}
+.cur-level-bar b{color:var(--brand)}
+.cur-level-bar.done .clb-ico,.cur-level-bar.done b{color:var(--ok)}
+.clb-go{
+  margin-left:auto;border:0;border-radius:10px;padding:7px 14px;
+  background:var(--brand);color:#fff;font:inherit;font-size:12.5px;font-weight:700;
+  cursor:pointer;white-space:nowrap;
+}
+.clb-go:hover{filter:brightness(1.08)}
 .lv .boss-tag{position:absolute;top:-9px;right:10px;background:#E0A93C;color:#fff;font-size:10.5px;
   padding:2px 8px;border-radius:999px;font-weight:700}
 .lv .lock-tag{position:absolute;top:12px;right:12px;font-size:14px}
@@ -1217,7 +1261,7 @@ body.embed .credit{display:none}
 #app .logo small{font-size:14px;margin-left:8px}
 #app .meter{gap:10px}
 #app .top .chip{padding:7px 15px;font-size:15.5px;gap:7px;font-weight:700}
-#app .top .pet-mini{width:52px;height:52px;border-radius:15px}
+#app .top .pet-mini{width:56px;height:56px;border-radius:16px;padding:3px}
 #app .tabs{gap:9px;margin-top:16px}
 #app .tabs button{padding:12px 24px;border-radius:14px;font-size:17px}
 #app .demo-bar{padding:11px 18px;font-size:15px;line-height:1.55;border-radius:14px}
@@ -1743,6 +1787,8 @@ html[data-mode="dark"] .egg-kind-chip{background:var(--surface);color:var(--ink2
 'use strict';
 var $ = function (s) { return document.querySelector(s); };
 var app = $('#app');
+/* 教师端「课堂展示 · 学生视角预览」：只展示班级排行榜，不加「（我）」 */
+var TEACHER_PREVIEW = /[?&]teacher_preview=1/.test(location.search || '');
 var S = {
   role: null, demo: false, me: null, progress: null, config: { enabled: false, grades: [] },
   view: 'map', map: { stage: 1, chapter: 1 }, play: null,
@@ -2283,6 +2329,11 @@ function levelOpen(st, ch, lv) {
   if (!chapterOpen(st, ch)) return false;
   return lv === 1 || passed(st, ch, lv - 1);
 }
+/* 2026-12-30：当前关卡 = 本卷已解锁但还没通关的第一关 */
+function currentLevelOf(st, ch) {
+  for (var lv = 1; lv <= 10; lv++) if (levelOpen(st, ch, lv) && !passed(st, ch, lv)) return lv;
+  return 0;
+}
 function maxChapter(st) {
   var ch = 1;
   while (chapterOpen(st, ch + 1) && ch < 200) ch++;
@@ -2389,7 +2440,7 @@ function petTitleText() {
    refreshPts() 只改数字、绝不整页重绘（练习中重绘会丢掉正在打的关卡）。 */
 function ptsChipHtml() {
   return '<span class="chip b pts-live" title="当前积分 · 闯关获得，全店通用">' +
-    '✨ <b data-pts-val>' + ((S.progress && S.progress.pts) || 0) + '</b> 积分</span>';
+    tyIc('sparkle', 17) + '<b data-pts-val>' + ((S.progress && S.progress.pts) || 0) + '</b> 积分</span>';
 }
 function refreshPts() {
   var v = (S.progress && S.progress.pts) || 0;
@@ -2407,6 +2458,56 @@ function refreshPts() {
 }
 
 /* ---------------- 渲染框架 ---------------- */
+/* 2026-12-30：学生端主题彩色图标（暖橙 / 奶黄 / 草绿 / 天蓝 / 紫），
+   替代原来风格不统一的 emoji，线性色块 + 主题色填充，明暗皮肤都清晰。 */
+var TY_IC = {
+  keyboard: '<rect x="2" y="5" width="20" height="14" rx="3" fill="#F6E7D6" stroke="#B45B33" stroke-width="1.6"/>' +
+    '<rect x="5" y="8" width="2.4" height="2.4" rx=".6" fill="#B45B33"/><rect x="9" y="8" width="2.4" height="2.4" rx=".6" fill="#B45B33"/>' +
+    '<rect x="13" y="8" width="2.4" height="2.4" rx=".6" fill="#B45B33"/><rect x="17" y="8" width="2.4" height="2.4" rx=".6" fill="#B45B33"/>' +
+    '<rect x="6" y="12" width="12" height="2.6" rx=".8" fill="#D98A54"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="#E4F1DE" stroke="#3E9E5B" stroke-width="1.5" stroke-linejoin="round"/>' +
+    '<path d="M9 4v14M15 6v14" stroke="#3E9E5B" stroke-width="1.2"/><path d="M5 15c3-3 6 2 9-1s4-2 5-4" fill="none" stroke="#B45B33" stroke-width="1.6" stroke-linecap="round"/>',
+  trophy: '<path d="M7 4h10v6a5 5 0 0 1-10 0z" fill="#F6C453" stroke="#C68A1E" stroke-width="1.5"/>' +
+    '<path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" fill="#FDE5A8" stroke="#C68A1E" stroke-width="1.4"/>' +
+    '<path d="M12 15v4M8 20h8" stroke="#C68A1E" stroke-width="1.8" stroke-linecap="round"/>',
+  paw: '<ellipse cx="12" cy="15" rx="5" ry="4" fill="#D98A54"/><circle cx="6.5" cy="9.5" r="2" fill="#D98A54"/>' +
+    '<circle cx="10" cy="7.5" r="2" fill="#D98A54"/><circle cx="14" cy="7.5" r="2" fill="#D98A54"/><circle cx="17.5" cy="9.5" r="2" fill="#D98A54"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-.9 2.2-2 0-.8-.4-1.3-.4-2 0-.9.7-1.6 1.6-1.6H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3z" fill="#F6E7D6" stroke="#B45B33" stroke-width="1.4"/>' +
+    '<circle cx="8" cy="9" r="1.5" fill="#D9534F"/><circle cx="12" cy="7" r="1.5" fill="#E0A93C"/><circle cx="16" cy="9" r="1.5" fill="#3E9E5B"/><circle cx="8" cy="14" r="1.5" fill="#5B8DEF"/>',
+  star: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#F6C453" stroke="#C68A1E" stroke-width="1.2" stroke-linejoin="round"/>',
+  sparkle: '<path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z" fill="#F6C453" stroke="#C68A1E" stroke-width="1.2" stroke-linejoin="round"/>',
+  egg: '<path d="M12 3c4 0 6.5 5.4 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8.4 8 3 12 3z" fill="#FFF4DC" stroke="#D98A54" stroke-width="1.5"/>' +
+    '<circle cx="9.5" cy="11" r="1.2" fill="#E0A93C"/><circle cx="14.5" cy="14" r="1.4" fill="#5B8DEF"/>',
+  bolt: '<path d="M13 2L5 13h6l-1 9 9-12h-6z" fill="#F6C453" stroke="#C68A1E" stroke-width="1.3" stroke-linejoin="round"/>',
+  s1: '<path d="M2 18c3-2 5 2 8 0s5 2 8 0 3 1 4 0" fill="none" stroke="#5B8DEF" stroke-width="2" stroke-linecap="round"/>' +
+    '<ellipse cx="12" cy="16" rx="7" ry="3" fill="#F6D9A8"/><path d="M12 14V7" stroke="#8B5A2B" stroke-width="2"/>' +
+    '<path d="M12 8c-3-3-5-2-6-1M12 8c3-3 5-2 6-1M12 7c-1-3 1-4 2-4" fill="#3E9E5B" stroke="#2E7D4F" stroke-width="1.2" stroke-linecap="round"/>',
+  s2: '<path d="M2 10c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0" fill="none" stroke="#5B8DEF" stroke-width="2" stroke-linecap="round"/>' +
+    '<circle cx="7" cy="6" r="2" fill="#F6C453"/>',
+  s3: '<rect x="10.5" y="14" width="3" height="7" rx="1" fill="#8B5A2B"/><circle cx="12" cy="9" r="6" fill="#5FBF72" stroke="#3E9E5B" stroke-width="1.4"/>' +
+    '<circle cx="9" cy="8" r="1.3" fill="#F6C453"/><circle cx="15" cy="11" r="1.2" fill="#F08C52"/>',
+  s4: '<circle cx="18" cy="6" r="2.4" fill="#F6C453"/><path d="M2 20l7-11 4 6 3-4 6 9z" fill="#8FA8C2" stroke="#5B8DEF" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<path d="M6.6 13.2l2.4-3.7 2.4 3.7z" fill="#FFF"/>',
+  s7: '<rect x="4" y="2.5" width="16" height="19" rx="3" fill="#F6E7D6" stroke="#B45B33" stroke-width="1.5"/>' +
+    '<rect x="6.5" y="5" width="11" height="4" rx="1" fill="#FFF"/>' +
+    '<rect x="6.5" y="11" width="3" height="2.6" rx=".6" fill="#5B8DEF"/><rect x="10.5" y="11" width="3" height="2.6" rx=".6" fill="#5B8DEF"/><rect x="14.5" y="11" width="3" height="2.6" rx=".6" fill="#D98A54"/>' +
+    '<rect x="6.5" y="15" width="3" height="2.6" rx=".6" fill="#5B8DEF"/><rect x="10.5" y="15" width="3" height="2.6" rx=".6" fill="#D98A54"/><rect x="14.5" y="15" width="3" height="2.6" rx=".6" fill="#5B8DEF"/>',
+  s5: '<path d="M3 11L12 4l9 7z" fill="#C9713F" stroke="#9A4827" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<rect x="6" y="11" width="12" height="8" fill="#F6E7D6" stroke="#B45B33" stroke-width="1.3"/>' +
+    '<rect x="9" y="13" width="6" height="6" fill="#D9534F"/>',
+  s8: '<path d="M2 18c2-1 4-1 6 0s4 1 6 0 4-1 6 0 2 0 2 0" fill="none" stroke="#5B8DEF" stroke-width="2"/>' +
+    '<path d="M3 15h18" stroke="#8B5A2B" stroke-width="2" stroke-linecap="round"/><path d="M5 15a7 7 0 0 1 14 0" fill="none" stroke="#B45B33" stroke-width="2"/>' +
+    '<path d="M8 15V9M12 15V8M16 15V9" stroke="#B45B33" stroke-width="1.4"/>',
+  s6: '<rect x="3" y="5" width="5" height="15" rx="1.2" fill="#D9534F"/><rect x="9" y="3" width="5" height="17" rx="1.2" fill="#5B8DEF"/>' +
+    '<rect x="15" y="7" width="5" height="13" rx="1.2" fill="#3E9E5B"/><path d="M5 8h1M11 6h1M17 10h1" stroke="#FFF" stroke-width="1.2" stroke-linecap="round"/>'
+};
+function tyIc(name, sz) {
+  var p = TY_IC[name] || TY_IC.star;
+  sz = sz || 20;
+  return '<svg class="ty-ic" viewBox="0 0 24 24" width="' + sz + '" height="' + sz +
+    '" aria-hidden="true">' + p + '</svg>';
+}
+
 function render() {
   /* 顶栏 / 牧场 / 榜单的「出战位」必须只看一份数据。以前创意馆点出战
      改了 S.progress.equip，却可能留着旧的 S.ranch，顶栏小像就不跟着换。
@@ -2445,12 +2546,12 @@ function render() {
   var html =
     '<div class="stick-top">' +
       '<div class="top">' +
-        '<span class="logo">⌨️ 打字冒险岛<small>班级工作台</small></span>' +
+        '<span class="logo">' + tyIc('keyboard', 24) + '打字冒险岛<small>班级工作台</small></span>' +
         '<div class="meter">' +
-          '<span class="chip">⭐ ' + (S.progress.stars || 0) + ' 星</span>' +
+          '<span class="chip">' + tyIc('star', 17) + (S.progress.stars || 0) + ' 星</span>' +
           ptsChipHtml() +
           '<span class="chip p">' + esc(st.name) + '</span>' +
-          (S.progress.eggs ? '<span class="chip b">🥚 ×' + S.progress.eggs + '</span>' : '') +
+          (S.progress.eggs ? '<span class="chip b">' + tyIc('egg', 17) + ' ×' + S.progress.eggs + '</span>' : '') +
           /* 头像 title：悬停能看到当前背景/特效名，老师问「你那个光环哪来的」好回答 */
           petMini +
         '</div>' +
@@ -2463,8 +2564,9 @@ function render() {
           '学生登录后进入这里，成绩会真实记录并上榜。</div>' : '') +
       (enrolled
         ? '<div class="tabs">' +
-            tabBtn('map', '🗺 冒险地图') + tabBtn('lb', '🏆 排行榜') + tabBtn('ranch', '🐾 宠物牧场') +
-            tabBtn('studio', '🎨 创意宠物') +
+            tabBtn('map', tyIc('map', 19) + '冒险地图') + tabBtn('lb', tyIc('trophy', 19) + '排行榜') +
+            tabBtn('ranch', tyIc('paw', 19) + '宠物牧场') +
+            tabBtn('studio', tyIc('palette', 19) + '创意宠物') +
           '</div>'
         : '') +
     (enrolled ? '' :
@@ -2589,11 +2691,12 @@ function viewMap() {
   S.map.chapter = ch;
   var chips = TD.STAGES.map(function (s) {
     return '<button class="stage-chip' + (s.id === stg ? ' on' : '') + '" data-stage="' + s.id + '">' +
-      '<span class="ic">' + s.icon + '</span>' + s.name + '</button>';
+      '<span class="ic">' + tyIc('s' + s.id, 21) + '</span>' + s.name + '</button>';
   }).join('');
-  var nodes = '';
+  var nodes = '', curLv = currentLevelOf(stg, ch), curNm = '';
   for (var lv = 1; lv <= 10; lv++) {
     var open = levelOpen(stg, ch, lv);
+    var isCur = open && lv === curLv;
     var boss = lv === 10;
     var b = (S.progress.best || {})['s' + stg + 'c' + ch + 'l' + lv];
     var stars = b ? b.stars : 0;
@@ -2606,8 +2709,11 @@ function viewMap() {
       if (_art) _nm = '《' + esc(_art.title) + '》';
     }
     var nm = _nm || esc(TL.topicOf(stg, lv) || levelName(stage, boss));
-    nodes += '<button class="lv' + (boss ? ' boss' : '') + (open ? '' : ' lock') + '" data-lv="' +
+    if (isCur) curNm = nm;
+    nodes += '<button class="lv' + (boss ? ' boss' : '') + (open ? '' : ' lock') +
+      (isCur ? ' cur' : '') + '" data-lv="' +
       stg + ',' + ch + ',' + lv + '">' +
+      (isCur ? '<span class="cur-tag">▶ 当前进度</span>' : '') +
       (boss ? '<span class="boss-tag">BOSS</span>' : '') +
       (!open ? '<span class="lock-tag">🔒</span>' : '') +
       '<div class="no">第 ' + lv + ' 关</div>' +
@@ -2619,6 +2725,14 @@ function viewMap() {
   var done = passedCount(stg, ch);
   var diff = TL.difficulty(stg, ch);
   var unit = stage.lang === 'cn' ? ' 字/分' : ' KPM';
+  var curBar = curLv
+    ? '<div class="cur-level-bar"><span class="clb-ico">▶</span>'
+      + '<span>当前进度：<b>第 ' + ch + ' 卷 · 第 ' + curLv + ' 关</b> '
+      + (curNm ? '· <b>' + curNm + '</b>' : '') + '</span>'
+      + '<button type="button" class="clb-go" data-lv="' + stg + ',' + ch + ',' + curLv + '">继续这一关 →</button>'
+      + '</div>'
+    : '<div class="cur-level-bar done"><span class="clb-ico">★</span>'
+      + '<span>本卷 10 关已全部通关，可以点任意关卡刷星</span></div>';
   return '<div class="map-page"><div class="map-head">' + chips + '</div>' +
     '<div class="stage-desc">' + esc(stage.icon + ' ' + stage.desc) + '</div>' +
     (stg === 6 ? artBar() : '') +
@@ -2633,6 +2747,7 @@ function viewMap() {
         '<span>卷 ' + ch + ' / 无限</span>' +
         '<button data-chap="' + (ch + 1) + '" ' + (chapterOpen(stg, ch + 1) ? '' : 'disabled') + '>›</button>' +
       '</span></div>' +
+    curBar +
     '<div class="level-grid">' + nodes + '</div>' +
   '</div>';
 }
@@ -4566,8 +4681,14 @@ function loadLb() {
     if (r && r.ok) { S.lb.rows = r.rows || []; S.lb.class_name = r.class_name || ''; paintLb(); }
   });
 }
+/* 切回标签页时重拉一次榜单：老师在教师端删了学生，学生端回来立刻同步 */
+window.addEventListener('focus', function () {
+  if (S.view === 'lb' && !S.demo) loadLb();
+});
 function viewLb() {
-  var tabs = [['week', '⭐ 本周星光'], ['total', '🏆 累计总星'], ['speed', '⚡ 手速之王']];
+  var tabs = [['week', tyIc('star', 17) + '本周星光'],
+              ['total', tyIc('sparkle', 17) + '积分排名'],
+              ['speed', tyIc('bolt', 17) + '手速之王']];
   /* 标题里的班级名用「榜单实际所属班级」（S.lb.class_name，来自接口返回）。
      2026-11-04 牛哥反馈：教师练习模式下标题写 S.me.class_name，那是**老师
      自己的班**（三年1班），跟下拉里选的班（七1班）对不上，看着像数据错乱。 */
@@ -4585,7 +4706,7 @@ function viewLb() {
   return '<div class="lb-card">' +
     '<div class="lb-title" id="lbTitle">' +
       esc(S.lb.class_name || S.me.class_name || '') + ' · 打字排行榜</div>' +
-    '<div class="lb-sub">每周一只清空「本周星光」这一栏；积分、宠物、装扮都永久保留，不会清零。</div>' +
+    '<div class="lb-sub">每周一自动重置「本周星光」和「手速之王」；积分排名按当前积分余额显示，宠物、装扮永久保留。</div>' +
     clsBar +
     '<div class="lb-tabs">' + tabs.map(function (t) {
       return '<button class="' + (S.lb.scope === t[0] ? 'on' : '') + '" data-lbscope="' + t[0] + '">' + t[1] + '</button>';
@@ -4603,7 +4724,8 @@ function paintLb() {
     box.innerHTML = '<div class="lb-empty">本班还没有学生</div>';
     return;
   }
-  var unit = S.lb.scope === 'speed' ? 'KPM' : '星';
+  var unit = S.lb.scope === 'speed' ? 'KPM'
+    : (S.lb.scope === 'total' ? '分' : '星');
   /* 2026-11-29：全员上榜（0 星也占一行）+ 并列同名次。
      服务端已按「竞赛式排名」算好 row.rank；本机演示/教师自榜按 value 并列。 */
   var lastVal = null, lastRank = 0;
@@ -4628,10 +4750,13 @@ function paintLb() {
     } else {
       tile = TD.petTile({ pet: r.pet, decos: r.decos, bg: r.bg, fx: r.fx, cls: 'lb-pet' });
     }
-    return '<div class="lb-row' + (r.me ? ' me' : '') + '">' +
+    /* 2026-12-31：「（我）」高亮只在学生端显示；教师课堂展示预览里
+       直接看班级榜，不把教师演示账号当成「我」加进榜单。 */
+    var isMe = !TEACHER_PREVIEW && r.me;
+    return '<div class="lb-row' + (isMe ? ' me' : '') + '">' +
       '<span class="lb-rank ' + rankCls + '">' + medal + '</span>' +
       tile +
-      '<span class="lb-name">' + esc(r.name) + (r.me ? '<small>（我）</small>' : '') + '</span>' +
+      '<span class="lb-name">' + esc(r.name) + (isMe ? '<small>（我）</small>' : '') + '</span>' +
       '<span class="lb-val">' + (Math.round(r.value * 10) / 10) + '<small>' + unit + '</small></span>' +
       '</div>';
   }).join('');

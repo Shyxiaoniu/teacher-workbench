@@ -494,8 +494,10 @@
     });
 
     // 练习 / 预览都在同一个 iframe 里切，不跳新标签（与网页设计一致）
+    // 带上 back=当前设置页地址，画板「‹ 返回设置」就能精确回到这里
     $('#btnPractice').onclick = function () {
-      location.href = '/pixel/student.html?mode=teacher&practice=1';
+      var back = encodeURIComponent(location.pathname + location.search);
+      location.href = '/pixel/student.html?mode=teacher&practice=1&back=' + back;
     };
     $('#btnPreview').onclick = function () {
       window.open('/pixel/student.html?mode=teacher', '_blank');
