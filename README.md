@@ -8,7 +8,7 @@
 当前版本：**V2.1-2612311113**
 
 > 关注公众号 **牛哥的小碗**，获取班级工作台更新动态与使用教程：
-> [![牛哥的小碗](docs/wechat-qr.jpg)](docs/wechat-qr.jpg)
+> <a href="docs/wechat-qr.jpg"><img src="docs/wechat-qr.jpg" alt="牛哥的小碗公众号二维码" width="160"></a>（点击看大图）
 
 （版本号唯一代码源：`app/server.py` 的 `VERSION`）
 
