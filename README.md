@@ -6,9 +6,26 @@
 
 数据本地化 · 教师端与学生端一体 · 离线包解压即用 · 零第三方云服务
 
-<span style="display:inline-block;background:#555;color:#fff;padding:3px 8px;border-radius:4px 0 0 4px">License</span><span style="display:inline-block;background:#007ec6;color:#fff;padding:3px 8px;border-radius:0 4px 4px 0;margin-right:8px">MIT</span><span style="display:inline-block;background:#555;color:#fff;padding:3px 8px;border-radius:4px 0 0 4px">platform</span><span style="display:inline-block;background:#4c1;color:#fff;padding:3px 8px;border-radius:0 4px 4px 0">Windows | macOS | Linux | Docker</span>
+[![License](docs/badges/license.png)](LICENSE) [![platform](docs/badges/platform.png)](https://gitee.com/shyxiaoniu/teacher-workbench/releases)
+[![下载离线包](docs/badges/download.png)](https://gitee.com/shyxiaoniu/teacher-workbench/releases) [![快速开始](docs/badges/quickstart.png)](#sec-download) [![公众号](docs/badges/wechat.png)](docs/wechat-qr.jpg)
 
 </div>
+
+---
+
+## 目录
+
+- [下载离线安装包](#sec-download)
+- [它能帮你做什么](#sec-intro)
+- [界面一览](#sec-ui)
+- [三端架构与运行形态](#sec-arch)
+- [部署](#sec-deploy)
+- [第一次使用与课堂流程](#sec-first)
+- [资料库](#sec-lib)
+- [数据、备份与换机](#sec-data)
+- [版本、发行包与在线更新](#sec-version)
+- [常见问题](#sec-faq)
+- [许可与声明](#sec-license)
 
 ---
 
@@ -33,6 +50,8 @@
 
 > 各版本的更新历史（2.1 / 2.0.75 ~ 2.0.13）已移到 **[CHANGELOG.md](CHANGELOG.md)**，
 > 本文件只保留当前使用说明。
+
+<a id="sec-download"></a>
 
 ## 下载离线安装包（解压即用，无需装环境）
 
@@ -65,6 +84,8 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 - **像素画**：顶部作品名输入 + 首屏网格立即显示；新建作品立即清空；手动保存草稿弹确认框；每人最多 3 个草稿并带预览图，仅在保存第 4 个时提示删除；删除草稿只移除对应卡片；教师练习草稿与返回原页修复
 - **打字冒险岛**：当前关卡强高亮与「继续这一关」进度条；16 个学生端主题彩色 SVG 图标；头像完整显示；「物以稀为贵」错别字修正；手速之王每周重置、累计总星改为积分排名；教师课堂展示不显示「（我）」
 - **其它**：全平台图标与对比度、离线包证书与 runtime 权限持续加固
+
+<a id="sec-intro"></a>
 
 ## 一、它能帮你做什么
 
@@ -127,6 +148,8 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 附件在 `/static/uploads/<活动号>/<文件>`。
 
 ---
+
+<a id="sec-ui"></a>
 
 ## 二、界面一览
 
@@ -447,6 +470,8 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 
 ---
 
+<a id="sec-arch"></a>
+
 ## 三、三端架构与运行形态
 
 ```
@@ -473,6 +498,8 @@ http://<服务器局域网 IP>:8080/        ← Docker 部署的入口；直接�
 - **服务端启动横幅会按网卡打印多条学生端地址**：一张网卡一条。物理网卡（如 `192.168.x.x`）是给学生用的；`172.x.x.x` 多为 Hyper-V / WSL / Docker 虚拟网卡，只有本机打得开，属正常现象。
 
 ---
+
+<a id="sec-deploy"></a>
 
 ## 四、部署
 
@@ -662,6 +689,8 @@ docker compose up -d --no-build
 
 ---
 
+<a id="sec-first"></a>
+
 ## 五、第一次使用与课堂流程
 
 **建班流程：** ①「班级」页建班级 → ②「学生」页导入名单（支持表格粘贴）→
@@ -730,6 +759,8 @@ docker compose up -d --no-build
 
 ---
 
+<a id="sec-lib"></a>
+
 ## 七、资料库（教师端「资料」页）
 
 - **目录即数据**：文件按 `<课件根目录>/<课程文件夹>/<子文件夹>/<文件>` 存放，不维护索引；
@@ -745,6 +776,8 @@ docker compose up -d --no-build
 - 访问控制：只对教师账号开放管理；学生端只能看被下发的副本。
 
 ---
+
+<a id="sec-data"></a>
 
 ## 八、数据、备份与换机
 
@@ -769,6 +802,8 @@ docker compose up -d --no-build
 **不要手工拷数据库文件迁移。** 导入只替换数据、不替换解锁密码。
 
 ---
+
+<a id="sec-version"></a>
 
 ## 九、版本、发行包与在线更新
 
@@ -1004,6 +1039,8 @@ git ls-remote github refs/heads/main && git ls-remote origin refs/heads/main
 
 ---
 
+<a id="sec-faq"></a>
+
 ## 十、常见问题
 
 **打不开页面**：`docker compose ps` 看是否 healthy；防火墙放行 `WEB_PORT`。
@@ -1028,6 +1065,8 @@ git ls-remote github refs/heads/main && git ls-remote origin refs/heads/main
 **升级到新版本**：Docker `git pull && docker compose up -d --build`；直接运行先备份再 `git pull`，或新目录跑起来一键恢复。
 
 ---
+
+<a id="sec-license"></a>
 
 ## 十一、许可与声明
 
