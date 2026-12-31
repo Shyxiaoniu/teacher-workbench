@@ -14057,7 +14057,10 @@ window.mountColResizers = mountColResizers;
 /* 2026-12-30：同页局部数据更新时若生成的 HTML 与当前 DOM 完全一致，
    就不碰 innerHTML —— 避免无意义的整页重建、闪动、iframe 重载与滚动跳动。 */
 function wbSetContentHtml(c, html) {
-  if (c.__wbLastHtml === html) return false;
+  /* 2026-12-31：部分页面（打字/像素/网页/截图 iframe）绕过本函数直接写
+     c.innerHTML，会让 __wbLastHtml 变成过期缓存，从这些页切回「大屏」时
+     误判「HTML 没变」而跳过重绘，页面卡在旧 iframe。这里同时核对真实 DOM。 */
+  if (c.__wbLastHtml === html && c.__wbLastHtml === c.innerHTML) return false;
   c.__wbLastHtml = html;
   c.innerHTML = html;
   return true;
@@ -52892,6 +52895,10 @@ function gaAnswerHtml(a){
         + '<div style="margin-top:6px"><button type="button" class="qz-mini" '
         + 'onclick="quizGradePreviewFile('+esc(JSON.stringify(pgUrl))+','+esc(JSON.stringify(pgName))+')">'
         + '📄 查看网页代码：'+esc(pgName)+'</button></div></div></div>';
+      c.__wbLastHtml = '';
+      c.__wbLastHtml = '';
+      c.__wbLastHtml = '';
+      c.__wbLastHtml = '';
     } else {
       h+='<div class="qz-note">未生成渲染图，也没有网页代码文件</div>';
     }
