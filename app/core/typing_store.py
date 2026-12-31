@@ -1175,12 +1175,12 @@ class TypingStore:
         with self.lock:
             for uid, stu in self.data["students"].items():
                 best = stu.get("best", {})
-        wpm = max([b["wpm"] for b in best.values()], default=0)
-        ws = [float(b.get("wpm", 0) or 0) for b in best.values()]
-        avg = round(sum(ws) / len(ws), 1) if ws else 0
-        out[uid] = {"levels": len(best), "stars": stu.get("stars", 0),
-                    "best_wpm": wpm, "avg_wpm": avg,
-                    "updated": stu.get("updated", 0)}
+                wpm = max([float(b.get("wpm", 0) or 0) for b in best.values()], default=0)
+                ws = [float(b.get("wpm", 0) or 0) for b in best.values()]
+                avg = round(sum(ws) / len(ws), 1) if ws else 0
+                out[str(uid)] = {"levels": len(best), "stars": stu.get("stars", 0),
+                                 "best_wpm": wpm, "avg_wpm": avg,
+                                 "updated": stu.get("updated", 0)}
         return out
 
     def wipe_student(self, uid):
