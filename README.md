@@ -1,3 +1,17 @@
+<div align="center">
+
+# 班级工作台
+
+**本地网页版班级工作台 —— 为班主任与任课老师而生**
+
+数据本地化 · 教师端与学生端一体 · 离线包解压即用 · 零第三方云服务
+
+<span style="display:inline-block;background:#555;color:#fff;padding:3px 8px;border-radius:4px 0 0 4px">License</span><span style="display:inline-block;background:#007ec6;color:#fff;padding:3px 8px;border-radius:0 4px 4px 0;margin-right:8px">MIT</span><span style="display:inline-block;background:#555;color:#fff;padding:3px 8px;border-radius:4px 0 0 4px">platform</span><span style="display:inline-block;background:#4c1;color:#fff;padding:3px 8px;border-radius:0 4px 4px 0">Windows | macOS | Linux | Docker</span>
+
+</div>
+
+---
+
 # 班级工作台 2.0
 
 > **演示数据均为 AI 生成的虚拟信息，不包含真实数据！**
